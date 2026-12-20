@@ -1,4 +1,5 @@
 #include "object.hpp"
+#include "../resident-opt/optimizer.hpp"
 #include <cuda_runtime.h>
 
 #define CUDA(expr)                                                                                 \
@@ -14,7 +15,10 @@ template <class T> T *device(size_t count) {
 }
 // Final publication only. The output size stays on device until the ELF is complete.
 // On GB10 these mapped host pages support direct coalesced writes.
-__global__ void publish(const Object *obj, unsigned char *dest) {
+__global__ void publish(const Object *obj, unsigned char *dest, const Counts *counts,
+                        size_t capacity) {
+    if (counts && !blockIdx.x && !threadIdx.x)
+        *reinterpret_cast<Counts *>(dest + capacity) = *counts;
     auto src = reinterpret_cast<const unsigned char *>(obj);
     for (U i = blockDim.x * blockIdx.x + threadIdx.x; i < obj->size + 8;
          i += gridDim.x * blockDim.x)
@@ -45,33 +49,49 @@ int main(int argc, char **argv) {
     auto *code = device<Fragment>(h.ops);
     auto *output = reinterpret_cast<Object *>(device<unsigned char>(capacity));
     unsigned char *reply = nullptr, *mapped = nullptr;
-    CUDA(cudaHostAlloc(&reply, capacity, cudaHostAllocMapped));
+    bool early = h.magic == Early;
+    U plan_threads = getenv("GPU_SERIAL_PLAN") ? 1 : LayoutThreads;
+    Counts *counts = early ? device<Counts>(1) : nullptr;
+    Flow *space = early ? device<Flow>(h.ops) : nullptr;
+    size_t counters = early ? sizeof(Counts) : 0;
+    if (early)
+        CUDA(cudaMemset(counts, 0, counters));
+    CUDA(cudaHostAlloc(&reply, capacity + counters, cudaHostAllocMapped));
     CUDA(cudaHostGetDevicePointer(&mapped, reply, 0));
-    cudaEvent_t ev[6];
+    cudaEvent_t ev[7];
     for (auto &e : ev)
         CUDA(cudaEventCreate(&e));
     CUDA(cudaMemset(output, 0, capacity));
     CUDA(cudaEventRecord(ev[0]));
     CUDA(cudaMemcpy(input, words.data(), bytes, cudaMemcpyHostToDevice));
     CUDA(cudaEventRecord(ev[1]));
+    if (early) {
+        optimize<<<h.items, 128>>>(input, space, counts);
+        CUDA(cudaGetLastError());
+    }
+    CUDA(cudaEventRecord(ev[2]));
     lower<<<h.items, 128>>>({input}, code, pieces);
     CUDA(cudaGetLastError());
-    CUDA(cudaEventRecord(ev[2]));
-    plan<<<1, 1>>>({input}, pieces, output);
-    CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[3]));
-    write_object<<<h.items, 128>>>({input}, pieces, code, output);
+    plan<<<1, plan_threads>>>({input}, pieces, output);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[4]));
-    publish<<<min(h.ops, 1024u), 256>>>(output, mapped);
+    write_object<<<h.items, 128>>>({input}, pieces, code, output);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[5]));
-    CUDA(cudaEventSynchronize(ev[5]));
-    float ms[5];
-    for (int i = 0; i < 5; i++)
+    publish<<<min(h.ops, 1024u), 256>>>(output, mapped, counts, capacity);
+    CUDA(cudaGetLastError());
+    CUDA(cudaEventRecord(ev[6]));
+    CUDA(cudaEventSynchronize(ev[6]));
+    float ms[6];
+    for (int i = 0; i < 6; i++)
         CUDA(cudaEventElapsedTime(&ms[i], ev[i], ev[i + 1]));
     for (auto &e : ev)
         CUDA(cudaEventDestroy(e));
+    if (early) {
+        CUDA(cudaFree(space));
+        CUDA(cudaFree(counts));
+    }
     CUDA(cudaFree(input));
     CUDA(cudaFree(code));
     CUDA(cudaFree(pieces));
@@ -79,12 +99,22 @@ int main(int argc, char **argv) {
     const auto *obj = reinterpret_cast<const Object *>(reply);
     if (!obj->size || obj->size > capacity - 8)
         fail("object capacity");
+    Counts stats{};
+    if (early) {
+        memcpy(&stats, reply + capacity, sizeof(stats));
+        if (stats.rejected)
+            fail("unproven reachable assertion");
+    }
     Wide receipt[] = {digest(words.data(), bytes), digest(&obj->header, obj->size)};
     fprintf(stderr,
             "GPU whole cgus=%u items=%u ops=%u grid=%u threads=128 upload=%zu reserved=%zu "
-            "readback=%u elf=%u times_ms=%.6f,%.6f,%.6f,%.6f,%.6f\n",
-            h.cgus, h.items, h.ops, h.items, bytes, capacity, obj->size + 8, obj->size, ms[0],
-            ms[1], ms[2], ms[3], ms[4]);
+            "readback=%zu elf=%u plan_threads=%u folded=%u copies=%u branches=%u proved=%u "
+            "dead=%u unreachable=%u fallthrough=%u locals=%u packed=%u blocks=%u "
+            "removed_blocks=%u times_ms=%.6f,%.6f,%.6f,%.6f,%.6f,%.6f\n",
+            h.cgus, h.items, h.ops, h.items, bytes, capacity, obj->size + 8 + counters, obj->size,
+            plan_threads, stats.folded, stats.copies, stats.branches, stats.proved, stats.dead,
+            stats.unreachable, stats.fallthrough, stats.locals, stats.packed, stats.blocks,
+            stats.removed_blocks, ms[0], ms[1], ms[2], ms[3], ms[4], ms[5]);
     if (fwrite(&obj->header, 1, obj->size, stdout) != obj->size ||
         fwrite(receipt, sizeof(receipt), 1, stdout) != 1 || fflush(stdout))
         fail("output failed");

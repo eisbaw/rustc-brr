@@ -211,3 +211,8 @@ whole-worker:
 [group('benchmarks')]
 whole-backend: whole-worker
     python3 candidates/whole-backend/check.py
+
+# Check the earlier MIR optimizer through native code execution on GX10.
+[group('benchmarks')]
+resident-opt: whole-worker
+    python3 candidates/resident-opt/measure.py

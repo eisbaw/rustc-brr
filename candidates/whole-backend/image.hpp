@@ -10,7 +10,9 @@ using Wide = uint64_t;
 struct Arg {
     U tag, a, b, c, d;
 };
+constexpr U Stock = 0x31555047u, Early = 0x32555047u;
 enum Op : U {
+    Dead = 0,
     Copy = 1,
     Add,
     Sub,
@@ -31,7 +33,9 @@ enum Op : U {
     Return,
     Goto,
     Branch,
-    Call
+    Call,
+    Assert,
+    Unreachable
 };
 struct Ins {
     U op, dst, width, aux, other;
@@ -63,8 +67,8 @@ inline size_t validate(Image x, size_t len) {
     if (len < 6)
         fail("short header");
     const auto &h = x.h();
-    if (h.magic != 0x31555047u || h.words != len || !h.items || h.items > 8192 || !h.ops ||
-        h.globals > h.items || len < 6 + 12 * h.items)
+    if ((h.magic != Stock && h.magic != Early) || h.words != len || !h.items || h.items > 8192 ||
+        !h.ops || h.globals > h.items || len < 6 + 12 * h.items)
         fail("bad header");
     size_t cursor = 6 + 12 * h.items, ops = 0;
     for (U i = 0; i < h.items; i++) {
@@ -95,12 +99,16 @@ inline size_t validate(Image x, size_t len) {
         U bb = 0;
         for (U pc = 0; pc < d.count; pc++) {
             const auto &s = x.ins(d, pc);
-            if (!s.op || s.op > Call || s.dst >= d.locals)
+            if (!s.op || s.op > Unreachable ||
+                (s.op == Assert && (h.magic != Early || s.other > 1)) || s.dst >= d.locals)
                 fail("invalid operation");
             if (s.op < Return && (!width(s.width) || s.width != x.p[d.types + s.dst]))
                 fail("invalid width");
             if (s.op > Copy && s.op < Return && !width(s.aux))
                 fail("invalid source width");
+            if (s.op > Copy && s.op < Return && s.aux == 128 && !(s.op >= And && s.op <= Shl) &&
+                s.op != Eq && s.op != Ne)
+                fail("unsupported wide operation");
             if (s.op == Call && (s.width > 3 || s.other >= h.items || x.item(s.other).kind != 1 ||
                                  x.item(s.other).argc != s.width))
                 fail("bad call");
@@ -113,10 +121,13 @@ inline size_t validate(Image x, size_t len) {
             for (const Arg &a : s.args) {
                 if (s.op == Call && (a.tag == 2 || a.tag > 3))
                     fail("non-scalar call argument");
-                if (a.tag > 5 || (a.tag == 2 ? (a.a >= h.items || x.item(a.a).kind != 2)
+                if (a.tag > 7 || (a.tag == 2 ? (a.a >= h.items || x.item(a.a).kind != 2)
                                              : a.tag != 1 && (a.a >= d.locals ||
                                                               (a.tag == 4 && a.b >= d.locals))))
                     fail("bad operand");
+                if ((a.tag == 6 && (s.op != Copy || s.width != 64 || x.p[d.types + a.a] != 128)) ||
+                    (a.tag == 7 && (s.op != Copy || s.width != 128 || x.p[d.types + a.a] != 64)))
+                    fail("bad slice operand");
             }
         }
         if (bb != d.nblocks)

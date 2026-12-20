@@ -13,27 +13,39 @@ struct Object {
 };
 __device__ U align_up(U n, U a) { return (n + a - 1) & ~(a - 1); }
 
+#include "../resident-opt/layout.hpp"
+
 // Only section offsets depend on every function. Compute this compact scan
 // once per crate, then construct the actual object in parallel.
 __global__ void plan(Image x, SectionPiece *pieces, Object *out) {
     U text = 0, data = 0, align = 1, rels = 0, str = 1;
-    for (U i = 0; i < x.h().items; i++) {
-        auto &d = x.item(i);
-        auto &s = pieces[i];
-        if (d.kind == 1) {
-            s.offset = text;
-            text += s.size;
-            s.reloc = rels;
-            rels += s.count;
-        } else {
-            align = max(align, d.first);
-            s.offset = align_up(data, d.first);
-            s.size = d.count;
-            data = s.offset + d.count;
+    if (blockDim.x > 1) {
+        Span total = parallel_layout(x, pieces);
+        if (threadIdx.x)
+            return;
+        text = total.text;
+        data = total.data();
+        align = total.alignment;
+        rels = total.rels;
+        str += total.names;
+    } else
+        for (U i = 0; i < x.h().items; i++) {
+            auto &d = x.item(i);
+            auto &s = pieces[i];
+            if (d.kind == 1) {
+                s.offset = text;
+                text += s.size;
+                s.reloc = rels;
+                rels += s.count;
+            } else {
+                align = max(align, d.first);
+                s.offset = align_up(data, d.first);
+                s.size = d.count;
+                data = s.offset + d.count;
+            }
+            s.name = str;
+            str += d.length;
         }
-        s.name = str;
-        str += d.length;
-    }
     auto &e = out->header;
     e.e_ident[0] = 127;
     e.e_ident[1] = 'E';
@@ -106,7 +118,7 @@ __global__ void write_object(Image x, const SectionPiece *pieces, const Fragment
     for (U pc = threadIdx.x; pc < d.count; pc += blockDim.x) {
         const auto &f = code[d.first + pc];
         const auto &ins = x.ins(d, pc);
-        U branches = ins.op == Branch ? 2 : U(ins.op > Return);
+        U branches = ins.op == Branch ? 2 : U(ins.op == Goto || ins.op == Call);
         for (U j = 0; j < f.n; j++) {
             U word = f.words[j];
             if (j >= f.n - branches) {

@@ -4,6 +4,8 @@ This experiment replaces code generation for every mono item in a selected rlib.
 The submitted program is the crate being compiled. CUDA executes the compiler
 on GX10, and the resulting native code runs on its AArch64 CPU.
 
+See [resident-opt](../resident-opt/README.md) for the earlier cut with GPU MIR optimization.
+
 ## Reproduce
 
 Use the project's Nix shell locally and on GX10. Restore the fork with
@@ -62,15 +64,16 @@ The response checksum guards against stale data, and provides no authentication.
   local slots, fixed temporary registers, two limbs for wide integer locals
   and a saved frame pointer and link register. A per-function scan determines
   instruction and relocation offsets.
-* `plan` computes section and symbol layout on one GPU thread. This serial scan
-  grows with the item count.
+* `plan` uses a 128-thread ordered prefix scan for section and symbol layout.
+  `GPU_SERIAL_PLAN=1` retains the one-thread control for replay.
 * `write_object` emits the AArch64 ELF in parallel, resolving local branches
   and writing code, symbols, string tables, aligned constants, ADRP/ADD and
   CALL26 relocations.
 * `publish` copies the finished ELF and an eight-byte length header to mapped
   host pages. The reserved slab is larger than the written data. Nsight sees
   the one input HtoD copy and the publication kernel. The CUDA event intervals
-  cover upload, lowering, layout, emission and publication in order. Allocation,
+  cover upload, an optional optimizer interval, lowering, layout, emission
+  and publication in order. Allocation,
   zeroing, process startup, pipe transfer and teardown are outside them.
 
 rustc creates metadata and archives the sole native object. The host linker

@@ -4,7 +4,7 @@ title: Stress parallel compiler boundaries and replay the documented workflow
 status: To Do
 assignee: []
 created_date: '2026-12-20T21:54:00Z'
-updated_date: '2026-12-20T23:26:00Z'
+updated_date: '2026-12-20T23:46:00Z'
 labels:
   - wave2
   - hardening
@@ -12,6 +12,7 @@ labels:
 dependencies:
   - TASK-028
   - TASK-036
+  - TASK-037
 priority: high
 ordinal: 29000
 ---
@@ -45,4 +46,6 @@ Read-only reviewer findings to confirm before fixing, with mutation tests:
 User asked if we actually utilize the GPU. E-2038e744 on GX10 natural traces showed compiler kernels occupied 0.00631% of classify Cargo wall, 39 single-block grids and one three-block grid across all three graphs. During hardening add reproducible CUPTI kernel union per same traced build wall, per-grid launch dimensions and job counts to the stream report. Verify against existing trace including concurrent intervals; do not present this as measured SM occupancy. Incorporate into TESTING guidance for next wave.
 
 Latest user instruction reprioritizes complete resident GPU stages. Focus hardening on the new whole-crate path and its reproducible compiler, device safety, ABI, stale response, inventory completeness, one submission, no host intermediates and actual emission. Do not spend more time on old per-query or per-leaf experiments. Earlier read-only speculative checks unique to retired experiments are deferred. Keep prior narrow benchmark explicitly pinned as historical. No repeat timing of retired candidates.
+
+Whole-port hardening after TASK-036. Architect confirms d9f6b9c3f emitter supports only u128 Shl yet malformed Shr with aux=128 passes image.hpp. Require rejection of unsupported wide combinations, 128-bit arg/result, incompatible call signatures and unsupported instrumentation flags (profile generate/sanitizer). Test nonzero upper limb shifted 0,1,63,64,65,127,128,255 with wrapping, narrow u8/u16/bool calls across backedges, exact LLVM output. Recheck against current fork. Reuse Compute Sanitizer on final whole + resident optimizer code, fixtures and adversarial inputs. Device-residency and ABI are the focus.
 <!-- SECTION:NOTES:END -->

@@ -58,12 +58,21 @@ struct Fragment {
             emit(0x90000000 | reg);
             relocate(a.a, R_AARCH64_ADD_ABS_LO12_NC);
             emit(0x91000000 | (reg << 5) | reg);
+            if (wide)
+                constant(reg + 2, a.b, 0); // direct static array unsized to a byte slice
             break;
         case 3: // dereference byte
             load(reg, slot(a.a));
             emit(0x39400000 | (reg << 5) | reg);
             if (wide)
                 constant(reg + 2, 0, 0);
+            break;
+        case 6: // Slice metadata
+            load(reg, slot(a.a) + 1);
+            break;
+        case 7: // &[u8; N] -> &[u8]
+            load(reg, slot(a.a));
+            constant(reg + 2, a.b, 0);
             break;
         case 4:
         case 5: // Address of byte at dynamic or constant index
@@ -160,6 +169,12 @@ struct Fragment {
             }
         }
         entry = n;
+        if (s.op == Dead)
+            return;
+        if (s.op == Unreachable || s.op == Assert) {
+            emit(0xd4200000); // brk; a reachable, unproved assert rejects the object
+            return;
+        }
         if (s.op < Return) {
             operand(x, d, s.args[0], 9, s.width == 128 || s.aux == 128);
             if (s.op != Copy)

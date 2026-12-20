@@ -68,11 +68,13 @@ sys.stdout.buffer.write(reply)
     return path
 
 
-def env_for(directory, name=None, backend=None):
+def env_for(directory, name=None, backend=None, *, early=False):
     env = {k: v for k, v in corpus.build_env(directory / "target").items()
            if not k.startswith(("RUSTC", "GPU_"))}
     if backend:
         env.update(RUSTC_GPU_WHOLE=name, RUSTC_GPU_BACKEND=str(backend))
+        if early:
+            env["RUSTC_GPU_OPTIMIZE"] = "1"
     return env
 
 
@@ -80,7 +82,7 @@ def members(rlib):
     return control.output("ar", "t", rlib).splitlines()
 
 
-def inspect(directory, rlib, exports):
+def inspect(directory, rlib, exports, *, early=False):
     """Prove that this archive has exactly the worker's native definitions."""
     names = members(rlib)
     require(len(names) == 3 and set(names[:2]) == {"lib.rmeta", "lib.rmeta-link"}
@@ -93,7 +95,7 @@ def inspect(directory, rlib, exports):
     (directory / "readelf").write_text(sections)
     data = (directory / "request").read_bytes()
     magic, words, n, ops, cgus, local = struct.unpack_from("<6I", data)
-    require(magic == 0x31555047 and words * 4 == len(data) and n - local == exports,
+    require(magic == (0x32555047 if early else 0x31555047) and words * 4 == len(data) and n - local == exports,
             "wrong mono partition")
     # ELF64 section headers, then one symbol per mono item in wire order.
     headers = [struct.unpack_from("<IIQQQQIIQQ", obj, 64 + 64 * i) for i in range(7)]
@@ -132,9 +134,9 @@ def inspect(directory, rlib, exports):
     require(len(metrics) == 1 and metrics[0].startswith("GPU whole "), metrics)
     fields = dict(field.split("=") for field in metrics[0].split()[2:])
     for key, value in dict(items=n, grid=n, ops=ops, cgus=cgus, upload=len(data),
-                           readback=len(obj) + 8, elf=len(obj)).items():
+                           readback=len(obj) + 8 + (48 if early else 0), elf=len(obj)).items():
         require(int(fields[key]) == value, fields)
-    return dict(members=names, request=sha(data), object=sha(obj), statics=statics,
+    return dict(text_bytes=headers[1][5], members=names, request=sha(data), object=sha(obj), statics=statics,
                 functions=len(functions), relocations=relocs, **fields)
 
 
@@ -195,7 +197,7 @@ fn main() {{
     return path
 
 
-def build(root, name, source, mode, *, reject=None, options=(), stale=None):
+def build(root, name, source, mode, *, reject=None, options=(), stale=None, early=False):
     folder = root / mode
     folder.mkdir()
     backend = {"control": None, "llvm": "llvm", "gpu": WORKER}.get(mode)
@@ -204,7 +206,7 @@ def build(root, name, source, mode, *, reject=None, options=(), stale=None):
     compiler = control.RUSTC if mode == "control" else RUSTC
     command = [compiler, "--edition=2021", "--crate-name", name, "--out-dir", folder,
                "--crate-type=rlib", "-O", "-Ccodegen-units=1", source, *options]
-    elapsed = run(folder, command, env=env_for(folder, name, backend), reject=reject)
+    elapsed = run(folder, command, env=env_for(folder, name, backend, early=early), reject=reject)
     rlib = folder / f"lib{name}.rlib"
     if reject:
         require(not rlib.exists() and (stale is not None or not (folder / "request").exists()),
@@ -222,12 +224,12 @@ def execute(rlib, client):
     return output
 
 
-def profile(record, info):
+def profile(record, info, *, early=False):
     report = record / "profile"
     report.mkdir()
     run(report, ["nsys", "profile", "--trace=cuda", "--sample=none", "--cpuctxsw=none",
                  "--export=sqlite", "-o", "device", "/bin/bash", "-c",
-                 'exec "$0" <../request >replay', WORKER], cwd=report)
+                 'exec "$0" <../request >replay', WORKER], cwd=report, env=env_for(report))
     require((report / "replay").read_bytes() == (record / "reply").read_bytes(),
             "worker replay diverged")
     with sqlite3.connect(report / "device.sqlite") as db:
@@ -238,16 +240,25 @@ def profile(record, info):
             SELECT copyKind,bytes,end-start FROM CUPTI_ACTIVITY_KIND_MEMCPY
             ORDER BY start""").fetchall()
     require(len(copies) == 1 and copies[0][:2] == (1, int(info["upload"])), copies)
-    require([row[0] for row in ops] == ["lower", "plan", "write_object", "publish"], ops)
-    require(ops[0][1:3] == ops[2][1:3] == (int(info["items"]), 128), ops)
-    return dict(kernel_grid_threads_ns=ops, copy_kind_bytes_ns=copies)
+    kernels = ["lower", "plan", "write_object", "publish"]
+    if early:
+        kernels.insert(0, "optimize")
+    require([row[0] for row in ops] == kernels, ops)
+    for kernel, grid, threads, _ in ops:
+        if kernel in ("optimize", "lower", "write_object"):
+            require((grid, threads) == (int(info["items"]), 128), ops)
+        if kernel == "plan":
+            require((grid, threads) == (1, 128), ops)
+    return dict(kernel_grid_threads_ns=ops, copy_kind_bytes_ns=copies,
+                sqlite_sha=sha((report / "device.sqlite").read_bytes()),
+                trace_sha=sha((report / "device.nsys-rep").read_bytes()))
 
 
-def compare(root, name, source, exports):
+def compare(root, name, source, exports, *, early=False):
     client = consumer(root, name)
     timings = {}
     for mode in ("control", "llvm", "gpu"):
-        rlib, timings[mode] = build(root, name, source, mode)
+        rlib, timings[mode] = build(root, name, source, mode, early=early)
         values = execute(rlib, client)
         if mode == "control":
             expected = values
@@ -256,8 +267,8 @@ def compare(root, name, source, exports):
     if name != UNICODE:
         require(expected == b"".join(arithmetic_oracle()), "arithmetic oracle disagrees")
     options = ["-Zprint-mono-items=yes"]
-    record, _ = build(root, name, source, "record", options=options)
-    info = inspect(record.parent, record, exports)
+    record, _ = build(root, name, source, "record", options=options, early=early)
+    info = inspect(record.parent, record, exports, early=early)
     require((record.parent / "stdout").read_bytes().count(b"MONO_ITEM ") == int(info["items"]),
             "wrong mono count")
     require(members(rlib) == info["members"] and sha(subprocess.check_output(
@@ -272,20 +283,20 @@ def compare(root, name, source, exports):
         for line in control.output("nm", record.parent / "result.o").splitlines():
             require(line.split()[-1] in symbols, f"unmatched definition {line}")
     return dict(info, rustc_ns=timings, consumer_bytes=len(expected), consumer_sha=sha(expected),
-                source_sha=sha(source.read_bytes()), profile=profile(record.parent, info))
+                source_sha=sha(source.read_bytes()), profile=profile(record.parent, info, early=early))
 
 
-def mutate(directory, source, evidence):
+def mutate(directory, source, evidence, *, early=False):
     # Change one byte of a private static while keeping every symbol and shape.
     src = source.read_text()
     require(src.count("= [101,") == 1, "mutation site")
     source = directory / "changed.rs"
     source.write_text(src.replace("= [101,", "= [102,"))
     final = directory / "record"
-    build(directory, "table", source, "stale", stale=final / "reply",
+    build(directory, "table", source, "stale", stale=final / "reply", early=early,
           reject="wrong whole crate response")
-    changed, _ = build(directory, "table", source, "changed")
-    stats = inspect(changed.parent, changed, EXPORTS)
+    changed, _ = build(directory, "table", source, "changed", early=early)
+    stats = inspect(changed.parent, changed, EXPORTS, early=early)
     values = execute(changed, directory / "consumer.rs")
     require(stats["object"] != evidence["object"] and sha(values) != evidence["consumer_sha"],
             "mutation failed to propagate")
@@ -332,7 +343,7 @@ def rejection(root):
     return ["unsupported MIR", "mixed crate types", "signed cast"]
 
 
-def cargo(root):
+def cargo(root, *, early=False):
     name = "derive-json"
     args, expected = corpus.cases()[name]
     timings = {}
@@ -340,7 +351,7 @@ def cargo(root):
         directory = root / mode
         directory.mkdir()
         worker = "llvm" if mode == "llvm" else capture(directory)
-        env = dict(env_for(directory, UNICODE, worker), RUSTC=str(RUSTC))
+        env = dict(env_for(directory, UNICODE, worker, early=early), RUSTC=str(RUSTC))
         # Cargo defaults host dependencies of proc macros to O0 even for release.
         command = [*corpus.build_command(name, "release"), "--config",
                    "profile.release.package.unicode-ident.opt-level=3"]
@@ -348,7 +359,7 @@ def cargo(root):
         output = directory / "target/release"
         corpus.check_output(output / name, args, expected)
     (rlib,) = (output / "deps").glob("libunicode_ident-*.rlib")
-    return dict(inspect(directory, rlib, 2), cargo_ns=timings, consumer=name, result=expected)
+    return dict(inspect(directory, rlib, 2, early=early), cargo_ns=timings, consumer=name, result=expected)
 
 
 def unicode_source():
@@ -370,15 +381,20 @@ def unicode_source():
     return src / "src/lib.rs"
 
 
-def main():
+def begin(prefix):
     identity = control.preflight()
     identity["candidate"] = control.verified_candidate(RUSTC, identity["fork"])
     require(control.output(WORKER, "--version") == identity["worker_sources_sha256"],
             "stale whole worker")
     identity["whole_sha256"] = sha(WORKER.read_bytes())
-    root = Path(tempfile.mkdtemp(dir=control.ROOT / "runs", prefix="whole-"))
+    root = Path(tempfile.mkdtemp(dir=control.ROOT / "runs", prefix=prefix))
     print(root, flush=True)
     (root / "identity.json").write_text(json.dumps(identity, indent=2))
+    return root
+
+
+def main():
+    root = begin("whole-")
     results = {}
     for name in (UNICODE, "table", "cargo"):
         (root / name).mkdir()
