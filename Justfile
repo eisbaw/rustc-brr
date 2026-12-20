@@ -47,8 +47,9 @@ scale *args: worker flat batch
 
 # Measure optimized pilot builds through linking and compare native program quality.
 [group('benchmarks')]
-linked:
-    python3 tools/linked.py
+[positional-arguments]
+linked *args:
+    python3 tools/linked.py "$@"
 
 # Build the incremental stage 1 development compiler and its standard library.
 [group('compiler')]
@@ -64,6 +65,11 @@ check:
 [group('test')]
 e2e:
     python3 tools/smoke.py
+
+# Test measurement checks in an isolated local checkout.
+[group('test')]
+test:
+    python3 -m unittest discover -s tools
 
 # Compare native pilot objects on GX10. Add --worker PATH to require the GPU path.
 [group('test')]
@@ -100,6 +106,11 @@ pin-inputs:
 [group('benchmarks')]
 control:
     python3 tools/control.py build
+
+# Build and fingerprint the matched release fork on GX10.
+[group('benchmarks')]
+candidate:
+    python3 tools/control.py candidate
 
 # Verify GX10 inputs and emit the control identity before a measurement run.
 [group('benchmarks')]

@@ -44,21 +44,21 @@ is retried on LLVM.
 
 ## Measurement
 
-Prepare a separate performance build on GX10 from the clean pinned fork.
-Use the same Nix shell as the control. First restore the pinned fork
-with `just setup` in the source checkout. Run the following in a fresh
-destination after syncing the fork to GX10.
+Sync the pinned fork and prepare the [performance control](../../README.md#performance-control).
+On GX10, `just candidate` clones the fork on first use and runs the same stage 1
+bootstrap command as the control. Run it in the Nix shell after each fork change.
+It requires the release checkout to match the pinned fork before and after the
+build. Timing checks the revision, source digest, build settings, compiler,
+driver and sysroot against the successful build record.
+
+After advancing the committed GX10 development fork, sync and pin again.
+If the performance checkout already exists, first fast-forward its clean
+checkout from that fork. Run these commands from the GX10 project root.
 
 ```sh
-git clone --no-local candidates/resident-mir/rust runs/candidate/rust
-git -C runs/candidate/rust remote set-url origin https://github.com/rust-lang/rust.git
-PYTHONPATH=tools python3 - <<'PY'
-import control, subprocess
-root = "runs/candidate/rust"
-if control.output("git", "rev-parse", "HEAD", cwd=root) != control.output("git", "rev-parse", "HEAD", cwd=control.FORK):
-    raise SystemExit("unexpected candidate")
-subprocess.run(control.BUILD, cwd=root, check=True)
-PY
+git -C runs/candidate/rust fetch "$PWD/candidates/resident-mir/rust" HEAD
+git -C runs/candidate/rust merge --ff-only FETCH_HEAD
+just candidate
 ```
 
 `just batch-test` uses the matched release fork in

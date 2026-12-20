@@ -21,7 +21,7 @@ import control
 import oracle
 
 RUNS = ROOT / "runs"
-RUSTC = RUNS / "candidate/rust/build/host/stage1/bin/rustc"
+RUSTC = control.CANDIDATE_RUSTC
 CLIENT = RUNS / "batch-client"
 SERVICE = RUNS / "batchd"
 FRESH = RUNS / "worker"
@@ -36,9 +36,7 @@ def digest(path):
 
 def manifest():
     env = control.preflight()
-    candidate = oracle.compiler_identity(RUSTC)
-    if candidate["revision"] != env["fork"]["revision"] or candidate["revision"] not in candidate["version"]:
-        raise RuntimeError("candidate pin mismatch")
+    candidate = control.verified_candidate(RUSTC, env["fork"])
     env.update(candidate=candidate, fresh=control.verified_worker(), seed=SEED,
                service=digest(SERVICE), client=digest(CLIENT), modes=MODES, cases=CASES,
                sources=control.tree_digest(Path(__file__).parent, ["."]))

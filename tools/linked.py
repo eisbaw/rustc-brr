@@ -1,5 +1,6 @@
 """Paired, optimized compile-through-link trials on the supported AArch64 kernels."""
 
+import argparse
 from itertools import permutations
 import json
 import os
@@ -40,7 +41,7 @@ def timed(command, env, log):
                 maxrss_kib=usage.ru_maxrss)
 
 
-def trial(path, mode, env, index):
+def trial(path, mode, env, index, runner):
     binary = path / f"{mode}-{index}"
     obj = binary.with_suffix(".o")
     log = binary.with_suffix(".compile")
@@ -83,7 +84,7 @@ def trial(path, mode, env, index):
             row["setup_ms"] = float(re.search(r"setup_us=([\d.]+)", diagnostics)[1])/1000
         else:
             row["nonce"] = int(re.search(r"GPU batch nonce=(\d+)", diagnostics)[1])
-    run = subprocess.run([binary, str(CALLS)], check=True, capture_output=True, timeout=10)
+    run = subprocess.run([*runner, binary, str(CALLS)], check=True, capture_output=True, timeout=10)
     if run.stderr:
         raise RuntimeError(run.stderr)
     checksum, ns = map(int, run.stdout.split())
@@ -104,7 +105,7 @@ def ratio(pairs, numerator, denominator, metric, rng):
     return dict(median=median(ratios), ci95=[boot[249], boot[9749]])
 
 
-def measure(path, env, rng):
+def measure(path, env, rng, runner):
     order = list(permutations(MODES))
     rng.shuffle(order)
     pairs = []
@@ -112,7 +113,7 @@ def measure(path, env, rng):
         for i, sequence in enumerate([MODES, *order]):
             group = {}
             for mode in sequence:
-                row = trial(path, mode, env, i)
+                row = trial(path, mode, env, i, runner)
                 print(json.dumps(row), file=log)
                 group[mode] = row
             verify(group)
@@ -133,6 +134,13 @@ def measure(path, env, rng):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runtime-cpu", type=int, help="Pin only the native test process to this CPU")
+    cpu = parser.parse_args().runtime_cpu
+    affinity = sorted(os.sched_getaffinity(0))
+    if cpu is not None and cpu not in affinity:
+        parser.error(f"CPU {cpu} unavailable. Allowed CPUs are {affinity}")
+    runner = [] if cpu is None else ["taskset", "-c", str(cpu)]
     os.environ.pop("RUSTC_GPU_BACKEND", None)
     os.environ.pop("GPU_BATCH_SOCKET", None)
     os.environ.pop("GPU_BATCH_ORIGINAL_SELECTOR", None)
@@ -144,6 +152,7 @@ def main():
         (out/name/"kernel.rs").write_text(source)
     manifest = batch.manifest()
     manifest.update(flags=FLAGS, calls=CALLS, linked_modes=MODES, snapshot=baseline.snapshot(),
+                    runtime_cpu=cpu, inherited_affinity=affinity,
                     inputs={k: batch.digest(out/k/"kernel.rs") for k in inputs},
                     driver=batch.digest(DRIVER), harness=batch.digest(Path(__file__)))
     (out/"manifest.json").write_text(json.dumps(manifest, indent=2))
@@ -151,7 +160,7 @@ def main():
     rng = random.Random(batch.SEED)
     with batch.worker(out, "service", 1, 0, result) as env:
         for name in inputs:
-            result[name] = measure(out/name, env, rng)
+            result[name] = measure(out/name, env, rng, runner)
     result["snapshot_after"] = baseline.snapshot()
     (out/"results.json").write_text(json.dumps(result, indent=2))
     del result["snapshot_after"]

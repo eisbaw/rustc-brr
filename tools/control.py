@@ -1,4 +1,4 @@
-"""Build and identify the unmodified GX10 control before measuring anything."""
+"""Build and verify the matched GX10 release compilers before timing."""
 
 import hashlib
 import json
@@ -14,6 +14,8 @@ ROOT = corpus.ROOT
 CONTROL = ROOT / "runs/control"
 SOURCE = CONTROL / "rust"
 FORK = ROOT / "candidates/resident-mir/rust"
+CANDIDATE = ROOT / "runs/candidate/rust"
+CANDIDATE_RUSTC = CANDIDATE / "build/host/stage1/bin/rustc"
 PIN = "520023de9bc5a90231e54237a7d453f9ed5f9a13"
 SYSROOT = SOURCE / "build/host/stage1"
 RUSTC = SYSROOT / "bin/rustc"
@@ -106,6 +108,16 @@ def pin_inputs():
                    input=manifest, text=True, check=True)
 
 
+def require_clean(root, label):
+    if output("git", "status", "--porcelain", cwd=root) or (root / "bootstrap.toml").exists():
+        raise SystemExit(f"{label} must be clean without local bootstrap configuration")
+    ignored = [path for path in output("git", "ls-files", "-o", "-i", "--exclude-standard",
+                                       "--", ".", ":!build/", cwd=root).splitlines()
+               if "__pycache__" not in Path(path).parts]
+    if ignored:
+        raise SystemExit(f"Unexpected ignored inputs in {label}: {ignored}")
+
+
 def verify_sources():
     expected = json.loads((CONTROL / "inputs.json").read_text())
     actual = inputs()
@@ -113,16 +125,10 @@ def verify_sources():
         if value != expected[key]:
             raise SystemExit(f"GX10 {key} differs from intended sources. Check edits and stale files.")
     actual["parent_revision"] = expected["parent_revision"]
-    if output("git", "status", "--porcelain", cwd=SOURCE) or (SOURCE / "bootstrap.toml").exists():
-        raise SystemExit("Control must be clean without local bootstrap configuration")
+    require_clean(SOURCE, "Control")
     control = source(SOURCE)
     if control["revision"] != PIN:
         raise SystemExit(f"Wrong control revision, expected {PIN}")
-    ignored = [path for path in output("git", "ls-files", "-o", "-i", "--exclude-standard",
-                                       "--", ".", ":!build/", cwd=SOURCE).splitlines()
-               if "__pycache__" not in Path(path).parts]
-    if ignored:
-        raise SystemExit(f"Unexpected ignored inputs in control: {ignored}")
     return actual, control
 
 
@@ -145,19 +151,78 @@ def preflight():
             "cuda": output("nvcc", "--version")}
 
 
-def build_identity(control):
-    if not list(SYSROOT.glob("lib/rustlib/aarch64-unknown-linux-gnu/lib/libproc_macro-*.rlib")):
-        raise SystemExit("Missing proc_macro in control sysroot. Build the whole library with just control.")
-    return {"source_sha256": control["sha256"], "revision": PIN, "bootstrap": BUILD,
-            "sysroot_sha256": tree_digest(SYSROOT, ["."])}
+def build_identity(src, sysroot=SYSROOT):
+    if not list(sysroot.glob("lib/rustlib/aarch64-unknown-linux-gnu/lib/libproc_macro-*.rlib")):
+        raise SystemExit(f"Missing proc_macro in {sysroot}. Build the whole library.")
+    return {"source_sha256": src["sha256"], "revision": src["revision"], "bootstrap": BUILD,
+            "sysroot_sha256": tree_digest(sysroot, ["."])}
+
+
+def check_build_env():
+    # The bootstrap shim also reads RUSTC_* and appends MAGIC_EXTRA_RUSTFLAGS
+    # after Cargo's flags. Some switches are triggered by presence alone.
+    overrides = {"RUST_BOOTSTRAP_CONFIG", "RUSTC", "MAGIC_EXTRA_RUSTFLAGS",
+                 "CARGO_ENCODED_RUSTFLAGS", "CARGO_INCREMENTAL"}
+    prefixes = ("RUSTFLAGS", "CARGOFLAGS", "RUSTC_", "CARGO_PROFILE_", "CARGO_BUILD_")
+    for key in os.environ:
+        if (key in overrides or key.startswith(prefixes) or
+                (key.startswith("CARGO_TARGET_") and key.endswith(("_RUSTFLAGS", "_LINKER")))):
+            raise SystemExit(f"Unset {key} for a reproducible bootstrap")
+
+
+def candidate_source(root, fork):
+    require_clean(root, "Candidate")
+    if source(root) != fork:
+        raise SystemExit("Candidate sources differ from the pinned fork")
+    subprocess.run(["git", "merge-base", "--is-ancestor", PIN, "HEAD"], cwd=root, check=True)
+
+
+def candidate_identity(rustc, fork):
+    sysroot = rustc.parents[1]
+    root = sysroot.parents[2]
+    candidate_source(root, fork)
+    identity = build_identity(fork, sysroot)
+    version = output(rustc, "-Vv")
+    drivers = sorted(sysroot.glob("lib/librustc_driver*.so"))
+    if (f"commit-hash: {fork['revision']}" not in version or
+            "host: aarch64-unknown-linux-gnu" not in version or
+            Path(output(rustc, "--print", "sysroot")).resolve() != sysroot.resolve() or
+            not drivers or any(path.is_symlink() for path in [rustc, *drivers])):
+        raise SystemExit(f"Unexpected stage 1 candidate compiler: {version}")
+    return {**identity, "version": version, "rustc": str(rustc), "cwd": str(root),
+            "sha256": tree_digest(sysroot, ["bin/rustc", *drivers])}
+
+
+def verified_candidate(rustc, fork):
+    record = rustc.parents[5] / "build.json"
+    if not record.is_file():
+        raise SystemExit("Missing candidate build record. Run just candidate.")
+    current = candidate_identity(rustc, fork)
+    if current != json.loads(record.read_text()):
+        raise SystemExit("Candidate compiler, sysroot or bootstrap options changed. Run just candidate.")
+    return current
+
+
+def build_candidate():
+    check_build_env()
+    fork = preflight()["fork"]
+    if not CANDIDATE.exists():
+        subprocess.run(["git", "clone", "--no-local", FORK, CANDIDATE], check=True)
+        subprocess.run(["git", "remote", "set-url", "origin", "https://github.com/rust-lang/rust.git"],
+                       cwd=CANDIDATE, check=True)
+    candidate_source(CANDIDATE, fork)
+    subprocess.run(BUILD, cwd=CANDIDATE, check=True)
+    # The same immutable input fingerprint must match both before and after x.py.
+    identity = candidate_identity(CANDIDATE_RUSTC, fork)
+    record = CANDIDATE.parent / "build.json"
+    tmp = record.with_suffix(".tmp")
+    tmp.write_text(json.dumps(identity, indent=2) + "\n")
+    tmp.replace(record)
+    print(record)
 
 
 def build():
-    overrides = {"RUST_BOOTSTRAP_CONFIG", "RUSTFLAGS", "RUSTFLAGS_BOOTSTRAP",
-                 "RUSTFLAGS_NOT_BOOTSTRAP", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS"}
-    for key, value in os.environ.items():
-        if value and (key in overrides or (key.startswith("CARGO_TARGET_") and key.endswith("_RUSTFLAGS"))):
-            raise SystemExit(f"Unset {key} for a reproducible bootstrap")
+    check_build_env()
     if not SOURCE.exists():
         subprocess.run(["git", "init", SOURCE], check=True)
         subprocess.run(["git", "remote", "add", "origin", "https://github.com/rust-lang/rust.git"],
@@ -179,7 +244,9 @@ if __name__ == "__main__":
         (ROOT / "runs/worker.json").write_text(json.dumps(worker_identity()) + "\n")
     elif sys.argv[1:] == ["build"]:
         build()
+    elif sys.argv[1:] == ["candidate"]:
+        build_candidate()
     elif sys.argv[1:] == ["preflight"]:
         print(json.dumps(preflight(), indent=2))
     else:
-        raise SystemExit("Usage: control.py pin|worker|build|preflight")
+        raise SystemExit("Usage: control.py pin|worker|build|candidate|preflight")
