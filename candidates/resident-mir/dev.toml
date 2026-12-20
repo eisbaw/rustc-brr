@@ -1,0 +1,6 @@
+# Keep bootstrap output in rust/build across source changes.
+profile = "compiler"
+
+[rust]
+incremental = true
+download-rustc = false

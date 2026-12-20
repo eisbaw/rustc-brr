@@ -1,0 +1,4 @@
+[submodule "resident-mir"]
+	path = candidates/resident-mir/rust
+	url = https://github.com/rust-lang/rust.git
+	shallow = true
