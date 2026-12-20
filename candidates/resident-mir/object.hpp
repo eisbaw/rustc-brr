@@ -48,7 +48,7 @@ DEVICE inline void finish_body(Program p, Arena &a, U id, const Def &d, Body &b,
     }
     bool ok = optimized || select(d, b, code);
     U len = 1, t = a.graph.keys[id].type;
-    while (d.name[len - 1]) ++len;
+    while (p.name(d)[len - 1]) ++len;
     if (t) len += t == Uint ? 4 : 5;
     a.pieces[id].size = {4 * code.count, code.calls, len, b.folded,
         b.eliminated, b.passes, b.colors > Registers ? b.colors - Registers : 0,
@@ -187,7 +187,7 @@ DEVICE inline void scatter(Program p, Arena &a, Code code, U id) {
     const auto key = a.graph.keys[id];
     const auto &piece = a.pieces[id];
     auto name = data + a.str + piece.name;
-    U len = copy_string(name, p.def(key.def).name);
+    U len = copy_string(name, p.name(p.def(key.def)));
     if (key.type) {
         name[len - 1] = '.';
         copy_string(name + len, key.type == Uint ? "u64" : "bool");

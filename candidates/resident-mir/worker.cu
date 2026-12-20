@@ -13,7 +13,7 @@ int main() {
     auto start = Clock::now();
     std::vector<U> words;
     if (!read_request(words)) {
-        fprintf(stderr, "GPU unsupported or malformed GPU3 request\n");
+        fprintf(stderr, "GPU unsupported or malformed GPU4 request\n");
         return 1;
     }
     size_t bytes = words.size() * sizeof(U);

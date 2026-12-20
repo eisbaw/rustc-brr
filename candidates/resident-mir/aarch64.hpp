@@ -57,8 +57,12 @@ DEVICE inline bool select(const Def &d, const Body &b, Code &c) {
     c.emit(0xd10003ff | (frame << 10)); // SUB sp,sp,#frame
     c.stack(false, 30, 0);
     for (U i = 0; i < regs; ++i) c.stack(false, 19 + i, 1 + i);
-    for (U i = 0; i < d.argc; ++i)
-        if (b.live[0] & bit(i + 1)) c.save(b.color[i + 1], i);
+    for (U i = 0; i < d.argc; ++i) {
+        if (!(b.live[0] & bit(i + 1))) continue;
+        // AAPCS64 leaves the upper half of a 32-bit char argument unspecified.
+        if (b.types[i + 1] == Char) c.emit(0x2a0003e0 | (i << 16) | i); // MOV Wn,Wn
+        c.save(b.color[i + 1], i);
+    }
 
     for (U pc = 0; pc < d.count; ++pc) {
         c.labels[pc] = c.count;

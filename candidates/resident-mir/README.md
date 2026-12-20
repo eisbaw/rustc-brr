@@ -27,21 +27,45 @@ Use a `#![no_std]` library with one `#[no_mangle] pub extern "C" fn gpu_entry(x:
 
 Link the same Rust driver declaring the external C function against each object independently. Build the oracle with the pristine control, the same flags and no opt-in. Compare process status, stdout, stderr, ABI, exported symbol and linked results on GX10. Check relocations against their actual call targets even when CPU optimization changes instruction layout. Capture source, seed, compiler identities, flags and a minimized reproducer on mismatch. Perturb a result to prove the test fails. This fixture establishes subset correctness only.
 
+## Native Cargo dependencies
+
+On GX10, use the Nix shell with the pinned development fork, matching standard library and rebuilt workers. Run `just cargo-gpu` after syncing and pinning the sources. The [Cargo checks](../../tools/gpu_cargo.py) cover two modes. Both use rustc's metadata writer and archive linker. The dependency and consumer have ordinary Rust sources and no GPU build script.
+
+- Set `RUSTC_GPU_RLIB=pilot` to replace LLVM for the entire named rlib. All runtime exports must match the pilot ABI. Keep helpers private and select panic abort. The tests edit the implementation, then change which function a public alias exports. The alias edit must rebuild the consumer even though native dependency bytes stay identical.
+- Set `RUSTC_GPU_RLIB=rustc_lexer::is_whitespace` to compile one public top-level Rust leaf with the GPU. Its signature must be `fn(char) -> bool` or `fn(u64, u64) -> u64`. rustc supplies the mangled symbol. The compiler prevents inlining, retains an external LLVM declaration and appends the native GPU module after local LLVM optimization. Only the selected body uses the GPU backend. LLVM handles other definitions and rustc still performs its usual CPU queries for metadata and monomorphization.
+
+Run the frozen compiler example from the GX10 workspace root.
+
+```sh
+export RUSTC="$PWD/candidates/resident-mir/rust/build/host/stage1/bin/rustc"
+export RUSTC_GPU_BACKEND="$PWD/runs/worker"
+export RUSTC_GPU_RLIB=rustc_lexer::is_whitespace
+export CARGO_TARGET_DIR="$(mktemp -d "$PWD/runs/lexer-XXXXXX")"
+cargo build --manifest-path benchmarks/Cargo.toml --release --frozen -p compiler
+"$CARGO_TARGET_DIR/release/compiler" 'fn main() { let answer = 42; }'
+ar t "$CARGO_TARGET_DIR"/release/deps/librustc_lexer-*.rlib
+unset RUSTC RUSTC_GPU_BACKEND RUSTC_GPU_RLIB CARGO_TARGET_DIR
+```
+
+Expect output `16` and an archive member ending in `.resident_gpu.rcgu.o`. The selector matches rlib crate names, which can occur at multiple package versions. Other units stay on CPU. A crate name absent from the graph selects nothing, so verify the archive. Selected dependencies require release-style settings with no debug info, overflow checks, compiler incremental reuse, branch protection, linker-plugin LTO or cross-crate LTO. Cargo still tracks source edits. rustc adds the selector and backend path to environment dep-info and the worker to file dep-info. Use isolated target directories across compiler builds, service changes and registry experiments.
+
+[GX10 evidence](../../hyp/evidence/E-f56e80e2-2c68-4e3c-9d52-c3531b77063d.md) records 31 CPU-only Cargo artifacts and one mixed artifact across five clean frozen workloads. The test compares worker and archive bytes, checks CPU relocations to the GPU symbol and runs a separate consumer on every Unicode scalar. This measures functional coverage.
+
 ## One integration boundary
 
 For broader functional checks, sync the sources, run `just pin-inputs` locally, then run `just worker` and `just coverage` on GX10. The results directory includes the pinned source, compiler and worker identities, unit-level rejection records and reproducer commands for the scalar probes.
 
 The coverage run tests spills, constant folding, dead assignments and two instantiations of a generic function. At O3 it additionally compares seven native programs against LLVM across boundary and random inputs, checks the disassembly and requires three explicit rejections. It runs the original Rust generic inference test and checks one LLVM boolean ABI assertion on CPU. The opt-in compiler must also preserve a parser error. The GPU test adapts the two upstream function bodies to the pilot ABI.
 
-A separate copy of the CLI uses a Cargo build script to compile a GPU kernel and link it into a CPU binary. Editing the kernel and a public CPU dependency tests Cargo invalidation against clean builds. The kernel itself is compiled afresh whenever requested. Finally the unmodified corpus runs each ordinary Cargo compile command as a GPU rejection probe with an isolated output directory, then as an explicitly separate CPU build. These probes test the output and flag contract before inspecting MIR. TASK-013 tracks native Cargo support. Use none of these instrumented builds for timing.
+A separate copy of the CLI uses a Cargo build script to compile a GPU kernel and link it into a CPU binary. Editing the kernel and a public CPU dependency tests Cargo invalidation against clean builds. The kernel itself is compiled afresh whenever requested. Finally the unmodified corpus runs each ordinary Cargo compile command as a GPU rejection probe with an isolated output directory, then as an explicitly separate CPU build. These probes test the output and flag contract before inspecting MIR. These rejection checks deliberately omit the rlib selector. Use none of these instrumented builds for timing.
 
-At Rust `520023de`, intercept [the driver](rust/compiler/rustc_driver_impl/src/lib.rs) after `full_analysis` and its callback, before MIR output, metadata or `Linker::codegen_and_build_linker`. With the opt-in unset, leave rustc unchanged. With it set, require object-only output, a named file and the supported flags. End this invocation after publishing the object. No LLVM fallback or second codegen.
+At Rust `520023de`, intercept [the driver](rust/compiler/rustc_driver_impl/src/lib.rs) after `full_analysis` and its callback, before MIR output, metadata or `Linker::codegen_and_build_linker`. With the opt-in unset, retain CPU code generation. With only `RUSTC_GPU_BACKEND` set, require object-only output, a named file and the supported flags. End this invocation after publishing the object. No LLVM fallback or second codegen.
 
 | Owner | Contract |
 | --- | --- |
 | Rust frontend | Keep type checking, borrow checking, CTFE, errors, layout and drop elaboration. [Analysis](rust/compiler/rustc_interface/src/passes.rs) ensures the local `mir_drops_elaborated_and_const_checked` query. [MIR transformation](rust/compiler/rustc_mir_transform/src/lib.rs) leaves it in `Runtime(PostCleanup)`. Enumerate local functions, check `is_stolen()` and borrow only long enough to copy each body. Refuse tainted, missing or already consumed bodies. Validation can force `instance_mir` early, and `optimized_mir` steals the input. |
 | Instance discovery | Skip [stock collection](rust/compiler/rustc_monomorphize/src/collector.rs) because it asks for `instance_mir`. Supply definitions, exported roots, type parameters and direct call substitutions. The GPU follows reachable calls and interns each (definition, concrete types) once. Substitute local types and resolve call targets there. Limit generic use to scalar copies and selection. Reject trait dispatch, associated types, foreign bodies, shims and const generics. Generalizing requires rustc's normalization, mentioned-item and mono-time checks before accepting more Rust. |
-| Host exit | Check status, length and format, write a temporary object and rename on success. A separate CPU invocation supplies the driver, runtime and native linker. The normal [codegen backend](rust/compiler/rustc_codegen_ssa/src/traits/backend.rs) and [link step](rust/compiler/rustc_codegen_ssa/src/back/link.rs) remain the oracle. Cargo integration later needs `CompiledModules`, CPU metadata encoding, stable symbol identities and dependency tracking for exported generic MIR. |
+| Host exit | Check status, length and format, write a temporary object and rename on success. A separate CPU invocation supplies the driver, runtime and native linker. The normal [codegen backend](rust/compiler/rustc_codegen_ssa/src/traits/backend.rs) and [link step](rust/compiler/rustc_codegen_ssa/src/back/link.rs) remain the oracle. The Cargo path uses `CompiledModules` and CPU metadata encoding. Exported generic MIR remains outside the whole-rlib contract. |
 
 Accept plain scalar locals, copies, moves, constants, wrapping u64 addition/subtraction, unsigned comparisons, bool branches, jumps, direct calls and returns. Ignore storage markers only for address-free locals. Reject projections, pointers, aggregates, memory operations, destructors, cleanup paths, unwinding, inline assembly, debug output and unsupported attributes or MIR, even in otherwise unused functions. Exercise these as explicit negative cases. A failure exits nonzero, identifies phase and offending item/block or flag, and produces no new object.
 
@@ -51,7 +75,7 @@ Disable incremental **input crate** compilation and LTO in this pilot. Keep comp
 
 The [O3 comparison](../../hyp/evidence/E-17a21e3b-7bfb-44dc-97d7-0c5242ebba46.md) removed all call edges on the pilot and tree. The unpinned pilot missed the runtime quality target. A diagnostic replay pinned to each of two CPU classes passed on both. Retain the unpinned result and report core capacity separately for future native runtime trials.
 
-Word four of the zero-based [GPU3 header](wire.hpp) is the explicit optimization request (0 through 5 encode 0, 1, 2, 3, s and z). Level 3 tries the [bounded optimizer](optimize.hpp) on non-spilling exports. Every other level uses the original selector and preserves the call edges. Rebuild the fork, worker, flat worker and batch service together.
+Word four of the zero-based [GPU4 header](wire.hpp) is the explicit optimization request (0 through 5 encode 0, 1, 2, 3, s and z). Level 3 tries the [bounded optimizer](optimize.hpp) on non-spilling exports. Every other level uses the original selector and preserves the call edges. Rebuild the fork, worker, flat worker and batch service together.
 
 One lane per export symbolically executes pure scalar MIR, including local calls and both sides of branches. It interns expressions in topological order, folds sums with matching conditions and emits unsigned comparisons, conditional selects, shifts and immediate arithmetic. A counted loop may keep the two arguments live at the header when the zero-trip exit returns the first argument and each iteration decrements the second by one. The emitted leaf uses x0 and x1 for arguments and x2 through x15 for temporaries. If no export retains calls, drop all helper bodies before ELF layout.
 
@@ -59,7 +83,7 @@ Each block owns a fixed arena with 192 expression slots (including the failure s
 
 ## Resident data and execution
 
-[GPU3](wire.hpp) accepts up to 4,112 definitions and 4,224 possible instances counting both scalar specializations of each generic. Each definition supports 32 locals, 256 MIR instructions, up to three arguments, at most one generic type parameter and a 31-byte ASCII name. Leading definitions are the exported roots. Each must be an unmangled C function with the pilot signature. Reject requests over 16 MiB and objects that exceed the 4 MiB output buffer including reserved section space.
+[GPU4](wire.hpp) accepts up to 4,112 definitions and 4,224 possible instances counting both scalar specializations of each generic. Each definition supports 32 locals, 256 MIR instructions, up to three arguments, at most one generic type parameter and a NUL-terminated symbol up to 1,023 bytes. Each nine-word definition starts with a word offset to the packed symbol. Leading definitions are the exported roots. Standalone and whole-rlib exports use the pilot signature. In a selected Rust leaf, the host expands a multiway character switch into wrapping subtraction and zero-test blocks. The AArch64 emitter clears the unspecified upper bits on entry for a 32-bit char argument. Reject requests over 16 MiB and objects that exceed the 4 MiB output buffer including reserved section space.
 
 The [worker](worker.cu) launches four [kernels](kernels.hpp). One block propagates reachable type substitutions and one lane orders the discovered helpers. Separate blocks run per instance, with one lane per instruction during dataflow. A block scans per-instance code, relocation and name lengths before the final kernel scatters disjoint ELF slices. Symbols start with undefined, followed by local helpers and global exports. The worker sizes scratch by the maximum operation count and possible instance count. It downloads the result header first, then the object bytes.
 

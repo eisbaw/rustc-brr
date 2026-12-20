@@ -4,14 +4,14 @@
 #include <cstdio>
 #include <vector>
 
-// GPU3: word 3 counts leading exports, word 4 encodes 0/1/2/3/s/z; offsets are in 32-bit words. Local and block indices are per definition.
+// GPU4: word 3 counts leading exports, word 4 encodes 0/1/2/3/s/z; offsets are in 32-bit words. Local and block indices are per definition.
 // The fork is the producer. No Rust pointers, discriminants or struct layout cross.
 using U = uint32_t;
 using Wide = uint64_t;
 constexpr U MaxDefs = 4112, MaxInstances = 4224, MaxOps = 256, MaxLocals = 32;
 constexpr U HeaderWords = 5;
 constexpr U MaxWords = 4 * 1024 * 1024;
-enum Type : U { Unit, Uint, Bool, Param };
+enum Type : U { Unit, Uint, Bool, Param, Char };
 enum Op : U { Dead, Copy, Add, Sub, Lt, Gt, Jump, Branch, Call, Return };
 struct Operand { U literal, low, high; };
 struct Ins {
@@ -19,10 +19,10 @@ struct Ins {
     Operand src[3];
 };
 struct Def {
-    char name[32];
+    U name; // word offset of a bounded NUL-terminated symbol
     U argc, generic, locals, types, blocks, starts, instructions, count;
 };
-static_assert(sizeof(Def) == 16 * sizeof(U) && sizeof(Ins) == 15 * sizeof(U));
+static_assert(sizeof(Def) == 9 * sizeof(U) && sizeof(Ins) == 15 * sizeof(U));
 
 #ifdef __CUDACC__
 #define DEVICE __device__
@@ -35,6 +35,7 @@ struct Program {
     DEVICE const Def &def(U id) const {
         return reinterpret_cast<const Def *>(words + HeaderWords)[id];
     }
+    DEVICE const char *name(const Def &d) const { return reinterpret_cast<const char *>(words + d.name); }
     DEVICE const Ins &at(const Def &d, U pc) const {
         return reinterpret_cast<const Ins *>(words + d.instructions)[pc];
     }
@@ -43,23 +44,32 @@ struct Program {
 
 // Validate indices and instruction boundaries once before launching kernels.
 inline bool valid(const U *p, U length) {
-    if (length < HeaderWords || p[0] != 0x33555047 || p[4] > 5 || p[1] != length || p[2] > MaxDefs ||
-        !p[3] || p[3] > p[2] || length < HeaderWords + p[2] * 16) return false;
+    if (length < HeaderWords || p[0] != 0x34555047 || p[4] > 5 || p[1] != length || p[2] > MaxDefs ||
+        !p[3] || p[3] > p[2] || length < HeaderWords + p[2] * 9) return false;
     auto defs = reinterpret_cast<const Def *>(p + HeaderWords);
     U capacity = p[2];
-    U cursor = HeaderWords + p[2] * 16;
+    U cursor = HeaderWords + p[2] * 9;
     for (U id = 0; id < p[2]; ++id) {
         const Def &d = defs[id];
         if (id < p[3] && d.generic) return false;
         capacity += d.generic;
-        if (!d.name[0] || d.name[31] || d.argc > 3 || d.generic > 1 ||
+        if (d.name != cursor || cursor >= length) return false;
+        const char *name = reinterpret_cast<const char *>(p + cursor);
+        size_t bytes = size_t(length - cursor) * sizeof(U);
+        auto end = static_cast<const char *>(memchr(name, 0, bytes < 1024 ? bytes : 1024));
+        if (!end || end == name) return false;
+        cursor += (end - name) / sizeof(U) + 1;
+        if (d.argc > 3 || d.generic > 1 ||
             d.locals <= d.argc || d.locals > MaxLocals || !d.blocks || d.blocks > d.count ||
             d.count > MaxOps || d.types != cursor || d.starts != cursor + d.locals ||
             d.instructions != d.starts + d.blocks) return false;
         cursor = d.instructions + 15 * d.count;
         if (cursor > length || p[d.starts]) return false;
-        for (U i = 0; i < d.locals; ++i)
-            if (p[d.types + i] > (d.generic ? Param : Bool)) return false;
+        for (U i = 0; i < d.locals; ++i) {
+            U type = p[d.types + i];
+            if (type > (d.generic ? Param : Bool) && !(id < p[3] && type == Char))
+                return false;
+        }
         for (U bb = 0; bb < d.blocks; ++bb) {
             U begin = p[d.starts + bb];
             U end = bb + 1 == d.blocks ? d.count : p[d.starts + bb + 1];

@@ -82,6 +82,11 @@ oracle *args:
 coverage:
     python3 tools/gpu_coverage.py
 
+# Prove Cargo rlib metadata, GPU object identity and dependency invalidation on GX10.
+[group('test')]
+cargo-gpu:
+    python3 tools/gpu_cargo.py
+
 # Fetch pinned workload dependencies before entering offline measurement mode.
 [group('benchmarks')]
 prepare:
