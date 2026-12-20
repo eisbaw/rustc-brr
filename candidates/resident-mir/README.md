@@ -89,6 +89,42 @@ One lane per export symbolically executes pure scalar MIR, including local calls
 
 Each block owns a fixed arena with 192 expression slots (including the failure sentinel), 16 frames and a 512-step execution budget. Failed proofs, cycles beyond the supported loop, register pressure and expansion over the code budget retain the original GPU lowering. The flat worker uses identical logic. Unsupported Rust still fails before code generation.
 
+## Generated native checks
+
+On GX10, prepare the [matched release compilers](../../README.md#performance-control)
+and run `just worker batch` and `just differential` in the project Nix shell.
+The [generator](../../tools/differential.py) defaults to seed 520023. Use
+`just differential --seed 42` to change the arithmetic constants and comparison
+boundaries. Each seed produces 160 exported programs in one crate. The shapes
+combine five control flows, four helper call patterns, generic or direct
+selection, both unsigned comparison directions and two arithmetic forms.
+The same shapes recur across seeds.
+
+Each export receives 68 fixed and pseudorandom input pairs plus three inputs
+around its own comparison threshold. Loop counts stay below 257. Python
+computes expected results with unsigned 64-bit wraparound. The harness links
+and runs LLVM, flat CPU8 and CUDA objects at O0 and O3. Both worker paths must
+consume identical MIR and produce identical ELF bytes at each level. The
+disassembly check counts exports with stack frames as conservative lowering
+and frameless exports as optimized. A separate GPU compilation increments one
+return value to prove that the comparison catches a wrong answer.
+
+Keep the printed `runs/differential-*` directory. It contains source, commands,
+inputs, expected results, native outputs, packed requests, objects and compiler
+identities. A wrong answer writes a `.failure` file with the first differing
+input and a one-line replay command. The deliberate `gpu3-mutant.failure`
+is expected. To check the actual O3 request with Compute Sanitizer, run from
+that directory on GX10.
+
+```sh
+compute-sanitizer --tool memcheck --leak-check full --error-exitcode 42 \
+  --log-file memcheck.log ../worker < gpu3.mir > memcheck.o
+cmp gpu3.o memcheck.o
+```
+
+The [four-seed GX10 run](../../hyp/evidence/E-bbea14a5-e96d-4117-9d58-a0d7d46a875b.md)
+records the native checks, arithmetic mutations and O3 sanitizer replay.
+
 ## Resident data and execution
 
 [GPU4](wire.hpp) accepts up to 4,112 definitions and 4,224 possible instances counting both scalar specializations of each generic. Each definition supports 32 locals, 256 MIR instructions, up to three arguments, at most one generic type parameter and a NUL-terminated symbol up to 1,023 bytes. Each nine-word definition starts with a word offset to the packed symbol. Leading definitions are the exported roots. In a selected Rust leaf, the host expands a multiway character switch into wrapping subtraction and zero-test blocks. The AArch64 emitter clears the unspecified upper bits on entry for a 32-bit char argument. Reject requests over 16 MiB and objects that exceed the 4 MiB output buffer including reserved section space.

@@ -87,6 +87,12 @@ oracle *args:
 coverage:
     python3 tools/gpu_coverage.py
 
+# Check generated Rust at O0 and O3 against a Python oracle on GX10.
+[group('test')]
+[positional-arguments]
+differential *args: flat
+    python3 tools/differential.py "$@"
+
 # Prove Cargo rlib metadata, GPU object identity and dependency invalidation on GX10.
 [group('test')]
 cargo-gpu:
