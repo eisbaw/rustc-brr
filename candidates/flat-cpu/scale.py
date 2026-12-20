@@ -1,0 +1,180 @@
+"""TASK-014. Compare matched MIR workers and LLVM with independent C exports."""
+
+import json
+import os
+from pathlib import Path
+import random
+import re
+import statistics
+import subprocess
+import tempfile
+
+from compare import CPU, EVENTS, THREADS, batch, control, oracle, order, run
+
+COUNTS = (1, 16, 256, 4096)
+FLAGS = [*oracle.FLAGS, "-Cpanic=abort"]
+CPU_MODES = [f"cpu{n}" for n in THREADS]
+
+
+def fixture(path, names, mutate=None):
+    """Keep the body fixed. A separate negative control changes one return value."""
+    source = path / ("kernel.rs" if mutate is None else "mutated.rs")
+    functions = ["#![no_std]", "fn choose<T: Copy>(b:bool,x:T,y:T)->T { if b {x} else {y} }"]
+    for name in names:
+        salt = 5 if name == mutate else 3
+        functions.append(f'#[no_mangle] pub extern "C" fn {name}(x:u64,n:u64)->u64 '
+                         f'{{ choose(x<n, x+{salt}, n-2) }}')
+    source.write_text("\n".join(functions))
+    return source
+
+
+def driver(path, names, env):
+    code = ['#include <stdint.h>', '#include <stdio.h>',
+            'typedef uint64_t fn(uint64_t, uint64_t);']
+    code.extend(f'extern fn {name};' for name in names)
+    code.append("static fn *const functions[] = {" + ",".join(names) + "};")
+    code.append(r"""
+int main(void) {
+    const uint64_t pairs[][2] = {{0, 0}, {0, 1}, {9, 10}, {12, 4},
+                                 {UINT64_MAX-1, UINT64_MAX}, {UINT64_MAX, 0}};
+    int failures = 0;
+    for (unsigned i = 0; i < sizeof(functions)/sizeof(*functions); ++i) {
+        for (unsigned j = 0; j < sizeof(pairs)/sizeof(*pairs); ++j) {
+            uint64_t x = pairs[j][0], n = pairs[j][1];
+            if (functions[i](x,n) != (x < n ? x+3 : n-2)) {
+                printf("%u %u\n", i, j);
+                failures = 1;
+            }
+        }
+    }
+    return failures;
+}
+""")
+    source = path / "driver.c"
+    source.write_text("\n".join(code))
+    run(["cc", "-c", source, "-o", path / "driver.o"], path / "driver.stderr", env)
+
+
+def verify(obj, names, env, mutate=None):
+    symbols = control.output("readelf", "-Ws", obj)
+    exports = re.findall(r"FUNC\s+GLOBAL\s+DEFAULT\s+\d+\s+(\S+)", symbols)
+    if sorted(exports) != names:
+        raise RuntimeError(f"{obj}: unexpected export set")
+    binary = obj.with_suffix(".bin")
+    result = subprocess.run([binary], env=env, capture_output=True, timeout=5)
+    expected = b"" if mutate is None else f"{mutate} 1\n{mutate} 2\n{mutate} 4\n".encode()
+    if (result.returncode != int(mutate is not None) or result.stdout != expected
+            or result.stderr):
+        raise RuntimeError(f"{obj}: native verification failed {result!r}")
+
+
+def link(obj, env):
+    _, ms = run(["cc", obj.parent / "driver.o", obj, "-o", obj.with_suffix(".bin")],
+                obj.with_suffix(".link"), env)
+    return ms
+
+
+def replay(path, source, modes, rng):
+    request = path / "input.mir"
+    obj = path / "expected.o"
+    capture = path / "capture"
+    capture.write_text('#!/bin/sh\ntee "$RAW" | "$CLIENT"\n')
+    capture.chmod(0o700)
+    run([batch.RUSTC, *FLAGS, source, "-o", obj], path / "capture.stderr",
+        dict(modes["warm"], RUSTC_GPU_BACKEND=str(capture), RAW=str(request),
+             CLIENT=str(batch.CLIENT)))
+    raw, expected = request.read_bytes(), obj.read_bytes()
+    times = {}
+    workers = CPU_MODES + ["warm"]
+    for name in rng.sample(workers, len(workers)):
+        worker = EVENTS if name == "warm" else CPU
+        result, _ = run([worker, "--replay"], path / f"{name}.replay", modes[name], raw)
+        values = re.findall(rb"execute_us=([0-9.]+)", result.stderr)
+        if result.stdout != expected or len(values) != 32:
+            raise RuntimeError(f"{obj}: {name} replay failed")
+        times[name] = statistics.median(map(float, values[1:]))
+    return dict(mir_sha256=batch.digest(request), object_sha256=batch.digest(obj),
+                source_sha256=batch.digest(source), mir_bytes=len(raw),
+                object_bytes=len(expected), execution_us=times)
+
+
+def reduce_samples(samples, rng):
+    output = {}
+    for key in ("pack_ms", "compile_ms", "linked_ms"):
+        medians = {mode: statistics.median(rows) for mode, rows in samples[key].items()}
+        best = min(CPU_MODES, key=medians.get)
+        ratios = {}
+        for ref in [best] + (["llvm"] if key != "pack_ms" else []):
+            for gpu in ("warm", "cold"):
+                ratio = [c/g for c, g in zip(samples[key][ref], samples[key][gpu], strict=True)]
+                boot = sorted(statistics.median(rng.choices(ratio, k=len(ratio)))
+                              for _ in range(10_000))
+                ratios[f"{ref}/{gpu}"] = dict(median=statistics.median(ratio),
+                                             ci95=[boot[249], boot[9749]])
+        output[key] = dict(medians=medians, best_flat=best, ratios=ratios)
+    return output
+
+
+def sweep(path, count, env, rng):
+    names = [f"root{i:04}" for i in range(count)]
+    source = fixture(path, names)
+    driver(path, names, env)
+    modes = {f"cpu{n}": dict(env, FLAT_THREADS=str(n), RUSTC_GPU_BACKEND=str(CPU))
+             for n in THREADS}
+    modes.update(warm=dict(env, RUSTC_GPU_BACKEND=str(batch.CLIENT)),
+                 cold=dict(env, RUSTC_GPU_BACKEND=str(batch.FRESH)), llvm=env)
+    summary = replay(path, source, modes, rng)
+    samples = {key: {} for key in ("pack_ms", "compile_ms", "linked_ms")}
+    with (path / "trials.jsonl").open("x", buffering=1) as log:
+        for i, sequence in enumerate(order(list(modes), rng)):
+            for mode in sequence:
+                obj = path / f"{mode}-{i}.o"
+                compiler = control.RUSTC if mode == "llvm" else batch.RUSTC
+                result, ms = run([compiler, *FLAGS, source, "-o", obj], obj.with_suffix(".stderr"),
+                                 modes[mode])
+                row = dict(compile_ms=ms, linked_ms=ms + link(obj, env))
+                digest = batch.digest(obj)
+                if mode != "llvm":
+                    if digest != summary["object_sha256"]:
+                        raise RuntimeError(f"GPU and CPU bytes differ for {obj}")
+                    row["pack_ms"] = int(re.search(rb"pack_to_object_ns=(\d+)", result.stderr)[1])/1e6
+                verify(obj, names, env)
+                print(json.dumps(dict(mode=mode, trial=i, sha256=digest, **row)), file=log)
+                if i:
+                    for key, value in row.items():
+                        samples[key].setdefault(mode, []).append(value)
+    # The oracle must catch this edit, with *only* its three true-arm calls failing.
+    index = count // 2
+    changed = fixture(path, names, names[index])
+    obj = path / "mutated.o"
+    run([batch.RUSTC, *FLAGS, changed, "-o", obj], path / "mutated.stderr", modes["warm"])
+    link(obj, env)
+    verify(obj, names, env, index)
+    return dict(summary, mutation_detected=index, **reduce_samples(samples, rng))
+
+
+def main():
+    os.environ.pop("RUSTC_GPU_BACKEND", None)
+    root = Path(tempfile.mkdtemp(prefix="scale-", dir=batch.RUNS))
+    print(root, flush=True)
+    metadata = batch.manifest()
+    metadata.update(flat_sources=control.tree_digest(Path(__file__).parent, ["."]),
+                    cpu=batch.digest(CPU), probe=batch.digest(EVENTS), flags=FLAGS,
+                    cxx=control.output("g++", "--version").splitlines()[0],
+                    cc=control.output("cc", "--version").splitlines()[0],
+                    threads=THREADS, exports=COUNTS)
+    (root / "manifest.json").write_text(json.dumps(metadata, indent=2))
+    rng = random.Random(batch.SEED)
+    summary = {}
+    with batch.worker(root, "immediate", 1, 0, summary) as env:
+        for count in COUNTS:
+            path = root / str(count)
+            path.mkdir()
+            summary[count] = sweep(path, count, env, rng)
+            print(count, summary[count]["pack_ms"], flush=True)
+            (path / "summary.json").write_text(json.dumps(summary[count], indent=2))
+    (root / "summary.json").write_text(json.dumps(summary, indent=2))
+
+
+if __name__ == "__main__":
+    main()

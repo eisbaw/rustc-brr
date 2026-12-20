@@ -2,12 +2,14 @@
 #include "wire.hpp"
 
 // Each key represents either a monomorphic definition or a concrete substitution
-// for the single type parameter. Instance zero is the sole exported function.
+// for the single type parameter. Export indices equal their definition indices.
 struct Key { U def, type; };
 struct Graph {
     U count;
     Key keys[MaxInstances];
-    U target[MaxInstances][MaxOps];
+    U instance[MaxDefs][3];
+    // Types reached by the fixed point, one bit per substitution.
+    U reached[MaxDefs];
 };
 struct Body {
     Ins ins[MaxOps];
@@ -17,23 +19,63 @@ struct Body {
 
 DEVICE inline U subst(U t, Key key) { return t == Param ? key.type : t; }
 
+
+// All exports are roots. Propagate generic substitutions to a fixed point.
+// A CUDA block shares this traversal; the CPU uses the same canonical ordering.
 DEVICE inline void specialize(Program p, Graph &g) {
-    g.keys[0] = {p.words[3], Unit};
-    g.count = 1;
-    for (U id = 0; id < g.count; ++id) {
-        Key key = g.keys[id];
-        const Def &d = p.def(key.def);
-        for (U pc = 0; pc < d.count; ++pc) {
-            const auto &s = p.at(d, pc);
-            if (s.op != Call) continue;
-            Key next{s.other, subst(s.subst, key)};
-            U j = 0;
-            while (j < g.count && (g.keys[j].def != next.def || g.keys[j].type != next.type))
-                ++j;
-            // Each validated definition has either one or two possible instances.
-            if (j == g.count) g.keys[g.count++] = next;
-            g.target[id][pc] = j;
+#ifdef __CUDA_ARCH__
+    const U lane = threadIdx.x, width = blockDim.x;
+#else
+    const U lane = 0, width = 1;
+#endif
+    U roots = p.words[3], n = p.words[2];
+    for (U i = lane; i < n; i += width) {
+        g.reached[i] = i < roots;
+        if (i < roots) {
+            g.keys[i] = {i, Unit};
+            g.instance[i][Unit] = i;
         }
+    }
+#ifdef __CUDA_ARCH__
+    __syncthreads();
+#endif
+    for (;;) {
+        bool changed = false;
+        for (U i = lane; i < n; i += width) {
+#ifdef __CUDA_ARCH__
+            U seen = atomicOr(g.reached + i, 0u);
+#else
+            U seen = g.reached[i];
+#endif
+            if (!seen) continue;
+            const auto &d = p.def(i);
+            for (U pc = 0; pc < d.count; ++pc) {
+                const auto &s = p.at(d, pc);
+                if (s.op != Call) continue;
+                U bits = s.subst == Param ? seen : 1u << s.subst;
+#ifdef __CUDA_ARCH__
+                U old = atomicOr(g.reached + s.other, bits);
+#else
+                U old = g.reached[s.other];
+                g.reached[s.other] |= bits;
+#endif
+                changed |= (bits & ~old) != 0;
+            }
+        }
+#ifdef __CUDA_ARCH__
+        if (!__syncthreads_or(changed)) break;
+#else
+        if (!changed) break;
+#endif
+    }
+    if (!lane) {
+        g.count = roots;
+        for (U i = roots; i < n; ++i)
+            for (U t = Unit; t <= Bool; ++t)
+                if (g.reached[i] & (1u << t)) {
+                    g.keys[g.count] = {i, t};
+                    g.instance[i][t] = g.count++;
+                }
     }
 }
 
@@ -79,7 +121,7 @@ DEVICE inline void prepare(Program p, const Graph &g, U id, Body &b, U pc) {
     Ins s = p.at(d, pc);
     if (s.op == Jump || s.op == Branch || s.op == Call) s.next = p.start(d, s.next);
     if (s.op == Branch) s.other = p.start(d, s.other);
-    if (s.op == Call) s.other = g.target[id][pc];
+    if (s.op == Call) s.other = g.instance[s.other][subst(s.subst, g.keys[id])];
     if (simplify(s)) s.subst = 1; // count folded expressions after the barrier
     b.ins[pc] = s;
 }

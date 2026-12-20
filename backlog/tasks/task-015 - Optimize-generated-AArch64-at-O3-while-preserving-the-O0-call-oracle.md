@@ -4,6 +4,7 @@ title: Optimize generated AArch64 at O3 while preserving the O0 call oracle
 status: To Do
 assignee: []
 created_date: '2026-12-20T19:24:00Z'
+updated_date: '2026-12-20T19:35:00Z'
 labels:
   - resident-mir
   - performance
@@ -26,3 +27,9 @@ Linked GX10 -Copt-level=3 pilot and tree in runs/linked-dz6yu7jr expose a genera
 - [ ] #2 Prove native parity, spills, overflow and rejection behavior. Compare paired optimized runtime, symbol text and build latency against original GPU and LLVM including link cost.
 - [ ] #3 Record evidence in Hyp and account for remaining regressions against the PRD runtime quality target.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+GPU2 at 14ce6683c uses wire word 3 for the leading export count. When adding optimization flags, version the request and keep the count. Code scratch is bounded by the maximum instruction count. Any pass expanding IR must size scratch and live sets for the transformed bodies, preserve per-instance isolation and reject overflow before writing.
+<!-- SECTION:NOTES:END -->

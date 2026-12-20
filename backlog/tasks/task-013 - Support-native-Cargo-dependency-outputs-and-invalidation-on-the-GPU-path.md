@@ -4,6 +4,7 @@ title: Support native Cargo dependency outputs and invalidation on the GPU path
 status: To Do
 assignee: []
 created_date: '2026-12-20T19:10:00Z'
+updated_date: '2026-12-20T19:35:00Z'
 labels:
   - resident-mir
   - cargo
@@ -25,3 +26,9 @@ TASK-007 probed all 32 Cargo compile units. Cargo requests normal linked and met
 - [ ] #1 An ordinary Cargo build consumes a GPU-generated dependency with correct metadata and symbol identity. Test dependent invalidation on a public edit and deterministic unsupported diagnostics.
 - [ ] #2 Expand the fixed suite probe to identify the first successful GPU unit and report all CPU-only work. Keep the unmodified corpus, byte capture, and negative controls.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+GPU2 at 14ce6683c introduces multiple exported roots ordered before helpers, symbol names fixed to 31 ASCII bytes and the unmangled fn(u64,u64)->u64 C signature. Native Cargo needs bounded variable-length mangled symbols from rustc and ABI generalization. Keep ELF helper-local symbol ordering and offset scans intact. Test one edited export with its neighbors unchanged.
+<!-- SECTION:NOTES:END -->

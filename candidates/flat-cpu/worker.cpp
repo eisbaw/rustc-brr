@@ -14,7 +14,7 @@
 #endif
 
 #ifndef __CUDACC__
-static void compile(Program p, Arena &a, U workers) {
+static void compile(Program p, Arena &a, U workers, U *scratch, Capacity cap) {
     specialize(p, a.graph);
     // A worker owns an entire instance. No shared mutable allocator, and
     // the implicit OpenMP barrier publishes all fixups before ELF layout.
@@ -22,7 +22,9 @@ static void compile(Program p, Arena &a, U workers) {
     for (U id = 0; id < a.graph.count; ++id) {
         Key key = a.graph.keys[id];
         const auto &d = p.def(key.def);
-        auto &b = a.bodies[id];
+        Body b;
+        b.folded = b.eliminated = b.passes = b.colors = 0;
+        memset(b.live, 0, d.count * sizeof(U));
         for (U l = 0; l < d.locals; ++l) b.types[l] = subst(p.words[d.types + l], key);
         for (U pc = 0; pc < d.count; ++pc) prepare(p, a.graph, id, b, pc);
         // A reverse scan can use newly computed successors immediately.
@@ -38,10 +40,12 @@ static void compile(Program p, Arena &a, U workers) {
             }
             ++b.passes;
         } while (changed);
-        allocate(d, b);
-        if (!select(d, b, a.code[id])) a.errors[id] = 1;
+        finish_body(a, id, d, b, Code(scratch, cap, id));
     }
-    object(p, a);
+    layout(p, a, prefix(a));
+    #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
+    for (U id = 0; id < a.graph.count; ++id)
+        scatter(p, a, Code(scratch, cap, id), id);
 }
 #else
 #define CUDA(call) do { cudaError_t e = (call); if (e != cudaSuccess) { \
@@ -54,23 +58,26 @@ int main(int argc, char **argv) {
         fprintf(stderr, "expected no arguments or --replay\n");
         return 1;
     }
-    std::vector<U> words(MaxWords);
-    size_t size = fread(words.data(), 1, words.size() * sizeof(U), stdin);
-    if (size % sizeof(U) || fgetc(stdin) != EOF || ferror(stdin)
-        || !valid(words.data(), size / sizeof(U))) {
-        fprintf(stderr, "invalid GPU1 input\n");
+    std::vector<U> words;
+    if (!read_request(words)) {
+        fprintf(stderr, "invalid GPU2 input\n");
         return 1;
     }
+    Capacity cap;
+    cap.include(words.data());
 #ifdef __CUDACC__
+    size_t size = words.size() * sizeof(U);
     U *input;
     Arena *arena;
+    U *scratch;
+    CUDA(cudaMalloc(&scratch, cap.bytes()));
     CUDA(cudaMalloc(&input, size));
     CUDA(cudaMalloc(&arena, sizeof(Arena)));
     CUDA(cudaMemcpy(input, words.data(), size, cudaMemcpyHostToDevice));
     cudaEvent_t start, finish;
     CUDA(cudaEventCreate(&start));
     CUDA(cudaEventCreate(&finish));
-    auto storage = std::make_unique<Result>();
+    std::unique_ptr<Result> storage(new Result);
     auto &out = *storage;
 #else
     const char *count = getenv("FLAT_THREADS");
@@ -81,29 +88,25 @@ int main(int argc, char **argv) {
         return 1;
     }
     omp_set_dynamic(0);
-    auto arena = std::make_unique<Arena>();
+    std::unique_ptr<Arena> arena(new Arena);
+    std::unique_ptr<U[]> scratch(new U[cap.bytes()/sizeof(U)]);
     auto &out = arena->out;
 #endif
     std::vector<unsigned char> expected;
     for (int i = 0; i < (replay ? 32 : 1); ++i) {
 #ifdef __CUDACC__
-        CUDA(cudaMemset(arena, 0, sizeof(Arena)));
         CUDA(cudaEventRecord(start));
-        discover<<<1,1>>>({input}, arena);
-        compile_instances<<<MaxInstances,MaxOps>>>({input}, arena);
-        emit_elf<<<1,1>>>({input}, arena);
-        CUDA(cudaGetLastError());
+        CUDA(launch_pipeline({input}, arena, scratch, cap));
         CUDA(cudaEventRecord(finish));
         CUDA(cudaEventSynchronize(finish));
         float ms;
         CUDA(cudaEventElapsedTime(&ms, start, finish));
         double micros = ms * 1000;
-        CUDA(cudaMemcpy(&out, &arena->out, sizeof(out), cudaMemcpyDeviceToHost));
+        CUDA(download(&out, arena));
 #else
         using Clock = std::chrono::steady_clock;
-        if (i) memset(arena.get(), 0, sizeof(Arena));
         auto start = Clock::now();
-        compile({words.data()}, *arena, workers);
+        compile({words.data()}, *arena, workers, scratch.get(), cap);
         double micros = std::chrono::duration<double, std::micro>(Clock::now()-start).count();
 #endif
         if (out.error || !out.size || out.size > ObjectLimit) {
@@ -121,6 +124,7 @@ int main(int argc, char **argv) {
     CUDA(cudaEventDestroy(start));
     CUDA(cudaEventDestroy(finish));
     CUDA(cudaFree(input));
+    CUDA(cudaFree(scratch));
     CUDA(cudaFree(arena));
 #endif
     return fwrite(out.bytes, 1, out.size, stdout) != out.size || fflush(stdout);

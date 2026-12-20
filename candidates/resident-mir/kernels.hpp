@@ -8,14 +8,14 @@ __global__ void discover(Program p, Arena *a) {
     specialize(p, a->graph);
 }
 
-__global__ void compile_instances(Program p, Arena *a) {
+__global__ void compile_instances(Program p, Arena *a, U *scratch, Capacity cap) {
     a += blockIdx.y;
     p.words += blockIdx.y * MaxWords;
     U id = blockIdx.x, pc = threadIdx.x;
     if (id >= a->graph.count) return;
     auto key = a->graph.keys[id];
     const Def &d = p.def(key.def);
-    Body &b = a->bodies[id];
+    __shared__ Body b;
     if (pc < d.locals) b.types[pc] = subst(p.words[d.types + pc], key);
     if (pc < d.count) prepare(p, a->graph, id, b, pc);
 
@@ -41,13 +41,45 @@ __global__ void compile_instances(Program p, Arena *a) {
     __syncthreads();
     if (pc == 0) {
         b.passes = passes;
-        allocate(d, b);
-        if (!select(d, b, a->code[id])) a->errors[id] = 1;
+        b.folded = b.eliminated = b.colors = 0;
+        finish_body(*a, id, d, b, Code(scratch, cap, blockIdx.y * cap.instances + id));
     }
 }
 
-__global__ void emit_elf(Program p, Arena *a) {
+__global__ void plan_elf(Program p, Arena *a) {
     a += blockIdx.y;
     p.words += blockIdx.y * MaxWords;
-    object(p, *a);
+    Totals t = prefix(*a);
+    if (!threadIdx.x) layout(p, *a, t);
+}
+
+__global__ void write_elf(Program p, Arena *a, U *scratch, Capacity cap) {
+    a += blockIdx.y;
+    p.words += blockIdx.y * MaxWords;
+    U id = blockIdx.x * blockDim.x + threadIdx.x;
+    if (id < a->graph.count)
+        scatter(p, *a, Code(scratch, cap, blockIdx.y * cap.instances + id), id);
+}
+
+inline cudaError_t launch_pipeline(Program p, Arena *arena, U *scratch, Capacity cap, U n = 1) {
+    discover<<<dim3(1,n),ScanWidth>>>(p, arena);
+    compile_instances<<<dim3(cap.instances,n),MaxOps>>>(p, arena, scratch, cap);
+    plan_elf<<<dim3(1,n),ScanWidth>>>(p, arena);
+    write_elf<<<dim3((cap.instances + 127) / 128,n),128>>>(p, arena, scratch, cap);
+    return cudaGetLastError();
+}
+
+// A batch has fixed pitches but transfers only as far as the largest object.
+inline cudaError_t download(Result *out, Arena *arena, U n = 1) {
+    cudaError_t status = cudaMemcpy2D(out, sizeof(Result), &arena->out, sizeof(Arena),
+                                      HeaderBytes, n, cudaMemcpyDeviceToHost);
+    if (status != cudaSuccess) return status;
+    U bytes = 0;
+    for (U i = 0; i < n; ++i) {
+        if (out[i].size > ObjectLimit) return cudaErrorInvalidValue;
+        if (bytes < out[i].size) bytes = out[i].size;
+    }
+    if (!bytes) return cudaSuccess;
+    return cudaMemcpy2D(out->bytes, sizeof(Result), arena->out.bytes, sizeof(Arena),
+                        bytes, n, cudaMemcpyDeviceToHost);
 }

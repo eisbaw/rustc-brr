@@ -76,6 +76,8 @@ int main(int argc, char **argv) {
     std::vector<Result> results(capacity);
     U *device;
     Arena *arena;
+    U *scratch = nullptr;
+    size_t reserved = 0;
     CUDA(cudaMalloc(&device, words.size() * sizeof(U)));
     CUDA(cudaMalloc(&arena, capacity * sizeof(Arena)));
     if (listen(fd, 64)) { perror("GPU batch listen"); return 1; }
@@ -108,18 +110,24 @@ int main(int argc, char **argv) {
         }
         if (!n) continue;
         auto dispatch = now();
-        CUDA(cudaMemset(arena, 0, n * sizeof(Arena)));
-        CUDA(cudaMemcpy(device, words.data(), n * MaxWords * sizeof(U), cudaMemcpyHostToDevice));
+        Capacity cap;
+        U bytes = 0;
+        for (U i = 0; i < n; ++i) {
+            cap.include(words.data() + i * MaxWords);
+            if (bytes < jobs[i].header.bytes) bytes = jobs[i].header.bytes;
+        }
+        if (cap.bytes(n) > reserved) {
+            if (scratch) CUDA(cudaFree(scratch));
+            reserved = cap.bytes(n);
+            CUDA(cudaMalloc(&scratch, reserved));
+            fprintf(stderr, "GPU scratch bytes=%zu\n", reserved);
+        }
+        CUDA(cudaMemcpy2D(device, MaxWords * sizeof(U), words.data(), MaxWords * sizeof(U),
+                          bytes, n, cudaMemcpyHostToDevice));
         auto launch = now();
-        discover<<<dim3(1,n),1>>>({device}, arena);
-        CUDA(cudaGetLastError());
-        compile_instances<<<dim3(MaxInstances,n),MaxOps>>>({device}, arena);
-        CUDA(cudaGetLastError());
-        emit_elf<<<dim3(1,n),1>>>({device}, arena);
-        CUDA(cudaGetLastError());
+        CUDA(launch_pipeline({device}, arena, scratch, cap, n));
         auto submitted = now();
-        CUDA(cudaMemcpy2D(results.data(), sizeof(Result), &arena->out, sizeof(Arena),
-                          sizeof(Result), n, cudaMemcpyDeviceToHost));
+        CUDA(download(results.data(), arena, n));
         auto completed = now();
         for (U i = 0; i < n; ++i) {
             auto &job = jobs[i];
@@ -131,6 +139,7 @@ int main(int argc, char **argv) {
         }
         fflush(stdout);
     }
+    if (scratch) CUDA(cudaFree(scratch));
     CUDA(cudaFree(arena));
     CUDA(cudaFree(device));
 }

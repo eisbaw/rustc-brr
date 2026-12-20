@@ -2,15 +2,23 @@
 #include "lower.hpp"
 
 constexpr U Registers = 10; // x19..x28 survive every call
-constexpr U MaxCode = MaxOps * 20;
+constexpr U MaxCode = 16 + MaxOps * 20;
 struct Fixup { U word, target; };
 struct Code {
-    U count, calls, branches;
-    U words[MaxCode], labels[MaxOps];
-    Fixup call[MaxOps], branch[MaxOps * 2];
+    U count = 0, calls = 0, branches = 0;
+    U limit, *words, *labels;
+    Fixup *call, *branch;
+
+    DEVICE Code(U *scratch, Capacity cap, U id) {
+        limit = 16 + 20 * cap.ops;
+        words = scratch + id * (limit + 7 * cap.ops);
+        labels = words + limit;
+        call = reinterpret_cast<Fixup *>(labels + cap.ops);
+        branch = call + cap.ops;
+    }
 
     DEVICE void emit(U word) {
-        if (count < MaxCode) words[count] = word;
+        if (count < limit) words[count] = word;
         ++count;
     }
     DEVICE void mov(U rd, U rn) { emit(0xaa0003e0 | (rn << 16) | rd); }
@@ -94,7 +102,7 @@ DEVICE inline bool select(const Def &d, const Body &b, Code &c) {
         default: return false;
         }
     }
-    if (c.count > MaxCode) return false;
+    if (c.count > c.limit) return false;
     static_assert(MaxCode < (1u << 18)); // local CBZ and B signed word displacements
     for (U i = 0; i < c.branches; ++i) {
         auto fix = c.branch[i];

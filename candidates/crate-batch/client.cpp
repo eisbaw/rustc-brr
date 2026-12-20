@@ -6,13 +6,12 @@
 int main() {
     auto addr = address();
     Header request;
-    std::vector<U> words(MaxWords);
-    request.bytes = fread(words.data(), 1, MaxWords * sizeof(U), stdin);
-    if (!request.bytes || fgetc(stdin) != EOF || ferror(stdin)
-        || getrandom(&request.nonce, sizeof(Wide), 0) != sizeof(Wide)) {
+    std::vector<U> words;
+    if (!read_request(words) || getrandom(&request.nonce, sizeof(Wide), 0) != sizeof(Wide)) {
         fprintf(stderr, "GPU invalid input or missing request identity\n");
         return 1;
     }
+    request.bytes = words.size() * sizeof(U);
     int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0 || !timeouts(fd, 10) || connect(fd, (sockaddr*)&addr, sizeof(addr))) {
         perror("GPU batch connect");

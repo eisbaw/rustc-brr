@@ -1,13 +1,15 @@
 #pragma once
 #include <cstdint>
 #include <cstring>
+#include <cstdio>
+#include <vector>
 
-// GPU1: offsets are in 32-bit words. Local and block indices are per definition.
+// GPU2: word 3 counts leading exports; offsets are in 32-bit words. Local and block indices are per definition.
 // The fork is the producer. No Rust pointers, discriminants or struct layout cross.
 using U = uint32_t;
 using Wide = uint64_t;
-constexpr U MaxDefs = 16, MaxInstances = MaxDefs * 2, MaxOps = 256, MaxLocals = 32;
-constexpr U MaxWords = 4 + MaxDefs * (16 + MaxLocals + MaxOps * (1 + 15));
+constexpr U MaxDefs = 4112, MaxInstances = 4224, MaxOps = 256, MaxLocals = 32;
+constexpr U MaxWords = 4 * 1024 * 1024;
 enum Type : U { Unit, Uint, Bool, Param };
 enum Op : U { Dead, Copy, Add, Sub, Lt, Gt, Jump, Branch, Call, Return };
 struct Operand { U literal, low, high; };
@@ -40,12 +42,15 @@ struct Program {
 
 // Validate indices and instruction boundaries once before launching kernels.
 inline bool valid(const U *p, U length) {
-    if (length < 4 || p[0] != 0x31555047 || p[1] != length || p[2] > MaxDefs ||
-        p[3] >= p[2] || length < 4 + p[2] * 16) return false;
+    if (length < 4 || p[0] != 0x32555047 || p[1] != length || p[2] > MaxDefs ||
+        !p[3] || p[3] > p[2] || length < 4 + p[2] * 16) return false;
     auto defs = reinterpret_cast<const Def *>(p + 4);
+    U capacity = p[2];
     U cursor = 4 + p[2] * 16;
     for (U id = 0; id < p[2]; ++id) {
         const Def &d = defs[id];
+        if (id < p[3] && d.generic) return false;
+        capacity += d.generic;
         if (!d.name[0] || d.name[31] || d.argc > 3 || d.generic > 1 ||
             d.locals <= d.argc || d.locals > MaxLocals || !d.blocks || d.blocks > d.count ||
             d.count > MaxOps || d.types != cursor || d.starts != cursor + d.locals ||
@@ -71,5 +76,34 @@ inline bool valid(const U *p, U length) {
             }
         }
     }
-    return cursor == length && !defs[p[3]].generic;
+    return cursor == length && capacity <= MaxInstances;
+}
+
+// Each generic definition has at most two specializations (bool and u64).
+struct Capacity {
+    U instances = 0, ops = 0;
+    void include(const U *words) {
+        auto defs = reinterpret_cast<const Def *>(words + 4);
+        U n = words[2];
+        for (U i = 0; i < words[2]; ++i) {
+            n += defs[i].generic;
+            if (ops < defs[i].count) ops = defs[i].count;
+        }
+        if (instances < n) instances = n;
+    }
+
+    // 20 words/op plus prologue, one label, one call and two branch fixups/op.
+    static constexpr U stride(U count) { return 16 + 27 * count; }
+    size_t bytes(U jobs = 1) const { return size_t(jobs) * instances * stride(ops) * sizeof(U); }
+};
+
+inline bool read_request(std::vector<U> &words) {
+    U header[4];
+    if (fread(header, sizeof(U), 4, stdin) != 4 ||
+        header[1] < 4 || header[1] > MaxWords) return false;
+    words.resize(header[1]);
+    memcpy(words.data(), header, sizeof(header));
+    size_t bytes = (words.size() - 4) * sizeof(U);
+    return fread(words.data()+4, 1, bytes, stdin) == bytes &&
+           fgetc(stdin) == EOF && !ferror(stdin) && valid(words.data(), words.size());
 }

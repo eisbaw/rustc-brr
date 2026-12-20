@@ -39,6 +39,11 @@ flat:
 flat-test: flat
     python3 candidates/flat-cpu/compare.py
 
+# Sweep independent exports through native linking on GX10.
+[group('benchmarks')]
+scale: worker flat batch
+    python3 candidates/flat-cpu/scale.py
+
 # Measure optimized pilot builds through linking and compare native program quality.
 [group('benchmarks')]
 linked:

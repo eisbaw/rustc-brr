@@ -2,10 +2,11 @@
 
 This candidate keeps one CUDA context alive between rustc processes. The driver
 still hands a single packed MIR request to a short-lived executable. The native
-client forwards it to the service, which launches the same three
+client forwards it to the service, which launches the same four
 [kernels](../resident-mir/kernels.hpp) as the fresh worker. Each y index in the
-grid selects an independent crate. The service clears the active arenas on
-every submission. It never caches objects.
+grid selects an independent crate. The service reuses buffers and
+overwrites active ranges and ELF padding on every submission. It never
+caches objects.
 
 ## Run on GX10
 
@@ -44,16 +45,17 @@ is retried on LLVM.
 ## Measurement
 
 Prepare a separate performance build on GX10 from the clean pinned fork.
-Use the same Nix shell as the control. For this pilot, pin `4ff97d58c`
-directly above `520023de9`. Run the following in a fresh destination.
+Use the same Nix shell as the control. First restore the pinned fork
+with `just setup` in the source checkout. Run the following in a fresh
+destination after syncing the fork to GX10.
 
 ```sh
-git clone --no-local --depth 2 candidates/resident-mir/rust runs/candidate/rust
+git clone --no-local candidates/resident-mir/rust runs/candidate/rust
 git -C runs/candidate/rust remote set-url origin https://github.com/rust-lang/rust.git
 PYTHONPATH=tools python3 - <<'PY'
 import control, subprocess
 root = "runs/candidate/rust"
-if control.output("git", "rev-parse", "HEAD", cwd=root) != "4ff97d58ca9641781329f2aec672af66a845cc03":
+if control.output("git", "rev-parse", "HEAD", cwd=root) != control.output("git", "rev-parse", "HEAD", cwd=control.FORK):
     raise SystemExit("unexpected candidate")
 subprocess.run(control.BUILD, cwd=root, check=True)
 PY
@@ -63,7 +65,7 @@ PY
 `runs/candidate/rust/build/host/stage1` for timing and the development fork for
 the independent native oracle. The output directory holds per-request stderr,
 objects, manifest, rows and service logs. The first log row records readiness,
-initialization microseconds, GPU buffer bytes and build ID. Subsequent rows
+initialization microseconds, base GPU buffer bytes and build ID. Subsequent rows
 contain nonce, slot, batch width, accept, dispatch, launch, submitted,
 download-complete, reply-complete and send success. Timestamps are monotonic
 microseconds. The matching client stderr carries the nonce.
@@ -76,8 +78,11 @@ byte for byte. Time starts before submitting the first wave and ends at the
 last rustc exit. Between waves the harness saves stderr and verifies output
 hashes. The server summaries include the warmup and report accept-to-dispatch
 as queue time, including local receipt and validation but excluding any
-listener backlog. Launch time covers submission of the three kernels.
-GPU memory is explicit device allocation and excludes context overhead.
+listener backlog. Launch time covers submission of the four kernels.
+The readiness field `gpu_buffer_bytes` includes the permanent input and
+arena allocations. Additional scratch grows with batch shape. The last
+`GPU scratch bytes=` line in the service stderr is the high-water mark to
+add to the base allocation. Both figures exclude context overhead.
 For rustc wall time, exclude the first run in each mode per schedule. Report
 median wall time and request p95 for 12 balanced trials per mode after a
 warmup. The paired reduction compares the four-slot worker with immediate

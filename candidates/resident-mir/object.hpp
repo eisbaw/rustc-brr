@@ -1,23 +1,51 @@
 #pragma once
 #include <elf.h>
+#include <cstddef>
 #include "aarch64.hpp"
 
-constexpr U ObjectLimit = 1024 * 1024;
-static_assert(MaxInstances * (MaxCode * 4 + MaxOps * sizeof(Elf64_Rela) + 128)
-              + 4096 < ObjectLimit);
-
+constexpr U ObjectLimit = 4 * 1024 * 1024;
 struct Result {
     U size, error, instances, instructions, folded, eliminated, iterations, spills;
     alignas(8) unsigned char bytes[ObjectLimit];
 };
+constexpr U HeaderBytes = offsetof(Result, bytes);
+struct Totals {
+    U bytes, calls, names, folded, eliminated, iterations, spills, error;
+
+    DEVICE void add(const Totals &b) {
+        bytes += b.bytes;
+        calls += b.calls;
+        names += b.names;
+        folded += b.folded;
+        eliminated += b.eliminated;
+        iterations += b.iterations;
+        spills += b.spills;
+        if (b.error) error = b.error;
+    }
+};
+struct Slice {
+    Totals size;
+    U offset, first_call, name;
+};
 struct Arena {
     Graph graph;
-    Body bodies[MaxInstances];
-    Code code[MaxInstances];
-    U errors[MaxInstances];
+    Slice pieces[MaxInstances];
+    U rela, sym, str;
     Result out;
 };
-static_assert(sizeof(Arena) + MaxWords * sizeof(U) < 256 * 1024 * 1024);
+static_assert(sizeof(Arena) + MaxWords * sizeof(U) +
+              MaxInstances * Capacity::stride(MaxOps) * sizeof(U) < 256 * 1024 * 1024);
+
+DEVICE inline void finish_body(Arena &a, U id, const Def &d, Body &b, Code code) {
+    allocate(d, b);
+    bool ok = select(d, b, code);
+    U len = 1, t = a.graph.keys[id].type;
+    while (d.name[len - 1]) ++len;
+    if (t) len += t == Uint ? 4 : 5;
+    a.pieces[id].size = {4 * code.count, code.calls, len, b.folded,
+        b.eliminated, b.passes, b.colors > Registers ? b.colors - Registers : 0,
+        ok ? 0u : id + 1};
+}
 
 DEVICE inline U copy_string(unsigned char *dst, const char *s) {
     U len = 0;
@@ -26,59 +54,76 @@ DEVICE inline U copy_string(unsigned char *dst, const char *s) {
 }
 
 DEVICE inline U aligned(U n) { return (n + 7) & ~7u; }
-DEVICE inline U symbol(U id, U count) { return id ? id : count; }
+// The symbol table starts with STN_UNDEF, then locals, then exports.
+DEVICE inline U symbol(U id, U count, U roots) {
+    return 1 + (id < roots ? count - roots + id : id - roots);
+}
 
-// A zero-initialized request owns the complete file. Export follows all local
-// symbols. Prefix sums in instance order keep layout deterministic.
-DEVICE inline void object(Program p, Arena &a) {
-    auto &out = a.out;
+constexpr U ScanWidth = 256;
+
+// One contiguous range per lane. Scan the range totals, then distribute
+// offsets. Object ordering is independent of CTA execution order.
+DEVICE inline Totals prefix(Arena &a) {
+#ifdef __CUDA_ARCH__
+    const U lane = threadIdx.x, width = ScanWidth;
+#else
+    const U lane = 0, width = 1;
+#endif
     U n = a.graph.count;
+    U begin = lane * n / width, end = (lane + 1) * n / width;
+    Totals before{}, total{};
+    for (U i = begin; i < end; ++i) total.add(a.pieces[i].size);
+#ifdef __CUDA_ARCH__
+    __shared__ Totals scan[ScanWidth];
+    for (U step = 1; step < width; step *= 2) {
+        scan[lane] = total;
+        __syncthreads();
+        if (lane >= step) total.add(scan[lane - step]);
+        __syncthreads();
+    }
+    scan[lane] = total;
+    __syncthreads();
+    if (lane) before = scan[lane - 1];
+    total = scan[width - 1];
+#endif
+    for (U i = begin; i < end; ++i) {
+        auto &piece = a.pieces[i];
+        piece.offset = before.bytes;
+        piece.first_call = before.calls;
+        piece.name = before.names + 1;
+        before.add(piece.size);
+    }
+    return total;
+}
+
+DEVICE inline void layout(Program p, Arena &a, Totals t) {
+    auto &out = a.out;
+    U n = a.graph.count, first_global = n - p.words[3] + 1;
+    U text = sizeof(Elf64_Ehdr), bytes = t.bytes;
+    U rela = a.rela = aligned(text + bytes);
+    U sym = a.sym = rela + t.calls * sizeof(Elf64_Rela);
+    U str = a.str = sym + (n + 1) * sizeof(Elf64_Sym);
+    U names = 1 + t.names;
+    out.size = 0;
+    out.error = t.error;
+    if (t.error) return;
+    if (str + names + 512 > ObjectLimit) {
+        out.error = MaxInstances + 1;
+        return;
+    }
     out.instances = n;
-    U text = sizeof(Elf64_Ehdr), bytes = 0, calls = 0;
-    for (U i = 0; i < n; ++i) {
-        if (a.errors[i]) {
-            out.error = 100 * a.errors[i] + i;
-            return;
-        }
-        bytes += 4 * a.code[i].count;
-        calls += a.code[i].calls;
-        const Body &b = a.bodies[i];
-        out.folded += b.folded;
-        out.eliminated += b.eliminated;
-        out.iterations += b.passes;
-        if (b.colors > Registers) out.spills += b.colors - Registers;
-    }
     out.instructions = bytes / 4;
-    U rela = aligned(text + bytes);
-    U sym = rela + calls * sizeof(Elf64_Rela);
-    U str = sym + (n + 1) * sizeof(Elf64_Sym);
+    out.folded = t.folded;
+    out.eliminated = t.eliminated;
+    out.iterations = t.iterations;
+    out.spills = t.spills;
     auto data = out.bytes;
-    auto symbols = reinterpret_cast<Elf64_Sym *>(data + sym);
-    auto relocations = reinterpret_cast<Elf64_Rela *>(data + rela);
-    U names = 1, offset = 0, r = 0;
-    for (U i = 0; i < n; ++i) {
-        const auto key = a.graph.keys[i];
-        auto &s = symbols[symbol(i, n)];
-        s.st_name = names;
-        names += copy_string(data + str + names, p.def(key.def).name);
-        if (key.type) {
-            data[str + names - 1] = '.';
-            names += copy_string(data + str + names, key.type == Uint ? "u64" : "bool");
-        }
-        const auto &code = a.code[i];
-        s.st_info = ELF64_ST_INFO(i ? STB_LOCAL : STB_GLOBAL, STT_FUNC);
-        s.st_shndx = 1;
-        s.st_value = offset;
-        s.st_size = 4 * code.count;
-        for (U j = 0; j < code.count; ++j)
-            reinterpret_cast<U *>(data + text + offset)[j] = code.words[j];
-        for (U j = 0; j < code.calls; ++j) {
-            const Fixup fix = code.call[j];
-            relocations[r].r_offset = offset + 4 * fix.word;
-            relocations[r++].r_info = ELF64_R_INFO(symbol(fix.target, n), R_AARCH64_CALL26);
-        }
-        offset += s.st_size;
-    }
+    // Initialize just the metadata and padding. Every other byte is written
+    // by the owner of its slice. No per-request clear of maximum buffers.
+    for (U i = text + bytes; i < rela; ++i) data[i] = 0;
+    *reinterpret_cast<Elf64_Sym *>(data + sym) = {};
+    data[str] = 0;
+    data[str + names] = 0;
     U shstr = str + names;
     U shnames = 1;
     const char *labels[] = {".text", ".rela.text", ".symtab", ".strtab", ".shstrtab"};
@@ -89,13 +134,16 @@ DEVICE inline void object(Program p, Arena &a) {
     }
     U section = aligned(shstr + shnames);
     auto sh = reinterpret_cast<Elf64_Shdr *>(data + section);
+    for (U i = shstr + shnames; i < section; ++i) data[i] = 0;
+    sh[0] = {};
     sh[1] = {index[0], SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 0, text, bytes, 0, 0, 4, 0};
     sh[2] = {index[1], SHT_RELA, SHF_INFO_LINK, 0, rela, sym-rela, 3, 1, 8, sizeof(Elf64_Rela)};
-    sh[3] = {index[2], SHT_SYMTAB, 0, 0, sym, str-sym, 4, n, 8, sizeof(Elf64_Sym)};
+    sh[3] = {index[2], SHT_SYMTAB, 0, 0, sym, str-sym, 4, first_global, 8, sizeof(Elf64_Sym)};
     sh[4] = {index[3], SHT_STRTAB, 0, 0, str, names, 0, 0, 1, 0};
     sh[5] = {index[4], SHT_STRTAB, 0, 0, shstr, shnames, 0, 0, 1, 0};
 
     auto &h = *reinterpret_cast<Elf64_Ehdr *>(data);
+    h = {};
     h.e_ident[0] = 127;
     h.e_ident[1] = 'E';
     h.e_ident[2] = 'L';
@@ -112,4 +160,31 @@ DEVICE inline void object(Program p, Arena &a) {
     h.e_shnum = 6;
     h.e_shstrndx = 5;
     out.size = section + 6 * sizeof(Elf64_Shdr);
+}
+
+DEVICE inline void scatter(Program p, Arena &a, Code code, U id) {
+    if (a.out.error) return;
+    auto data = a.out.bytes;
+    auto symbols = reinterpret_cast<Elf64_Sym *>(data + a.sym);
+    auto relocations = reinterpret_cast<Elf64_Rela *>(data + a.rela);
+    U n = a.graph.count, roots = p.words[3];
+    const auto key = a.graph.keys[id];
+    const auto &piece = a.pieces[id];
+    auto name = data + a.str + piece.name;
+    U len = copy_string(name, p.def(key.def).name);
+    if (key.type) {
+        name[len - 1] = '.';
+        copy_string(name + len, key.type == Uint ? "u64" : "bool");
+    }
+    U binding = id < roots ? STB_GLOBAL : STB_LOCAL;
+    symbols[symbol(id, n, roots)] = {piece.name,
+        static_cast<unsigned char>(ELF64_ST_INFO(binding, STT_FUNC)), 0, 1,
+        piece.offset, piece.size.bytes};
+    auto text = reinterpret_cast<U *>(data + sizeof(Elf64_Ehdr) + piece.offset);
+    for (U j = 0; j < piece.size.bytes / 4; ++j) text[j] = code.words[j];
+    for (U j = 0; j < piece.size.calls; ++j) {
+        const Fixup fix = code.call[j];
+        relocations[piece.first_call + j] = {piece.offset + 4 * fix.word,
+            ELF64_R_INFO(Wide(symbol(fix.target, n, roots)), R_AARCH64_CALL26), 0};
+    }
 }
