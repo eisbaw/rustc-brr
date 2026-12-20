@@ -21,7 +21,7 @@ int main() {
     }
     std::vector<U> words;
     if (!read_request(words)) {
-        fprintf(stderr, "GPU unsupported or malformed GPU4 request\n");
+        fprintf(stderr, "GPU unsupported or malformed GPU5 request\n");
         return 1;
     }
     size_t bytes = words.size() * sizeof(U);

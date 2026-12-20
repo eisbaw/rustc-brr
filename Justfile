@@ -98,10 +98,16 @@ differential *args: flat
 cargo-gpu:
     python3 tools/gpu_cargo.py
 
+# Exercise multiple selected predicates in real registry dependencies on GX10.
+[group('test')]
+real-rust: flat
+    python3 tools/real_rust.py
+
 # Fetch pinned workload dependencies before entering offline measurement mode.
 [group('benchmarks')]
 prepare:
     python3 tools/corpus.py prepare
+    cargo fetch --locked --manifest-path candidates/real-rust/Cargo.toml
 
 # Validate clean, no-op and edited builds of the frozen corpus offline.
 [group('benchmarks')]

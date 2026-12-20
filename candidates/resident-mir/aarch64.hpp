@@ -51,6 +51,11 @@ struct Code {
 
 // One instance's machine code and fixups. Stack slot 0 holds LR, the others
 // save the caller's x19..x28 or hold spills. x9 and x10 are scratch registers.
+// AArch64 unsigned condition codes. CSET encodes the inverse condition.
+DEVICE inline U condition_code(U op) {
+    return op == Lt ? 3 : op == Gt ? 8 : op == Le ? 9 : op == Ge ? 2 : op == Eq ? 0 : 1;
+}
+
 DEVICE inline bool select(const Def &d, const Body &b, Code &c) {
     U regs = b.colors < Registers ? b.colors : Registers;
     U frame = ((b.colors + 2) & ~1u) * 8;
@@ -59,8 +64,9 @@ DEVICE inline bool select(const Def &d, const Body &b, Code &c) {
     for (U i = 0; i < regs; ++i) c.stack(false, 19 + i, 1 + i);
     for (U i = 0; i < d.argc; ++i) {
         if (!(b.live[0] & bit(i + 1))) continue;
-        // AAPCS64 leaves the upper half of a 32-bit char argument unspecified.
+        // AAPCS64 leaves bits above each narrow argument unspecified.
         if (b.types[i + 1] == Char) c.emit(0x2a0003e0 | (i << 16) | i); // MOV Wn,Wn
+        if (b.types[i + 1] == Byte) c.emit(0x53001c00 | (i << 5) | i); // UXTB Wn,Wn
         c.save(b.color[i + 1], i);
     }
 
@@ -73,13 +79,13 @@ DEVICE inline bool select(const Def &d, const Body &b, Code &c) {
             c.load(9, s.src[0], b);
             c.save(b.color[s.dst], 9);
             break;
-        case Add: case Sub: case Lt: case Gt:
+        case Add: case Sub: case Lt: case Gt: case Le: case Ge: case Eq: case Ne:
             c.load(9, s.src[0], b);
             c.load(10, s.src[1], b);
             if (s.op == Add || s.op == Sub) c.emit(s.op == Add ? 0x8b0a0129 : 0xcb0a0129);
             else {
                 c.emit(0xeb0a013f); // CMP x9, x10
-                c.emit(s.op == Lt ? 0x9a9f27e9 : 0x9a9f97e9); // CSET x9, lo/hi
+                c.emit(0x9a9f07e9 | ((condition_code(s.op) ^ 1) << 12)); // CSET x9
             }
             c.save(b.color[s.dst], 9);
             break;

@@ -4,15 +4,15 @@
 #include <cstdio>
 #include <vector>
 
-// GPU4: word 3 counts leading exports, word 4 encodes 0/1/2/3/s/z; offsets are in 32-bit words. Local and block indices are per definition.
+// GPU5: word 3 counts leading exports, word 4 encodes 0/1/2/3/s/z; offsets are in 32-bit words. Local and block indices are per definition.
 // The fork is the producer. No Rust pointers, discriminants or struct layout cross.
 using U = uint32_t;
 using Wide = uint64_t;
 constexpr U MaxDefs = 4112, MaxInstances = 4224, MaxOps = 256, MaxLocals = 32;
 constexpr U HeaderWords = 5;
 constexpr U MaxWords = 4 * 1024 * 1024;
-enum Type : U { Unit, Uint, Bool, Param, Char };
-enum Op : U { Dead, Copy, Add, Sub, Lt, Gt, Jump, Branch, Call, Return };
+enum Type : U { Unit, Uint, Bool, Param, Char, Byte };
+enum Op : U { Dead, Copy, Add, Sub, Lt, Gt, Le, Ge, Eq, Ne, Jump, Branch, Call, Return };
 struct Operand { U literal, low, high; };
 struct Ins {
     U op, dst, next, other, argc, subst;
@@ -44,7 +44,7 @@ struct Program {
 
 // Validate indices and instruction boundaries once before launching kernels.
 inline bool valid(const U *p, U length) {
-    if (length < HeaderWords || p[0] != 0x34555047 || p[4] > 5 || p[1] != length || p[2] > MaxDefs ||
+    if (length < HeaderWords || p[0] != 0x35555047 || p[4] > 5 || p[1] != length || p[2] > MaxDefs ||
         !p[3] || p[3] > p[2] || length < HeaderWords + p[2] * 9) return false;
     auto defs = reinterpret_cast<const Def *>(p + HeaderWords);
     U capacity = p[2];
@@ -67,7 +67,7 @@ inline bool valid(const U *p, U length) {
         if (cursor > length || p[d.starts]) return false;
         for (U i = 0; i < d.locals; ++i) {
             U type = p[d.types + i];
-            if (type > (d.generic ? Param : Bool) && !(id < p[3] && type == Char))
+            if (type > (d.generic ? Param : Bool) && !(id < p[3] && (type == Char || type == Byte)))
                 return false;
         }
         for (U bb = 0; bb < d.blocks; ++bb) {

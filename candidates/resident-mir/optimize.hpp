@@ -195,7 +195,7 @@ struct Optimizer {
         return nodes[i].op == Literal &&
             (nodes[i].value() < 4096 || -nodes[i].value() < 4096);
     }
-    DEVICE bool comparison(U i) { return nodes[i].op == Lt || nodes[i].op == Gt; }
+    DEVICE bool comparison(U i) { return nodes[i].op >= Lt && nodes[i].op <= Ne; }
     DEVICE void mark_cmp(Expr a) {
         reg[a.x] = 1;
         if (nodes[a.y].op != Literal || nodes[a.y].value() >= 4096) reg[a.y] = 1;
@@ -209,7 +209,7 @@ struct Optimizer {
         U rhs = nodes[a.y].op == Literal && nodes[a.y].value() < 4096
             ? 0xf100001f | (nodes[a.y].x << 10) : 0xeb00001f | (reg[a.y] << 16);
         c.emit(rhs | (reg[a.x] << 5));
-        return a.op == Lt ? 3 : 8; // LO / HI
+        return condition_code(a.op);
     }
 
     // Reverse reachability then topological emission. Each live expression

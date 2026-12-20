@@ -88,9 +88,10 @@ DEVICE inline bool simplify(Ins &s) {
         if (bits(args[0])) s.next = s.other;
         return true;
     }
-    if (s.op < Add || s.op > Gt || !args[0].literal || !args[1].literal) return false;
+    if (s.op < Add || s.op > Ne || !args[0].literal || !args[1].literal) return false;
     Wide a = bits(args[0]), b = bits(args[1]);
-    Wide v = s.op == Add ? a + b : s.op == Sub ? a - b : s.op == Lt ? a < b : a > b;
+    Wide v = s.op == Add ? a + b : s.op == Sub ? a - b : s.op == Lt ? a < b : s.op == Gt ? a > b :
+             s.op == Le ? a <= b : s.op == Ge ? a >= b : s.op == Eq ? a == b : a != b;
     s.op = Copy;
     s.src[0] = {1, U(v), U(v >> 32)};
     return true;
@@ -108,7 +109,7 @@ DEVICE inline U live_out(const Ins &s, U pc, const U *live) {
 // Dead pure expressions contribute no uses. Calls are always sequenced.
 DEVICE inline U transfer(const Ins &s, U out) {
     if (s.op == Return) return bit(0);
-    if (s.op == Jump || (s.op <= Gt && !(out & bit(s.dst)))) return out;
+    if (s.op == Jump || (s.op <= Ne && !(out & bit(s.dst)))) return out;
     U in = s.op == Branch ? out : out & ~bit(s.dst);
     U n = s.op == Call ? s.argc : s.op == Copy || s.op == Branch ? 1 : 2;
     for (U a = 0; a < n; ++a)
@@ -131,7 +132,7 @@ DEVICE inline void allocate(const Def &d, Body &b) {
     for (U pc = 0; pc < d.count; ++pc) {
         auto &s = b.ins[pc];
         b.folded += (s.op == Copy || s.op == Jump) && s.subst;
-        if (s.op <= Gt && !(live_out(s, pc, b.live) & bit(s.dst))) {
+        if (s.op <= Ne && !(live_out(s, pc, b.live) & bit(s.dst))) {
             s.op = Dead;
             ++b.eliminated;
         }

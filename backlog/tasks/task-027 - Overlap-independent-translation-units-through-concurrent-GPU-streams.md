@@ -4,7 +4,7 @@ title: Overlap independent translation units through concurrent GPU streams
 status: To Do
 assignee: []
 created_date: '2026-12-20T21:54:00Z'
-updated_date: '2026-12-20T21:56:00Z'
+updated_date: '2026-12-20T22:14:00Z'
 labels:
   - wave2
   - gpu
@@ -32,4 +32,6 @@ Own candidates/unit-streams. Implement a persistent compiler serving multiple in
 
 <!-- SECTION:NOTES:BEGIN -->
 Use pinned slot-local memory, nonblocking streams and completion events. Separate synchronized replay of real requests from natural Cargo arrivals. Concurrent host submissions do not establish device overlap.
+
+Early TASK-023 instrumented real Rust jobs arrived 251 ms apart, so a warm server may have almost zero concurrent work naturally. Report real arrivals separately from synchronized tests. Prove overlap or absence using nsys CUPTI device activities and a forced serial control. Include a same symbol different bodies/out-of-order case and test disconnects with mixed good/bad neighbors.
 <!-- SECTION:NOTES:END -->

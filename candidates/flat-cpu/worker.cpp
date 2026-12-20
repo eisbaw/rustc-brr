@@ -62,7 +62,7 @@ int main(int argc, char **argv) {
     }
     std::vector<U> words;
     if (!read_request(words)) {
-        fprintf(stderr, "invalid GPU4 input\n");
+        fprintf(stderr, "invalid GPU5 input\n");
         return 1;
     }
     Capacity cap;

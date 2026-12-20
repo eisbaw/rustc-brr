@@ -1,0 +1,16 @@
+[workspace]
+
+[package]
+name = "classify"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+regex-syntax = { version = "=0.8.12", default-features = false, features = ["std"] }
+rustc_lexer = "=0.1.0"
+
+[profile.release]
+codegen-units = 16
+lto = false
+incremental = false
