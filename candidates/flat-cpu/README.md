@@ -55,7 +55,7 @@ modes. Cold includes a new CUDA process and context per rustc invocation.
 Warm uses a prestarted single-slot service. Both use warm system caches.
 After one warmup, each mode occupies each position twice in 14 shuffled
 cyclic and reversed trials. The object comparison uses identical flags
-with optimization disabled. Keep replay timings separate.
+with optimization disabled by default. Keep replay timings separate.
 
 - `pack_ms` runs inside the fork from the start of MIR extraction through
   object publication, including transport and worker startup. LLVM has
@@ -63,8 +63,44 @@ with optimization disabled. Keep replay timings separate.
 - `compile_ms` measures wall time from spawning rustc through exit.
   `linked_ms` adds a separate invocation of the native linker via `cc`.
   It excludes preparation of the common driver and native verification.
-- Each metric selects the fastest median of 1, 2, 4 and 8 CPU threads for
+- Each metric reports fixed CPU8 and the fastest median of 1, 2, 4 and 8 CPU threads for
   that point. The 95% bootstrap intervals on paired ratios are conditional
   on this selection. Ratios above one favor the GPU. Files under
   `runs/scale-*` include source hashes, binaries, stderr, per-trial samples,
   service log and summaries.
+
+## Cold worker shutdown
+
+Run both sweeps in the GX10 Nix shell after pinning sources and registering
+the release candidate. Build the workers once so both sweeps reuse their bytes.
+
+```sh
+just worker flat batch
+python3 candidates/flat-cpu/scale.py --jobs-frontend 8 --cleanup
+python3 candidates/flat-cpu/scale.py --jobs-frontend 8 --opt-level 3
+```
+
+The optimization and frontend flags apply to all workers and LLVM, including
+capture and mutation trials. At 4,096 exports, `--cleanup` adds two cold modes
+and expands the balanced schedule to 18 trials per mode after warmup. The
+default cold worker waits for the blocking download and frees each allocation.
+Setting `GPU_CLEANUP=reset` adds a checked `cudaDeviceReset` after the frees.
+Setting `GPU_CLEANUP=sync-reset` also synchronizes before freeing. The scale
+harness clears inherited cleanup settings before selecting its modes.
+
+The separate `4096/shutdown.jsonl` replay checks all three paths against the
+captured object. It runs two shuffled sets of all six orders after warmup.
+The wall clock covers spawning the worker, sending packed MIR, collecting the
+object and reaping the child. `tail_us` runs from the worker's stdout flush
+through the parent's completed communication and wait, including the final
+diagnostic and any remaining pipe handling. Worker and parent use Linux's
+monotonic clock. The linked samples already include the entire worker lifetime.
+Never add replay or traced syscall times to those samples.
+
+On GX10, [explicit reset](../../hyp/evidence/E-65428ee8-6f44-4d52-b3b5-d8aaf5c96ebb.md)
+moved about 100 ms of exit time into the reset API. Neither variant demonstrated
+a linked latency reduction. Keep the default cleanup for fresh workers.
+The [O3 repeat](../../hyp/evidence/E-7c14c11b-7b58-43c3-9ebf-a873b00f63e2.md)
+at 4,096 exports measured 297 ms warm GPU, 286 ms flat CPU8 and 462 ms LLVM
+through link. The CPU8/warm paired interval includes one. These synthetic
+object builds omit metadata on the fork and cannot establish a Cargo speedup.

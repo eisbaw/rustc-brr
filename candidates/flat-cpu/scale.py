@@ -1,6 +1,7 @@
 """TASK-014. Compare matched MIR workers and LLVM with independent C exports."""
 
 import argparse
+import itertools
 import json
 import os
 from pathlib import Path
@@ -9,12 +10,14 @@ import re
 import statistics
 import subprocess
 import tempfile
+import time
 
 from compare import CPU, EVENTS, THREADS, batch, control, oracle, order, run
 
 COUNTS = (1, 16, 256, 4096)
 FLAGS = [*oracle.FLAGS, "-Cpanic=abort"]
 CPU_MODES = [f"cpu{n}" for n in THREADS]
+CLEANUPS = ("reset", "sync-reset")
 
 
 def fixture(path, names, mutate=None):
@@ -99,24 +102,67 @@ def replay(path, source, modes, rng, flags):
                 object_bytes=len(expected), execution_us=times)
 
 
+def shutdown(path, modes, rng):
+    """Measure post-flush time through parent wait on identical captured requests."""
+    data = (path / "input.mir").read_bytes()
+    expected = (path / "expected.o").read_bytes()
+    variants = ("cold", *CLEANUPS)
+    sequences = list(itertools.permutations(variants)) * 2
+    rng.shuffle(sequences)
+    rows = {name: [] for name in variants}
+    with (path / "shutdown.jsonl").open("x", buffering=1) as log:
+        for i, sequence in enumerate([variants, *sequences]):
+            for mode in sequence:
+                start = time.monotonic_ns()
+                with subprocess.Popen([batch.FRESH], env=modes[mode], stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+                    try:
+                        out, err = child.communicate(data, timeout=30)
+                    except subprocess.TimeoutExpired:
+                        child.kill()
+                        child.communicate()
+                        raise
+                    end = time.monotonic_ns()
+                    if child.returncode or out != expected:
+                        raise RuntimeError(f"Bad worker replay: {err!r}")
+                stats = dict(re.findall(rb"(\w+)=([\w.-]+)", err))
+                if stats[b"cleanup"].decode() != modes[mode].get("GPU_CLEANUP", "default"):
+                    raise RuntimeError(f"Wrong cleanup mode: {err!r}")
+                flushed = int(stats[b"flushed_ns"])
+                if not start < flushed < end:
+                    raise RuntimeError("Parent and worker clocks do not agree")
+                row = {key.decode(): float(value) for key, value in stats.items() if key.endswith(b"_us")}
+                row.update(wall_us=(end-start)/1000, tail_us=(end-flushed)/1000)
+                print(json.dumps(dict(mode=mode, trial=i, pid=child.pid, **row)), file=log)
+                if i:
+                    rows[mode].append(row)
+    return {name: {key: statistics.median(row[key] for row in values) for key in values[0]}
+            for name, values in rows.items()}
+
+
 def reduce_samples(samples, rng):
     output = {}
     for key in ("pack_ms", "compile_ms", "linked_ms"):
         medians = {mode: statistics.median(rows) for mode, rows in samples[key].items()}
         best = min(CPU_MODES, key=medians.get)
         ratios = {}
-        for ref in [best] + (["llvm"] if key != "pack_ms" else []):
+        for ref in dict.fromkeys([best, "cpu8"] + (["llvm"] if key != "pack_ms" else [])):
             for gpu in ("warm", "cold"):
-                ratio = [c/g for c, g in zip(samples[key][ref], samples[key][gpu], strict=True)]
-                boot = sorted(statistics.median(rng.choices(ratio, k=len(ratio)))
-                              for _ in range(10_000))
-                ratios[f"{ref}/{gpu}"] = dict(median=statistics.median(ratio),
-                                             ci95=[boot[249], boot[9749]])
+                ratios[f"{ref}/{gpu}"] = paired(samples[key], ref, gpu, rng)
+        for mode in CLEANUPS:
+            if mode in medians:
+                ratios[f"cold/{mode}"] = paired(samples[key], "cold", mode, rng)
         output[key] = dict(medians=medians, best_flat=best, ratios=ratios)
     return output
 
 
-def sweep(path, count, env, rng, flags):
+def paired(samples, ref, mode, rng):
+    ratio = [c/g for c, g in zip(samples[ref], samples[mode], strict=True)]
+    boot = sorted(statistics.median(rng.choices(ratio, k=len(ratio))) for _ in range(10_000))
+    return dict(median=statistics.median(ratio), ci95=[boot[249], boot[9749]])
+
+
+def sweep(path, count, env, rng, flags, cleanup):
     names = [f"root{i:04}" for i in range(count)]
     source = fixture(path, names)
     driver(path, names, env)
@@ -124,6 +170,8 @@ def sweep(path, count, env, rng, flags):
              for n in THREADS}
     modes.update(warm=dict(env, RUSTC_GPU_BACKEND=str(batch.CLIENT)),
                  cold=dict(env, RUSTC_GPU_BACKEND=str(batch.FRESH)), llvm=env)
+    if cleanup:
+        modes.update({name: dict(modes["cold"], GPU_CLEANUP=name) for name in CLEANUPS})
     summary = replay(path, source, modes, rng, flags)
     samples = {key: {} for key in ("pack_ms", "compile_ms", "linked_ms")}
     with (path / "trials.jsonl").open("x", buffering=1) as log:
@@ -151,19 +199,27 @@ def sweep(path, count, env, rng, flags):
     run([batch.RUSTC, *flags, changed, "-o", obj], path / "mutated.stderr", modes["warm"])
     link(obj, env)
     verify(obj, names, env, index)
+    if cleanup:
+        summary["shutdown"] = shutdown(path, modes, rng)
     return dict(summary, mutation_detected=index, **reduce_samples(samples, rng))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs-frontend", type=int, help="Override rustc frontend jobs for all modes")
-    jobs = parser.parse_args().jobs_frontend
+    parser.add_argument("--opt-level", type=int, choices=[0, 3], help="Override rustc optimization")
+    parser.add_argument("--cleanup", action="store_true", help="Compare cold shutdown at 4096 exports")
+    args = parser.parse_args()
+    jobs = args.jobs_frontend
     flags = FLAGS.copy()
+    if args.opt_level is not None:
+        flags.append(f"-Copt-level={args.opt_level}")
     if jobs is not None:
         if jobs < 1:
             parser.error("--jobs-frontend must be positive")
         flags += ["-Zunstable-options", f"--jobs-frontend={jobs}"]
-    os.environ.pop("RUSTC_GPU_BACKEND", None)
+    for key in ("RUSTC_GPU_BACKEND", "RUSTC_GPU_RLIB", "GPU_CLEANUP", "GPU_BATCH_ORIGINAL_SELECTOR"):
+        os.environ.pop(key, None)
     root = Path(tempfile.mkdtemp(prefix="scale-", dir=batch.RUNS))
     print(root, flush=True)
     metadata = batch.manifest()
@@ -171,7 +227,7 @@ def main():
                     cpu=batch.digest(CPU), probe=batch.digest(EVENTS), flags=flags,
                     cxx=control.output("g++", "--version").splitlines()[0],
                     cc=control.output("cc", "--version").splitlines()[0],
-                    threads=THREADS, exports=COUNTS)
+                    threads=THREADS, exports=COUNTS, cleanup=args.cleanup)
     (root / "manifest.json").write_text(json.dumps(metadata, indent=2))
     rng = random.Random(batch.SEED)
     summary = {}
@@ -179,7 +235,7 @@ def main():
         for count in COUNTS:
             path = root / str(count)
             path.mkdir()
-            summary[count] = sweep(path, count, env, rng, flags)
+            summary[count] = sweep(path, count, env, rng, flags, args.cleanup and count == max(COUNTS))
             print(count, summary[count]["pack_ms"], flush=True)
             (path / "summary.json").write_text(json.dumps(summary[count], indent=2))
     (root / "summary.json").write_text(json.dumps(summary, indent=2))
