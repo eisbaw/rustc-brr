@@ -4,13 +4,15 @@ title: Stress parallel compiler boundaries and replay the documented workflow
 status: To Do
 assignee: []
 created_date: '2026-12-20T21:54:00Z'
-updated_date: '2026-12-20T22:53:00Z'
+updated_date: '2026-12-20T23:16:00Z'
 labels:
   - wave2
   - hardening
   - verification
 dependencies:
   - TASK-028
+  - TASK-033
+  - TASK-034
 priority: high
 ordinal: 29000
 ---
@@ -33,4 +35,13 @@ Consolidate hardening of the wave after the parallel designs stabilize. Review s
 If hardening changes compiler behavior, repeat affected confirmation trials and supersede stale results.
 
 TASK-027 reviewers identified a possible late-flush race. Ensure unit-streams/queue_probe.py and measurement harness read service logs after shutdown or definite flush for the last response, so a delayed post-send write cannot cause a false incomplete-burst failure. Add regression coverage if confirmed. Preserve trace correlation and single-request-only IR fact snapshots.
+
+Read-only reviewer findings to confirm before fixing, with mutation tests:
+- Fix docs resident-mir README to restore in local clone (GX10 rsync root has no .git). GX10 just build before dev oracle, coverage and cargo-gpu. Replay sanitizer preserving identity.json schedule markers incl warp+lanes on mixed 63/64/65 and loop/spill requests. Check dom.cu with runs/dom and runs/mir-graphs-qsod3u66/{checks,real}.
+- queue_probe.py should verify batch.manifest before capture. Keep native identities for flat-worker and event probes too. Ensure identities include actual build recipes (Justfile flags or factor into tracked build script). Reject stale binary even if inputs repinned. Verify drift mutation.
+- Construct a legal overcapacity GPU5 response alongside good requests, e.g. 4096 roots with distinct 1023-byte names if feasible, verify device error, zero output, correct partner and slot reuse in stream and batch. Confirm malformed GPU5 root with uninitialized Return and partial branch definition can't emit undefined value. Validate definite initialization when applicable.
+- Driver: explicitly reject unsupported force frame pointers/unwind table flags when requested, check disassembly/readelf and false positives. Confirm stale same-symbol response from distinct captured request. Use a request-bound response check from worker before installing if confirmed; preserve raw worker ELF APIs for independent comparisons, no silent fallback. Retest affected trials per results. This project assumes trusted local worker executables.
+- Add a formal Hyp falsification criterion for H-bc35a064 recording the EXISTING preregistered P-24062ad4 threshold and identify it as a post-run transcription. Do not revise predictions after seeing data.
+
+User asked if we actually utilize the GPU. E-2038e744 on GX10 natural traces showed compiler kernels occupied 0.00631% of classify Cargo wall, 39 single-block grids and one three-block grid across all three graphs. During hardening add reproducible CUPTI kernel union per same traced build wall, per-grid launch dimensions and job counts to the stream report. Verify against existing trace including concurrent intervals; do not present this as measured SM occupancy. Incorporate into TESTING guidance for next wave.
 <!-- SECTION:NOTES:END -->

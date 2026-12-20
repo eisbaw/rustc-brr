@@ -56,6 +56,15 @@ linked *args:
 cargo-timing: flat
     python3 tools/cargo_timing.py
 
+# Measure frozen Cargo release latency, native quality, profiles and edit scenarios on GX10.
+[group('benchmarks')]
+[positional-arguments]
+confirmation *phases: flat
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ $# -eq 0 ]]; then set -- release warm profile developer; fi
+    for phase in "$@"; do python3 tools/confirmation.py "$phase"; done
+
 # Build the incremental stage 1 development compiler and its standard library.
 [group('compiler')]
 build:
@@ -186,3 +195,9 @@ inventory directory *args:
 [group('benchmarks')]
 report samples traces:
     @python3 tools/report.py {{quote(samples)}} {{quote(traces)}}
+
+# Bootstrap balanced paired Cargo samples and compare the cold and warm suites.
+[group('benchmarks')]
+[positional-arguments]
+confirmation-report release warm profile developer:
+    @python3 tools/confirmation_report.py "$@"
