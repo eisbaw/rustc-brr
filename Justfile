@@ -25,6 +25,12 @@ check:
 e2e:
     python3 tools/smoke.py
 
+# Compare native pilot objects on GX10. Add --worker PATH to require the GPU path.
+[group('test')]
+[positional-arguments]
+oracle *args:
+    python3 tools/oracle.py "$@"
+
 # Fetch pinned workload dependencies before entering offline measurement mode.
 [group('benchmarks')]
 prepare:
