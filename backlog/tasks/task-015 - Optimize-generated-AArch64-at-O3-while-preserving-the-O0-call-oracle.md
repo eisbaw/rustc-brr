@@ -4,7 +4,7 @@ title: Optimize generated AArch64 at O3 while preserving the O0 call oracle
 status: To Do
 assignee: []
 created_date: '2026-12-20T19:24:00Z'
-updated_date: '2026-12-20T19:35:00Z'
+updated_date: '2026-12-20T19:48:00Z'
 labels:
   - resident-mir
   - performance
@@ -32,4 +32,6 @@ Linked GX10 -Copt-level=3 pilot and tree in runs/linked-dz6yu7jr expose a genera
 
 <!-- SECTION:NOTES:BEGIN -->
 GPU2 at 14ce6683c uses wire word 3 for the leading export count. When adding optimization flags, version the request and keep the count. Code scratch is bounded by the maximum instruction count. Any pass expanding IR must size scratch and live sets for the transformed bodies, preserve per-instance isolation and reject overflow before writing.
+
+Forward-carried from TASK-016. E-5d747e0d shows --jobs-frontend=8 with -Zunstable-options reduced linked latency on 4096 O0 exports by 27–35% across LLVM, CPU8 and warm GPU. Match frontend jobs for every compiler, budget for Cargo concurrency, preserve metadata costs and baseline defaults. Reuse identical worker binaries across comparisons. Full self-profiling distorts parallel timings severely. Keep those runs out of latency samples.
 <!-- SECTION:NOTES:END -->

@@ -4,7 +4,7 @@ title: Support native Cargo dependency outputs and invalidation on the GPU path
 status: To Do
 assignee: []
 created_date: '2026-12-20T19:10:00Z'
-updated_date: '2026-12-20T19:35:00Z'
+updated_date: '2026-12-20T19:48:00Z'
 labels:
   - resident-mir
   - cargo
@@ -31,4 +31,6 @@ TASK-007 probed all 32 Cargo compile units. Cargo requests normal linked and met
 
 <!-- SECTION:NOTES:BEGIN -->
 GPU2 at 14ce6683c introduces multiple exported roots ordered before helpers, symbol names fixed to 31 ASCII bytes and the unmangled fn(u64,u64)->u64 C signature. Native Cargo needs bounded variable-length mangled symbols from rustc and ABI generalization. Keep ELF helper-local symbol ordering and offset scans intact. Test one edited export with its neighbors unchanged.
+
+Forward-carried from TASK-016. E-5d747e0d shows --jobs-frontend=8 with -Zunstable-options reduced linked latency on 4096 O0 exports by 27–35% across LLVM, CPU8 and warm GPU. Match frontend jobs for every compiler, budget for Cargo concurrency, preserve metadata costs and baseline defaults. Reuse identical worker binaries across comparisons. Full self-profiling distorts parallel timings severely. Keep those runs out of latency samples.
 <!-- SECTION:NOTES:END -->

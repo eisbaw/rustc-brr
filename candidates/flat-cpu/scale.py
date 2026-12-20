@@ -1,5 +1,6 @@
 """TASK-014. Compare matched MIR workers and LLVM with independent C exports."""
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -74,13 +75,13 @@ def link(obj, env):
     return ms
 
 
-def replay(path, source, modes, rng):
+def replay(path, source, modes, rng, flags):
     request = path / "input.mir"
     obj = path / "expected.o"
     capture = path / "capture"
     capture.write_text('#!/bin/sh\ntee "$RAW" | "$CLIENT"\n')
     capture.chmod(0o700)
-    run([batch.RUSTC, *FLAGS, source, "-o", obj], path / "capture.stderr",
+    run([batch.RUSTC, *flags, source, "-o", obj], path / "capture.stderr",
         dict(modes["warm"], RUSTC_GPU_BACKEND=str(capture), RAW=str(request),
              CLIENT=str(batch.CLIENT)))
     raw, expected = request.read_bytes(), obj.read_bytes()
@@ -115,7 +116,7 @@ def reduce_samples(samples, rng):
     return output
 
 
-def sweep(path, count, env, rng):
+def sweep(path, count, env, rng, flags):
     names = [f"root{i:04}" for i in range(count)]
     source = fixture(path, names)
     driver(path, names, env)
@@ -123,14 +124,14 @@ def sweep(path, count, env, rng):
              for n in THREADS}
     modes.update(warm=dict(env, RUSTC_GPU_BACKEND=str(batch.CLIENT)),
                  cold=dict(env, RUSTC_GPU_BACKEND=str(batch.FRESH)), llvm=env)
-    summary = replay(path, source, modes, rng)
+    summary = replay(path, source, modes, rng, flags)
     samples = {key: {} for key in ("pack_ms", "compile_ms", "linked_ms")}
     with (path / "trials.jsonl").open("x", buffering=1) as log:
         for i, sequence in enumerate(order(list(modes), rng)):
             for mode in sequence:
                 obj = path / f"{mode}-{i}.o"
                 compiler = control.RUSTC if mode == "llvm" else batch.RUSTC
-                result, ms = run([compiler, *FLAGS, source, "-o", obj], obj.with_suffix(".stderr"),
+                result, ms = run([compiler, *flags, source, "-o", obj], obj.with_suffix(".stderr"),
                                  modes[mode])
                 row = dict(compile_ms=ms, linked_ms=ms + link(obj, env))
                 digest = batch.digest(obj)
@@ -147,19 +148,27 @@ def sweep(path, count, env, rng):
     index = count // 2
     changed = fixture(path, names, names[index])
     obj = path / "mutated.o"
-    run([batch.RUSTC, *FLAGS, changed, "-o", obj], path / "mutated.stderr", modes["warm"])
+    run([batch.RUSTC, *flags, changed, "-o", obj], path / "mutated.stderr", modes["warm"])
     link(obj, env)
     verify(obj, names, env, index)
     return dict(summary, mutation_detected=index, **reduce_samples(samples, rng))
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--jobs-frontend", type=int, help="Override rustc frontend jobs for all modes")
+    jobs = parser.parse_args().jobs_frontend
+    flags = FLAGS.copy()
+    if jobs is not None:
+        if jobs < 1:
+            parser.error("--jobs-frontend must be positive")
+        flags += ["-Zunstable-options", f"--jobs-frontend={jobs}"]
     os.environ.pop("RUSTC_GPU_BACKEND", None)
     root = Path(tempfile.mkdtemp(prefix="scale-", dir=batch.RUNS))
     print(root, flush=True)
     metadata = batch.manifest()
     metadata.update(flat_sources=control.tree_digest(Path(__file__).parent, ["."]),
-                    cpu=batch.digest(CPU), probe=batch.digest(EVENTS), flags=FLAGS,
+                    cpu=batch.digest(CPU), probe=batch.digest(EVENTS), flags=flags,
                     cxx=control.output("g++", "--version").splitlines()[0],
                     cc=control.output("cc", "--version").splitlines()[0],
                     threads=THREADS, exports=COUNTS)
@@ -170,7 +179,7 @@ def main():
         for count in COUNTS:
             path = root / str(count)
             path.mkdir()
-            summary[count] = sweep(path, count, env, rng)
+            summary[count] = sweep(path, count, env, rng, flags)
             print(count, summary[count]["pack_ms"], flush=True)
             (path / "summary.json").write_text(json.dumps(summary[count], indent=2))
     (root / "summary.json").write_text(json.dumps(summary, indent=2))
