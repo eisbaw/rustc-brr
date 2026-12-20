@@ -115,7 +115,7 @@ def timings(path, env, rng):
 
 
 def main():
-    os.environ.pop("RUSTC_GPU_BACKEND", None)
+    batch.clear_worker_settings()
     path = Path(tempfile.mkdtemp(prefix="flat-", dir=batch.RUNS))
     print(path, flush=True)
     manifest = batch.manifest()

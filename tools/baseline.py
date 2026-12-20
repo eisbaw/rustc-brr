@@ -29,18 +29,23 @@ def prepare(directory):
     directory.mkdir(parents=True)
     identity = control.preflight()
     os.environ["RUSTC"] = identity["rustc"]
-    # Refuse unrecorded Cargo settings rather than copying potentially private configs.
-    cargo_home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
-    for folder in [cargo_home, *(p / ".cargo" for p in [directory, *directory.parents])]:
-        for config in ("config", "config.toml"):
-            if (folder / config).exists():
-                raise SystemExit(f"Unexpected Cargo configuration: {folder / config}")
+    cargo_home = check_cargo_config(directory)
     identity.update(started=datetime.datetime.now(datetime.UTC).isoformat(), system=snapshot(),
                     rustflags="", jobs=corpus.JOBS, cargo_home=str(cargo_home), argv=sys.argv)
     (directory / "metadata.json").write_text(json.dumps(identity, indent=2))
     for path in ("baseline.py", "corpus.py", "control.py"):
         shutil.copyfile(corpus.ROOT / "tools" / path, directory / path)
     return {k: v for k, v in identity.items() if k.endswith("_sha256")}
+
+
+def check_cargo_config(directory):
+    """Refuse unrecorded Cargo settings without copying potentially private configs."""
+    cargo_home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
+    for folder in [cargo_home, *(p / ".cargo" for p in [directory, *directory.parents])]:
+        for config in ("config", "config.toml"):
+            if (folder / config).exists():
+                raise SystemExit(f"Unexpected Cargo configuration: {folder / config}")
+    return cargo_home
 
 
 def invoke(command, work, env, log):

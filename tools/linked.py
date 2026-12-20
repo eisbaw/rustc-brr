@@ -141,9 +141,7 @@ def main():
     if cpu is not None and cpu not in affinity:
         parser.error(f"CPU {cpu} unavailable. Allowed CPUs are {affinity}")
     runner = [] if cpu is None else ["taskset", "-c", str(cpu)]
-    os.environ.pop("RUSTC_GPU_BACKEND", None)
-    os.environ.pop("GPU_BATCH_SOCKET", None)
-    os.environ.pop("GPU_BATCH_ORIGINAL_SELECTOR", None)
+    batch.clear_worker_settings()
     out = Path(tempfile.mkdtemp(prefix="linked-", dir=batch.RUNS))
     print(out, flush=True)
     inputs = {"pilot": (DRIVER.parent/"kernel.rs").read_text(), "tree": tree()}

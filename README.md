@@ -57,6 +57,12 @@ To check the profiler on a fresh output directory, compile `tools/smoke.rs` with
 
 The [native Cargo example](candidates/resident-mir/README.md#native-cargo-dependencies) builds the frozen compiler workload with a GPU-generated Rust function in its lexer dependency. Run `just cargo-gpu` on GX10 to verify linker inputs, edited rebuilds and CPU coverage. Most Rust code in the suite still compiles on CPU.
 
+After preparing both release compilers, run `just worker batch` and `just cargo-timing` in the GX10 Nix shell. The [harness](tools/cargo_timing.py) rebuilds the flat worker, starts an immediate single-slot GPU service and measures clean release builds of the unchanged `compiler` package. Each build uses an empty target directory. The timer includes Cargo through native link. Archive inspection, console checks and the reference GPU capture happen outside the timer. Results live in `runs/cargo-timing-*/`.
+
+The [two Cargo sweeps](hyp/evidence/E-e086b7c8-3cf6-4466-accd-a081d1a98ecc.md) found no build speedup from moving just `rustc_lexer::is_whitespace` to the GPU. Repeat medians were 384 ms with pristine LLVM, 410 ms with fork LLVM, 422 ms with the single-thread flat CPU worker, 713 ms with a fresh GPU worker and 399 ms with a prestarted GPU service. The service took another 197 ms to start. Each mode had one warmup and ten balanced trials. The other three crates and six native members of the lexer stayed on CPU.
+
+The [synthetic 4,096-export comparison](hyp/evidence/E-7c14c11b-7b58-43c3-9ebf-a873b00f63e2.md) reached a paired 1.57× over LLVM through native link at O3. Flat CPU workers achieved similar times. The standalone path skips Cargo metadata work. Keep LLVM as the default until a broader set of real functions demonstrates a benefit.
+
 ## Research workflow
 
 ```sh

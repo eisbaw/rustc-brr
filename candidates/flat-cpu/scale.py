@@ -218,8 +218,7 @@ def main():
         if jobs < 1:
             parser.error("--jobs-frontend must be positive")
         flags += ["-Zunstable-options", f"--jobs-frontend={jobs}"]
-    for key in ("RUSTC_GPU_BACKEND", "RUSTC_GPU_RLIB", "GPU_CLEANUP", "GPU_BATCH_ORIGINAL_SELECTOR"):
-        os.environ.pop(key, None)
+    batch.clear_worker_settings()
     root = Path(tempfile.mkdtemp(prefix="scale-", dir=batch.RUNS))
     print(root, flush=True)
     metadata = batch.manifest()

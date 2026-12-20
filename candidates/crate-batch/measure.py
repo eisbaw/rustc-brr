@@ -34,6 +34,13 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def clear_worker_settings():
+    """Keep shell overrides out of named benchmark modes and their controls."""
+    for key in ("RUSTC_GPU_BACKEND", "RUSTC_GPU_RLIB", "GPU_CLEANUP",
+                "GPU_BATCH_SOCKET", "GPU_BATCH_ORIGINAL_SELECTOR", "FLAT_THREADS"):
+        os.environ.pop(key, None)
+
+
 def manifest():
     env = control.preflight()
     candidate = control.verified_candidate(RUSTC, env["fork"])
@@ -129,6 +136,7 @@ def validate(path, stats):
 
 
 def measure(path):
+    clear_worker_settings()
     print(path, flush=True)
     metadata = manifest()
     (path / "manifest.json").write_text(json.dumps(metadata, indent=2))

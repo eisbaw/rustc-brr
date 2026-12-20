@@ -55,14 +55,17 @@ def run(cmd, env, cwd, record, reject=None):
     return [event for event in events if event["reason"] == "compiler-artifact"]
 
 
-def archive(record, rlib, mixed=False):
+def archive(record, rlib, mixed=False, capture_dir=None):
+    """Verify a GPU archive against the captured worker output for this compiler."""
+    if capture_dir is None:
+        capture_dir = record
     listing = control.output("ar", "t", rlib).splitlines()
     objects = [name for name in listing if name.endswith(".o")]
     member, = [name for name in objects if name.endswith(".resident_gpu.rcgu.o")]
     if not {"lib.rmeta", "lib.rmeta-link"} <= set(listing) or (len(objects) > 1) != mixed:
         raise RuntimeError(f"Wrong rlib contents in {rlib}: {listing}")
     data = subprocess.check_output(["ar", "p", rlib, member])
-    if data != (record / "worker.o").read_bytes() or b"GPU upload=" not in (record / "stderr").read_bytes():
+    if data != (capture_dir / "worker.o").read_bytes() or b"GPU upload=" not in (capture_dir / "stderr").read_bytes():
         raise RuntimeError(f"No matching GPU object in {rlib}")
     symbols = control.output("readelf", "-Ws", rlib)
     (record / "symbols").write_text(symbols)
@@ -74,7 +77,7 @@ def archive(record, rlib, mixed=False):
         relocations = control.output("readelf", "-Wr", rlib)
         (record / "relocs").write_text(relocations)
         calls = [l for l in relocations.splitlines() if name in l and "R_AARCH64_CALL26" in l]
-        if not calls or name not in control.output("nm", record / "worker.o"):
+        if not calls or name not in control.output("nm", capture_dir / "worker.o"):
             raise RuntimeError(f"No CPU relocation to GPU leaf in {rlib}")
         result.update(symbol=name, calls=len(calls))
     else:

@@ -9,7 +9,22 @@ import unittest
 from unittest.mock import patch
 
 import control
+import linked
 from linked import batch
+
+
+class WorkerSettingsTest(unittest.TestCase):
+    def test_inherited_settings(self):
+        flags = dict(GPU_CLEANUP="reset", GPU_BATCH_ORIGINAL_SELECTOR="1",
+                     GPU_BATCH_SOCKET="old.sock", FLAT_THREADS="16",
+                     RUSTC_GPU_RLIB="unrelated", RUSTC_GPU_BACKEND="wrong")
+        # Stop just before the real preflight and inspect what the client inherits.
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, flags), \
+                patch.object(batch, "RUNS", Path(temp)), patch("sys.argv", ["linked.py"]), \
+                patch.object(batch, "manifest", side_effect=SystemExit("preflight")):
+            with self.assertRaisesRegex(SystemExit, "preflight"):
+                linked.main()
+            self.assertFalse(flags.keys() & os.environ.keys())
 
 
 class CandidateTest(unittest.TestCase):

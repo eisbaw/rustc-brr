@@ -51,6 +51,11 @@ scale *args: worker flat batch
 linked *args:
     python3 tools/linked.py "$@"
 
+# Compare five clean Cargo release builds of the frozen lexer workload on GX10.
+[group('benchmarks')]
+cargo-timing: flat
+    python3 tools/cargo_timing.py
+
 # Build the incremental stage 1 development compiler and its standard library.
 [group('compiler')]
 build:
