@@ -123,6 +123,13 @@ ir-parallel:
 unit-streams:
     python3 candidates/unit-streams/measure_streams.py
 
+# Replay immediate dominators on the full GX10 MIR inventory and per compiler unit.
+[group('benchmarks')]
+mir-graphs:
+    mkdir -p runs
+    env PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -arch=sm_121 -O3 -std=c++17 -lineinfo -Xptxas=-v candidates/mir-graphs/dom.cu -o runs/dom
+    python3 candidates/mir-graphs/replay_cfg.py
+
 # Fetch pinned workload dependencies before entering offline measurement mode.
 [group('benchmarks')]
 prepare:
