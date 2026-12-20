@@ -27,6 +27,18 @@ batch:
 batch-test:
     python3 candidates/crate-batch/measure.py
 
+# Build the CPU worker and CUDA event probe against the shared compiler.
+[group('compiler')]
+flat:
+    mkdir -p runs
+    g++ -std=c++17 -O3 -fopenmp -fno-strict-aliasing -Wall -Wextra candidates/flat-cpu/worker.cpp -o runs/flat-worker
+    env PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -arch=sm_121 -O3 -std=c++17 -lineinfo -x cu candidates/flat-cpu/worker.cpp -o runs/flat-events
+
+# Compare CPU thread counts, stock rustc and warm GPU compilation on GX10.
+[group('benchmarks')]
+flat-test: flat
+    python3 candidates/flat-cpu/compare.py
+
 # Build the incremental stage 1 development compiler and its standard library.
 [group('compiler')]
 build:
