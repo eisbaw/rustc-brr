@@ -10,6 +10,10 @@ Collect cold start, dispatch and packing costs separately from the first run. Be
 
 ## First native program
 
+For paired timing through linking, prepare the [matched release compiler and service](../crate-batch/README.md), sync sources, run `just pin-inputs` locally and then `just linked` in the GX10 Nix shell. The [harness](../../tools/linked.py) compares pristine LLVM, a newly launched GPU worker and the immediate persistent service. It runs one warmup per mode followed by two shuffled sets of the six possible orders. The two inputs are the three-definition pilot and the [16-definition tree](../flat-cpu/compare.py). The service stays alive throughout. Fresh means a new process and CUDA context, with warm system caches.
+
+The clock includes the optimized kernel build, common CPU caller compilation and native link. The worker currently uses the same lowering at all optimization levels. The [caller](../../tools/oracle/runtime.rs) times 500,000 native calls separately and reports a checksum. Runtime ratios above one mean slower generated code. The harness checks output agreement, GPU worker object parity and records observed order, system snapshots, compiler process CPU time and largest-process peak RSS. The persistent service has separate memory and startup figures. The 95% intervals bootstrap paired ratios within each fixture. For the [initial results](../../hyp/evidence/E-746896aa-f9dc-4904-b649-c53a56d52ab0.md), neither warm build ratio excluded one, and both programs failed the runtime target. TASK-015 tracks optimized code quality. This measurement excludes Cargo and unsupported crate forms.
+
 On GX10, after `just setup`, `just build` and building the isolated control, run `just worker` and `just oracle --worker "$PWD/runs/worker"` from the repository root in the Nix shell. The [first run](../../hyp/evidence/E-cd2d067c-a368-432a-b589-18a4eaa12249.md) covers the pilot and a second arithmetic variant. To reproduce one compilation directly with the fixture files from `tools/oracle/`, set the three paths to absolute paths for the worker and both compilers.
 
 ```sh

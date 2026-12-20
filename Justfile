@@ -39,6 +39,11 @@ flat:
 flat-test: flat
     python3 candidates/flat-cpu/compare.py
 
+# Measure optimized pilot builds through linking and compare native program quality.
+[group('benchmarks')]
+linked:
+    python3 tools/linked.py
+
 # Build the incremental stage 1 development compiler and its standard library.
 [group('compiler')]
 build:
