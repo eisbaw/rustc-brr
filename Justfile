@@ -17,6 +17,16 @@ worker:
     env PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -arch=sm_121 -O3 -std=c++17 -lineinfo candidates/resident-mir/worker.cu -o runs/worker
     python3 tools/control.py worker
 
+# Build the persistent compiler and its matching client on GX10.
+[group('compiler')]
+batch:
+    env PATH=/usr/local/cuda/bin:/usr/bin:/bin bash candidates/crate-batch/build.sh
+
+# Measure persistent submission and batched GPU compilation on GX10.
+[group('benchmarks')]
+batch-test:
+    python3 candidates/crate-batch/measure.py
+
 # Build the incremental stage 1 development compiler and its standard library.
 [group('compiler')]
 build:
