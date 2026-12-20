@@ -113,6 +113,11 @@ parallel-prep:
 unit-parallel:
     python3 candidates/unit-parallel/measure_units.py
 
+# Compare parallel IR analysis against the serial allocator on GX10.
+[group('benchmarks')]
+ir-parallel:
+    python3 candidates/ir-parallel/measure_ir.py
+
 # Fetch pinned workload dependencies before entering offline measurement mode.
 [group('benchmarks')]
 prepare:

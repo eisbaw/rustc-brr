@@ -14,7 +14,7 @@
 #endif
 
 #ifndef __CUDACC__
-static void compile(Program p, Arena &a, U workers, U *scratch, Capacity cap) {
+static void compile(Program p, Arena &a, U workers, U *scratch, Capacity cap, Facts *facts) {
     specialize(p, a.graph);
     // A worker owns an entire instance. No shared mutable allocator, and
     // the implicit OpenMP barrier publishes all fixups before ELF layout.
@@ -41,7 +41,7 @@ static void compile(Program p, Arena &a, U workers, U *scratch, Capacity cap) {
             ++b.passes;
         } while (changed);
         Optimizer opt;
-        finish_body(p, a, id, d, b, Code(scratch, cap, id), opt);
+        finish_body(p, a, id, d, b, Code(scratch, cap, id), opt, nullptr, facts);
     }
     prune(p, a);
     layout(p, a, prefix(a));
@@ -60,8 +60,9 @@ int main(int argc, char **argv) {
     bool units = argc == 2 && !strcmp(argv[1], "--unit-profile");
     replay |= units;
 #endif
-    if (argc != 1 && !replay) {
-        fprintf(stderr, "expected no arguments or --replay\n");
+    bool observe = argc == 2 && !strcmp(argv[1], "--ir-facts");
+    if (argc != 1 && !replay && !observe) {
+        fprintf(stderr, "expected no arguments, --ir-facts or --replay\n");
         return 1;
     }
     std::vector<U> words;
@@ -71,10 +72,15 @@ int main(int argc, char **argv) {
     }
     Capacity cap;
     cap.include(words.data());
+    std::vector<Facts> facts(observe ? cap.instances : 0);
 #ifdef __CUDACC__
     size_t size = words.size() * sizeof(U);
     UnitSchedule schedule;
     if (!unit_schedule(schedule)) return 1;
+    if (observe) {
+        CUDA(cudaMalloc(&schedule.facts, facts.size() * sizeof(Facts)));
+        CUDA(cudaMemset(schedule.facts, 0, facts.size() * sizeof(Facts)));
+    }
     U *input;
     Arena *arena;
     U *scratch;
@@ -105,7 +111,7 @@ int main(int argc, char **argv) {
                     name, threads, blocks, resident, attr.sharedSizeBytes, attr.numRegs);
             return 0;
         };
-        bool warp = schedule == UnitSchedule::Warp;
+        bool warp = schedule.warp;
         if (warp && report("warp", compile_warps, 32 * WarpsPerBlock,
                            (cap.instances + WarpsPerBlock - 1) / WarpsPerBlock)) return 1;
         if ((!warp || cap.ops > WarpOps) && report("block", compile_instances, MaxOps, cap.instances))
@@ -152,7 +158,7 @@ int main(int argc, char **argv) {
 #else
         using Clock = std::chrono::steady_clock;
         auto start = Clock::now();
-        compile({words.data()}, *arena, workers, scratch.get(), cap);
+        compile({words.data()}, *arena, workers, scratch.get(), cap, observe ? facts.data() : nullptr);
         double micros = std::chrono::duration<double, std::micro>(Clock::now()-start).count();
 #endif
         if (out.error || !out.size || out.size > ObjectLimit) {
@@ -167,11 +173,25 @@ int main(int argc, char **argv) {
         fprintf(stderr, "instances=%u execute_us=%.3f\n", out.instances, micros);
     }
 #ifdef __CUDACC__
+    if (observe) {
+        CUDA(cudaMemcpy(facts.data(), schedule.facts, facts.size() * sizeof(Facts), cudaMemcpyDeviceToHost));
+        CUDA(cudaFree(schedule.facts));
+    }
     CUDA(cudaEventDestroy(start));
     CUDA(cudaEventDestroy(finish));
     CUDA(cudaFree(input));
     CUDA(cudaFree(scratch));
     CUDA(cudaFree(arena));
 #endif
+    for (U id = 0; id < facts.size(); ++id) {
+        auto &f = facts[id];
+        if (!f.count) continue;
+        if (f.count > MaxOps || f.locals > MaxLocals) return 1;
+        fprintf(stderr, "facts %u %u %u %u %u %u %u %u %u %u", id, f.key.def, f.key.type,
+                f.parallel, f.passes, f.count, f.locals, f.folds, f.dead, f.colors);
+        for (U i = 0; i < f.count; ++i) fprintf(stderr, " %u %u", f.live[i], f.op[i]);
+        for (U i = 0; i < f.locals; ++i) fprintf(stderr, " %u %u", f.conflicts[i], f.color[i]);
+        fputc('\n', stderr);
+    }
     return fwrite(out.bytes, 1, out.size, stdout) != out.size || fflush(stdout);
 }

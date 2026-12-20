@@ -52,15 +52,20 @@ def verify_schedule(stderr, mode):
         raise RuntimeError(f"Missing or wrong {mode} schedule")
 
 
-def profile(directory, raw, expected, rng):
+def profile(directory, raw, expected, rng, ir=None):
     """Time device-only execution. Exclude first repetition from each series."""
+    env = os.environ.copy()
+    if ir is not None:
+        env["GPU_IR_SCHEDULE"] = ir
     rows = {}
     for mode in rng.sample(MODES, len(MODES)):
         row = rows[mode] = {}
         for arg in ("--replay", "--unit-profile"):
             result, _ = run([EVENTS, arg], directory / (mode + arg),
-                            dict(os.environ, GPU_UNIT_SCHEDULE=mode), raw)
+                            dict(env, GPU_UNIT_SCHEDULE=mode), raw)
             verify_schedule(result.stderr, mode)
+            if ir is not None and f"GPU ir={ir}".encode() not in result.stderr.splitlines():
+                raise RuntimeError(f"Missing IR schedule {ir}")
             if result.stdout != expected:
                 raise RuntimeError(f"{directory} {mode} {arg} ELF mismatch")
             values = list(map(float, re.findall(rb"execute_us=([0-9.]+)", result.stderr)))
@@ -158,13 +163,21 @@ def exercise(root, rng, stats):
     stats["scale"] = profile(root, raw.read_bytes(), obj.read_bytes(), rng)
     stats.update(request=batch.digest(raw), elf=batch.digest(obj), trials=[])
 
+    compare_builds(root, rng, stats, source, names, reference,
+                   {m: dict(unit_schedule=m) for m in MODES})
+
+
+def compare_builds(root, rng, stats, source, names, reference, settings):
+    modes = tuple(settings)
+    if len(modes) != 2:
+        raise ValueError("Expected two schedules")
     # Equal lifetime for both services. Only the server under test receives work.
     with ExitStack() as stack:
-        services = {m: stack.enter_context(batch.worker(root, m, 1, 0, stats, unit_schedule=m))
-                    for m in MODES}
-        order = [MODES, MODES[::-1]] * 5
+        services = {m: stack.enter_context(batch.worker(root, m, 1, 0, stats, **settings[m]))
+                    for m in modes}
+        order = [modes, modes[::-1]] * 5
         rng.shuffle(order)
-        for i, pair in enumerate([MODES, *order]):
+        for i, pair in enumerate([modes, *order]):
             for mode in pair:
                 label = f"{i}-{mode}"
                 service = services[mode]
@@ -182,7 +195,7 @@ def exercise(root, rng, stats):
                 row["cargo_ms"] = cargo["wall_ns"] / 1e6
                 stats["trials"].append(row)
                 print(label, row["wall_ms"], row["link_ms"], row["cargo_ms"], flush=True)
-    for mode in MODES:
+    for mode in modes:
         jobs = (root / f"{mode}.log").read_text().splitlines()[1:]
         if len(jobs) != 33 or any(j.split()[-1] != "1" for j in jobs):
             raise RuntimeError(f"Incomplete dispatches {mode}")

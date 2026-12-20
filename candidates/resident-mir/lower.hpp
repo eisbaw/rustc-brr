@@ -130,8 +130,7 @@ DEVICE inline void prepare(Program p, const Graph &g, U id, BodyStorage<N> &b, U
 }
 
 template<U N>
-DEVICE inline void allocate(const Def &d, BodyStorage<N> &b) {
-    U conflicts[MaxLocals] = {};
+DEVICE inline void serial_conflicts(const Def &d, BodyStorage<N> &b, U *conflicts) {
     for (U pc = 0; pc < d.count; ++pc) {
         auto &s = b.ins[pc];
         b.folded += (s.op == Copy || s.op == Jump) && s.subst;
@@ -144,6 +143,10 @@ DEVICE inline void allocate(const Def &d, BodyStorage<N> &b) {
         for (U l = 0; l < d.locals; ++l)
             if (mask & bit(l)) conflicts[l] |= mask;
     }
+}
+
+template<U N>
+DEVICE inline void color_locals(const Def &d, BodyStorage<N> &b, const U *conflicts) {
     for (U l = 0; l < d.locals; ++l) {
         U used = 0;
         for (U j = 0; j < l; ++j)

@@ -36,7 +36,7 @@ def digest(path):
 
 def clear_worker_settings():
     """Keep shell overrides out of named benchmark modes and their controls."""
-    for key in ("RUSTC_GPU_BACKEND", "RUSTC_GPU_RLIB", "GPU_CLEANUP", "GPU_UNIT_SCHEDULE",
+    for key in ("RUSTC_GPU_BACKEND", "RUSTC_GPU_RLIB", "GPU_CLEANUP", "GPU_UNIT_SCHEDULE", "GPU_IR_SCHEDULE",
                 "GPU_BATCH_SOCKET", "GPU_BATCH_ORIGINAL_SELECTOR", "FLAT_THREADS",
                 "RUSTC_GPU_FRONTEND", "RUSTC_GPU_LARGE_CRATES", "RUSTC_GPU_RANK",
                 "RUSTC_GPU_PREP_TRACE", "RUSTC_GPU_PACK"):
@@ -53,14 +53,16 @@ def manifest():
 
 
 @contextlib.contextmanager
-def worker(path, name, slots, delay, stats, *, unit_schedule=None):
+def worker(path, name, slots, delay, stats, *, unit_schedule=None, ir_schedule=None):
     with tempfile.TemporaryDirectory() as temp:
         target = Path(temp) / "batch.sock"
         env = dict(os.environ, GPU_BATCH_SOCKET=str(target))
         if unit_schedule is not None:
             env["GPU_UNIT_SCHEDULE"] = unit_schedule
+        if ir_schedule is not None:
+            env["GPU_IR_SCHEDULE"] = ir_schedule
         stderr = path / f"{name}.stderr"
-        capture = stderr.open("x") if unit_schedule is not None else contextlib.nullcontext()
+        capture = stderr.open("x") if unit_schedule is not None or ir_schedule is not None else contextlib.nullcontext()
         start = time.monotonic_ns()
         with capture as errors, (path / f"{name}.log").open("x") as log:
             server = subprocess.Popen([SERVICE, str(slots), str(delay)], env=env, stdout=log, stderr=errors)
@@ -80,6 +82,10 @@ def worker(path, name, slots, delay, stats, *, unit_schedule=None):
                     if f"GPU unit={unit_schedule}" not in stderr.read_text().splitlines():
                         raise RuntimeError(f"Missing service schedule in {stderr}")
                     stats[name]["unit_schedule"] = unit_schedule
+                if ir_schedule is not None:
+                    if f"GPU ir={ir_schedule}" not in stderr.read_text().splitlines():
+                        raise RuntimeError(f"Missing IR schedule in {stderr}")
+                    stats[name]["ir_schedule"] = ir_schedule
                 yield env
                 status = Path(f"/proc/{server.pid}/status").read_text().splitlines()
                 stats[name]["peak_host_kib"] = int(next(s for s in status if s.startswith("VmHWM:")).split()[1])

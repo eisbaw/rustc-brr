@@ -1,26 +1,32 @@
 #pragma once
 #include <cstdlib>
-#include "../resident-mir/object.hpp"
+#include "../ir-parallel/interference.hpp"
 
 // Two independent warps per CTA, each owning both halves of a compact body.
 constexpr U WarpOps = 64, WarpsPerBlock = 2;
 static_assert(MaxLocals <= 32 && WarpOps == 2 * 32);
 
-enum class UnitSchedule { Block, Warp };
-
 inline bool unit_schedule(UnitSchedule &schedule) {
     const char *name = std::getenv("GPU_UNIT_SCHEDULE");
-    if (!name || !strcmp(name, "block")) schedule = UnitSchedule::Block;
-    else if (!strcmp(name, "warp")) schedule = UnitSchedule::Warp;
+    if (!name || !strcmp(name, "block")) schedule.warp = false;
+    else if (!strcmp(name, "warp")) schedule.warp = true;
     else {
         fprintf(stderr, "GPU_UNIT_SCHEDULE must be block or warp\n");
         return false;
     }
     if (name) fprintf(stderr, "GPU unit=%s\n", name);
+    const char *ir = std::getenv("GPU_IR_SCHEDULE");
+    if (!ir || !strcmp(ir, "serial")) schedule.parallel = false;
+    else if (!strcmp(ir, "lanes")) schedule.parallel = true;
+    else {
+        fprintf(stderr, "GPU_IR_SCHEDULE must be serial or lanes\n");
+        return false;
+    }
+    if (ir) fprintf(stderr, "GPU ir=%s\n", ir);
     return true;
 }
 
-__global__ void compile_warps(Program p, Arena *a, U *scratch, Capacity cap) {
+__global__ void compile_warps(Program p, Arena *a, U *scratch, Capacity cap, UnitSchedule schedule) {
     a += blockIdx.y;
     p.words += blockIdx.y * MaxWords;
     const U warp = threadIdx.x / 32, lane = threadIdx.x % 32;
@@ -62,9 +68,7 @@ __global__ void compile_warps(Program p, Arena *a, U *scratch, Capacity cap) {
         ++passes;
         if (!__any_sync(0xffffffffu, changed)) break;
     }
-    if (!lane) {
-        b.passes = passes;
-        b.folded = b.eliminated = b.colors = 0;
-        finish_body(p, *a, id, d, b, Code(scratch, cap, blockIdx.y * cap.instances + id), opt[warp]);
-    }
+    __shared__ U rows[WarpsPerBlock][MaxLocals];
+    finish_warp(p, *a, id, d, b, Code(scratch, cap, blockIdx.y * cap.instances + id),
+                opt[warp], passes, schedule, rows[warp]);
 }

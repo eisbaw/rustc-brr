@@ -171,6 +171,8 @@ def compile_object(mode, opt, mutant):
         raise RuntimeError(f"Failed {stem}, inspect {stem}.stderr")
     if mode == "gpu" and f"GPU unit={os.environ['GPU_UNIT_SCHEDULE']}".encode() not in result.stderr.splitlines():
         raise RuntimeError(f"No unit schedule proof for {stem}")
+    if mode == "gpu" and f"GPU ir={os.environ['GPU_IR_SCHEDULE']}".encode() not in result.stderr.splitlines():
+        raise RuntimeError(f"No IR schedule proof for {stem}")
     if backend and Path(stem + ".elf").read_bytes() != Path(stem + ".o").read_bytes():
         raise RuntimeError(f"Compiler output differs from {stem} worker output")
     return stem
@@ -211,6 +213,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=oracle.SEED)
     parser.add_argument("--unit-schedule", choices=("block", "warp"), default="block")
+    parser.add_argument("--ir-schedule", choices=("serial", "lanes"), default="serial")
     options = parser.parse_args()
     seed = options.seed
     batch.clear_worker_settings()
@@ -218,11 +221,14 @@ def main():
     print(root, flush=True)
     manifest = batch.manifest()
     os.environ["GPU_UNIT_SCHEDULE"] = options.unit_schedule
-    manifest.update(unit_schedule=options.unit_schedule, seed=seed, cpu=batch.digest(CPU), flat_threads=8)
+    os.environ["GPU_IR_SCHEDULE"] = options.ir_schedule
+    manifest.update(unit_schedule=options.unit_schedule, ir_schedule=options.ir_schedule,
+                    seed=seed, cpu=batch.digest(CPU), flat_threads=8)
     os.chdir(root)
     Path("identity.json").write_text(json.dumps(manifest, indent=2))
     Path("commands.sh").write_text("set -e\nunset RUSTC_GPU_BACKEND RUSTC_GPU_RLIB GPU_CLEANUP\n"
                                    f"export GPU_UNIT_SCHEDULE={options.unit_schedule}\n"
+                                   f"export GPU_IR_SCHEDULE={options.ir_schedule}\n"
                                    "export FLAT_THREADS=8\n")
     os.environ["FLAT_THREADS"] = "8"
     cases = programs(seed)

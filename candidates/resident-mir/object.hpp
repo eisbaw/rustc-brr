@@ -36,10 +36,42 @@ struct Arena {
 static_assert(sizeof(Arena) + MaxWords * sizeof(U) +
               MaxInstances * Capacity::stride(MaxOps) * sizeof(U) < 256 * 1024 * 1024);
 
+// Exact per-instance snapshot before optimization or pruning. Pass counts
+// may differ between the reverse CPU scan and the GPU Jacobi iteration.
+struct Facts {
+    U count, locals, passes, folds, dead, colors, parallel;
+    Key key;
+    U live[MaxOps], op[MaxOps], conflicts[MaxLocals], color[MaxLocals];
+};
+
 template<U N>
 DEVICE inline void finish_body(Program p, Arena &a, U id, const Def &d, BodyStorage<N> &b, Code code,
-                               Optimizer &opt) {
-    allocate(d, b);
+                               Optimizer &opt, const U *rows, Facts *facts) {
+    if (facts) facts[id].parallel = rows != nullptr;
+    U serial[MaxLocals] = {};
+    if (!rows) {
+        serial_conflicts(d, b, serial);
+        rows = serial;
+    }
+    color_locals(d, b, rows);
+    if (facts) {
+        auto &f = facts[id];
+        f.count = d.count;
+        f.locals = d.locals;
+        f.passes = b.passes;
+        f.folds = b.folded;
+        f.dead = b.eliminated;
+        f.colors = b.colors;
+        f.key = a.graph.keys[id];
+        for (U i = 0; i < d.count; ++i) {
+            f.live[i] = b.live[i];
+            f.op[i] = b.ins[i].op;
+        }
+        for (U i = 0; i < d.locals; ++i) {
+            f.conflicts[i] = rows[i];
+            f.color[i] = b.color[i];
+        }
+    }
     bool optimized = false;
     if (p.words[4] == 3 && id < p.words[3] && d.argc == 2 && b.colors <= Registers) {
         bool loop = false;

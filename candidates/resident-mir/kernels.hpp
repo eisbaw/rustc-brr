@@ -8,14 +8,14 @@ __global__ void discover(Program p, Arena *a) {
     specialize(p, a->graph);
 }
 
-__global__ void compile_instances(Program p, Arena *a, U *scratch, Capacity cap, bool heavy_only) {
+__global__ void compile_instances(Program p, Arena *a, U *scratch, Capacity cap, UnitSchedule schedule) {
     a += blockIdx.y;
     p.words += blockIdx.y * MaxWords;
     U id = blockIdx.x, pc = threadIdx.x;
     if (id >= a->graph.count) return;
     auto key = a->graph.keys[id];
     const Def &d = p.def(key.def);
-    if (heavy_only && d.count <= WarpOps) return;
+    if (schedule.warp && d.count <= WarpOps) return;
     __shared__ Body b;
     __shared__ Optimizer opt;
     if (pc < d.locals) b.types[pc] = subst(p.words[d.types + pc], key);
@@ -41,11 +41,10 @@ __global__ void compile_instances(Program p, Arena *a, U *scratch, Capacity cap,
     }
     b.live[pc] = live[pc];
     __syncthreads();
-    if (pc == 0) {
-        b.passes = passes;
-        b.folded = b.eliminated = b.colors = 0;
-        finish_body(p, *a, id, d, b, Code(scratch, cap, blockIdx.y * cap.instances + id), opt);
-    }
+    __shared__ U rows[MaxLocals];
+    if (pc < 32)
+        finish_warp(p, *a, id, d, b, Code(scratch, cap, blockIdx.y * cap.instances + id),
+                    opt, passes, schedule, rows);
 }
 
 __global__ void plan_elf(Program p, Arena *a) {
@@ -67,13 +66,13 @@ __global__ void write_elf(Program p, Arena *a, U *scratch, Capacity cap) {
 
 inline void launch_instances(Program p, Arena *arena, U *scratch, Capacity cap,
                              UnitSchedule schedule, U n) {
-    bool warp = schedule == UnitSchedule::Warp;
+    bool warp = schedule.warp;
     if (warp) {
         U blocks = (cap.instances + WarpsPerBlock - 1) / WarpsPerBlock;
-        compile_warps<<<dim3(blocks,n),32 * WarpsPerBlock>>>(p, arena, scratch, cap);
+        compile_warps<<<dim3(blocks,n),32 * WarpsPerBlock>>>(p, arena, scratch, cap, schedule);
     }
     if (!warp || cap.ops > WarpOps)
-        compile_instances<<<dim3(cap.instances,n),MaxOps>>>(p, arena, scratch, cap, warp);
+        compile_instances<<<dim3(cap.instances,n),MaxOps>>>(p, arena, scratch, cap, schedule);
 }
 
 inline cudaError_t launch_pipeline(Program p, Arena *arena, U *scratch, Capacity cap,
