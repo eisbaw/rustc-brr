@@ -1,0 +1,136 @@
+#pragma once
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+
+using U = uint32_t;
+using Wide = uint64_t;
+struct Arg {
+    U tag, a, b, c, d;
+};
+enum Op : U {
+    Copy = 1,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+    And,
+    Or,
+    Xor,
+    Shl,
+    Shr,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    Return,
+    Goto,
+    Branch,
+    Call
+};
+struct Ins {
+    U op, dst, width, aux, other;
+    Arg args[3];
+};
+struct Item {
+    U kind, name, length, visibility, body, count;
+    U first, locals, argc, blocks, nblocks, types;
+};
+struct Header {
+    U magic, words, items, ops, cgus, globals;
+};
+static_assert(sizeof(Ins) == 80 && sizeof(Item) == 48 && sizeof(Header) == 24);
+struct Image {
+    const U *p;
+    __host__ __device__ const Header &h() const { return *(const Header *)p; }
+    __host__ __device__ const Item &item(U id) const { return ((const Item *)(p + 6))[id]; }
+    __host__ __device__ const Ins &ins(const Item &d, U pc) const {
+        return ((const Ins *)(p + d.body))[pc];
+    }
+};
+[[noreturn]] inline void fail(const char *reason) {
+    fprintf(stderr, "whole backend: %s\n", reason);
+    exit(1);
+}
+inline bool width(U w) { return w == 1 || w == 8 || w == 16 || w == 32 || w == 64 || w == 128; }
+// The local compiler owns type and alias checking. Validate all wire ranges before upload.
+inline size_t validate(Image x, size_t len) {
+    if (len < 6)
+        fail("short header");
+    const auto &h = x.h();
+    if (h.magic != 0x31555047u || h.words != len || !h.items || h.items > 8192 || !h.ops ||
+        h.globals > h.items || len < 6 + 12 * h.items)
+        fail("bad header");
+    size_t cursor = 6 + 12 * h.items, ops = 0;
+    for (U i = 0; i < h.items; i++) {
+        auto &d = x.item(i);
+        if (d.name != cursor || d.length < 2 || d.length > (len - cursor) * 4 || d.visibility > 3 ||
+            (reinterpret_cast<const char *>(x.p + cursor))[d.length - 1])
+            fail("bad symbol");
+        cursor += (Wide(d.length) + 3) / 4;
+        if (d.kind == 2) {
+            if (d.body != cursor || !d.count || !d.first || d.first > 4096 ||
+                (d.first & (d.first - 1)) || i >= h.globals)
+                fail("bad constant");
+            cursor += (Wide(d.count) + 3) / 4;
+            if (cursor > len)
+                fail("truncated static");
+            continue;
+        }
+        if (d.kind != 1 || d.first != ops || d.types != cursor || d.locals <= d.argc ||
+            d.argc > 3 || d.locals > 250 || d.blocks != cursor + d.locals || !d.nblocks ||
+            d.nblocks > d.count || d.body != Wide(d.blocks) + d.nblocks ||
+            d.body + 20ull * d.count > len || x.p[d.blocks] != 0)
+            fail("bad function shape");
+        cursor = d.body + 20ull * d.count;
+        ops += d.count;
+        for (U l = 0; l < d.locals; l++)
+            if (!width(x.p[d.types + l]))
+                fail("invalid local type");
+        U bb = 0;
+        for (U pc = 0; pc < d.count; pc++) {
+            const auto &s = x.ins(d, pc);
+            if (!s.op || s.op > Call || s.dst >= d.locals)
+                fail("invalid operation");
+            if (s.op < Return && (!width(s.width) || s.width != x.p[d.types + s.dst]))
+                fail("invalid width");
+            if (s.op > Copy && s.op < Return && !width(s.aux))
+                fail("invalid source width");
+            if (s.op == Call && (s.width > 3 || s.other >= h.items || x.item(s.other).kind != 1 ||
+                                 x.item(s.other).argc != s.width))
+                fail("bad call");
+            if ((s.op >= Goto && s.aux >= d.nblocks) || (s.op == Branch && s.other >= d.nblocks))
+                fail("bad successor");
+            if (s.op >= Return) {
+                if (++bb > d.nblocks || (bb == d.nblocks ? d.count : x.p[d.blocks + bb]) != pc + 1)
+                    fail("bad block");
+            }
+            for (const Arg &a : s.args) {
+                if (s.op == Call && (a.tag == 2 || a.tag > 3))
+                    fail("non-scalar call argument");
+                if (a.tag > 5 || (a.tag == 2 ? (a.a >= h.items || x.item(a.a).kind != 2)
+                                             : a.tag != 1 && (a.a >= d.locals ||
+                                                              (a.tag == 4 && a.b >= d.locals))))
+                    fail("bad operand");
+            }
+        }
+        if (bb != d.nblocks)
+            fail("missing terminator");
+    }
+    if (cursor != len || ops != h.ops)
+        fail("inconsistent image length");
+    // Bounds for code, symbols, alignment, data, strings and relocations.
+    return 8192 + len * 4 + h.items * size_t(4096 + 128) + ops * (192 + 6 * 24);
+}
+inline Wide digest(const void *ptr, size_t n) {
+    const auto *p = (const unsigned char *)ptr;
+    Wide h = 0xcbf29ce484222325ULL;
+    for (size_t i = 0; i < n; ++i)
+        h = (h ^ p[i]) * 0x100000001b3ULL;
+    return h;
+}

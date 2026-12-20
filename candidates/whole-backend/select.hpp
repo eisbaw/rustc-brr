@@ -1,0 +1,220 @@
+#pragma once
+#include "image.hpp"
+#include <elf.h>
+
+// Each lane selects a single MIR operation into a bounded fragment. Offsets
+// and branch destinations become known after a function-local prefix scan.
+struct Fix {
+    U at, symbol, kind;
+};
+struct Fragment {
+    U words[48], n, offset, nr, reloc_offset, entry;
+    Fix relocs[6];
+    __device__ void emit(U x) {
+        if (n >= 48)
+            asm("trap;");
+        words[n++] = x;
+    }
+    __device__ void relocate(U symbol, U kind) {
+        if (nr >= 6)
+            asm("trap;");
+        relocs[nr++] = {n, symbol + 1, kind};
+    }
+    __device__ void constant(U reg, U lo, U hi) {
+        Wide bits = lo | (Wide(hi) << 32);
+        emit(0xd2800000 | ((lo & 65535) << 5) | reg);
+        for (U i = 1; i < 4; i++) {
+            U piece = (bits >> (16 * i)) & 65535;
+            if (piece)
+                emit(0xf2800000 | (i << 21) | (piece << 5) | reg);
+        }
+    }
+    // Local zero is the return place. Each local has space for both limbs.
+    __device__ static U slot(U l) { return 2 * (l + 1); }
+    __device__ void load(U reg, U offset) { emit(0xf94003e0 | (offset << 10) | reg); }
+    __device__ void store(U reg, U offset) { emit(0xf90003e0 | (offset << 10) | reg); }
+    __device__ void narrow(U reg, U bits) {
+        if (bits < 64)
+            emit(0xd3400000 | ((bits - 1) << 10) | (reg << 5) | reg);
+    }
+    __device__ void operand(Image x, const Item &d, const Arg &a, U reg, bool wide = false) {
+        switch (a.tag) {
+        case 0:
+            load(reg, slot(a.a));
+            if (wide) {
+                if (x.p[d.types + a.a] == 128)
+                    load(reg + 2, slot(a.a) + 1);
+                else
+                    constant(reg + 2, 0, 0);
+            }
+            break;
+        case 1:
+            constant(reg, a.a, a.b);
+            if (wide)
+                constant(reg + 2, a.c, a.d);
+            break;
+        case 2:
+            relocate(a.a, R_AARCH64_ADR_PREL_PG_HI21);
+            emit(0x90000000 | reg);
+            relocate(a.a, R_AARCH64_ADD_ABS_LO12_NC);
+            emit(0x91000000 | (reg << 5) | reg);
+            break;
+        case 3: // dereference byte
+            load(reg, slot(a.a));
+            emit(0x39400000 | (reg << 5) | reg);
+            if (wide)
+                constant(reg + 2, 0, 0);
+            break;
+        case 4:
+        case 5: // Address of byte at dynamic or constant index
+            load(reg, slot(a.a));
+            if (a.tag == 4)
+                load(14, slot(a.b));
+            else
+                constant(14, a.b, 0);
+            emit(0x8b0e0000 | (reg << 5) | reg);
+            break;
+        }
+    }
+    __device__ void arithmetic(const Ins &s) {
+        // x9,x10 low limbs. x11,x12 high limbs for i128.
+        bool wide = s.aux == 128;
+        switch (s.op) {
+        case Copy:
+            break;
+        case Add:
+            emit(0x8b0a0129);
+            break;
+        case Sub:
+            emit(0xcb0a0129);
+            break;
+        case Mul:
+            emit(0x9b0a7d29);
+            break;
+        case Div:
+            emit(0x9aca0929);
+            break;
+        case Rem:
+            emit(0x9aca092d);
+            emit(0x9b0aa5a9);
+            break; // msub x9,x13,x10,x9
+        case And:
+        case Or:
+        case Xor: {
+            U op = s.op == And ? 0x8a000000 : s.op == Or ? 0xaa000000 : 0xca000000;
+            emit(op | 0x000a0129);
+            if (wide)
+                emit(op | 0x000c016b);
+            break;
+        }
+        case Shl:
+        case Shr:
+            if (wide) {
+                // Carry from x9 to x11. Splitting the shift also handles zero.
+                emit(0xd341fd2d);              // lsr x13,x9,#1
+                emit(0xaa2a03ee);              // mvn x14,x10
+                emit(0x9ace25ad);              // lsrv x13,x13,x14
+                emit(0x9aca216b);              // lslv x11,x11,x10
+                emit(0xaa0d016b);              // orr x11,x11,x13
+                emit(0x9aca2129);              // lslv x9,x9,x10
+                emit(0xf27a015f);              // tst x10,#64
+                emit(0x9a8b112b);              // csel x11,x9,x11,ne
+                emit(0x9a8903e9 | (1u << 12)); // csel x9,xzr,x9,ne
+            } else {
+                if (s.aux < 64)
+                    narrow(10, __ffs(s.aux) - 1);
+                emit(s.op == Shl ? 0x9aca2129 : 0x9aca2529);
+            }
+            break;
+        case Eq:
+        case Ne:
+        case Lt:
+        case Le:
+        case Gt:
+        case Ge: {
+            if (wide) {
+                emit(0xca0a0129);
+                emit(0xca0c016b);
+                emit(0xaa0b0129); // differing bits
+                emit(0xf100013f); // cmp x9,0
+            } else
+                emit(0xeb0a013f);
+            const U inverse[] = {1, 0, 2, 8, 9, 3};
+            emit(0x9a9f07e9 | (inverse[s.op - Eq] << 12)); // cset
+            break;
+        }
+        }
+    }
+
+    __device__ void select(Image x, const Item &d, U pc) {
+        const Ins &s = x.ins(d, pc);
+        n = nr = 0;
+        U frame = 16 * (d.locals + 1);
+        if (!pc) {
+            emit(0xd10003ff | (frame << 10)); // sub sp,sp,frame
+            emit(0xa9007bfd);                 // stp x29,x30,[sp]
+            emit(0x910003fd);                 // mov x29,sp
+            for (U i = 0; i < d.argc; i++) {
+                narrow(i, x.p[d.types + i + 1]);
+                store(i, slot(i + 1));
+            }
+        }
+        entry = n;
+        if (s.op < Return) {
+            operand(x, d, s.args[0], 9, s.width == 128 || s.aux == 128);
+            if (s.op != Copy)
+                operand(x, d, s.args[1], 10, s.aux == 128);
+            arithmetic(s);
+            narrow(9, s.width);
+            store(9, slot(s.dst));
+            if (s.width == 128)
+                store(11, slot(s.dst) + 1);
+        } else if (s.op == Return) {
+            load(0, slot(0));
+            emit(0xa9407bfd);
+            emit(0x910003ff | (frame << 10));
+            emit(0xd65f03c0);
+        } else {
+            if (s.op == Branch) {
+                operand(x, d, s.args[0], 9);
+                operand(x, d, s.args[1], 10);
+                emit(0xeb0a013f);
+                emit(0x54000041); // b.ne +8
+                emit(s.aux);
+            } else if (s.op == Call) {
+                for (U i = 0; i < s.width; i++)
+                    operand(x, d, s.args[i], i);
+                relocate(s.other, R_AARCH64_CALL26);
+                emit(0x94000000);
+                narrow(0, x.p[d.types + s.dst]);
+                store(0, slot(s.dst));
+            }
+            emit(s.op == Branch ? s.other : s.aux);
+        }
+    }
+};
+
+struct SectionPiece {
+    U offset, size, reloc, count, name;
+};
+__global__ void lower(Image x, Fragment *code, SectionPiece *layout) {
+    U id = blockIdx.x;
+    auto &d = x.item(id);
+    if (d.kind != 1)
+        return;
+    auto *f = code + d.first;
+    for (U pc = threadIdx.x; pc < d.count; pc += blockDim.x)
+        f[pc].select(x, d, pc);
+    __syncthreads();
+    if (!threadIdx.x) {
+        U offset = 0, rels = 0;
+        for (U pc = 0; pc < d.count; pc++) {
+            f[pc].offset = offset;
+            offset += f[pc].n;
+            f[pc].reloc_offset = rels;
+            rels += f[pc].nr;
+        }
+        layout[id].size = offset * 4;
+        layout[id].count = rels;
+    }
+}

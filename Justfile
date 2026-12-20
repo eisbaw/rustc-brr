@@ -201,3 +201,13 @@ report samples traces:
 [positional-arguments]
 confirmation-report release warm profile developer:
     @python3 tools/confirmation_report.py "$@"
+
+# Build the one-submission AArch64 backend for complete rlibs on GX10.
+[group('compiler')]
+whole-worker:
+    bash candidates/whole-backend/build.sh
+
+# Verify native Cargo use, full Unicode parity and a large generated crate on GX10.
+[group('benchmarks')]
+whole-backend: whole-worker
+    python3 candidates/whole-backend/check.py

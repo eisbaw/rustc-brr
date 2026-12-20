@@ -1,0 +1,125 @@
+#pragma once
+#include "select.hpp"
+
+enum Section { Null, Text, Data, Rel, Sym, Str, Names, N };
+struct Object {
+    U size;
+    U pad;
+    Elf64_Ehdr header;
+    Elf64_Shdr sections[N];
+    __device__ unsigned char *address(U sec) {
+        return reinterpret_cast<unsigned char *>(&header) + sections[sec].sh_offset;
+    }
+};
+__device__ U align_up(U n, U a) { return (n + a - 1) & ~(a - 1); }
+
+// Only section offsets depend on every function. Compute this compact scan
+// once per crate, then construct the actual object in parallel.
+__global__ void plan(Image x, SectionPiece *pieces, Object *out) {
+    U text = 0, data = 0, align = 1, rels = 0, str = 1;
+    for (U i = 0; i < x.h().items; i++) {
+        auto &d = x.item(i);
+        auto &s = pieces[i];
+        if (d.kind == 1) {
+            s.offset = text;
+            text += s.size;
+            s.reloc = rels;
+            rels += s.count;
+        } else {
+            align = max(align, d.first);
+            s.offset = align_up(data, d.first);
+            s.size = d.count;
+            data = s.offset + d.count;
+        }
+        s.name = str;
+        str += d.length;
+    }
+    auto &e = out->header;
+    e.e_ident[0] = 127;
+    e.e_ident[1] = 'E';
+    e.e_ident[2] = 'L';
+    e.e_ident[3] = 'F';
+    e.e_ident[EI_CLASS] = ELFCLASS64;
+    e.e_ident[EI_DATA] = ELFDATA2LSB;
+    e.e_ident[EI_VERSION] = 1;
+    e.e_type = ET_REL;
+    e.e_machine = EM_AARCH64;
+    e.e_version = 1;
+    e.e_ehsize = e.e_shoff = sizeof(e);
+    e.e_shentsize = sizeof(Elf64_Shdr);
+    e.e_shnum = N;
+    e.e_shstrndx = Names;
+    const char names[] = "\0.text\0.rodata\0.rela.text\0.symtab\0.strtab\0.shstrtab";
+    U cursor = sizeof(e) + N * sizeof(Elf64_Shdr);
+    auto add = [&](U id, U name, U type, U flags, U bytes, U alignment, U entsize = 0, U link = 0,
+                   U info = 0) {
+        auto &h = out->sections[id];
+        h.sh_name = name;
+        h.sh_type = type;
+        h.sh_flags = flags;
+        h.sh_offset = align_up(cursor, alignment);
+        h.sh_size = bytes;
+        h.sh_link = link;
+        h.sh_info = info;
+        h.sh_addralign = alignment;
+        h.sh_entsize = entsize;
+        cursor = h.sh_offset + bytes;
+    };
+    add(Text, 1, SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, text, 4);
+    add(Data, 7, SHT_PROGBITS, SHF_ALLOC, data, align);
+    add(Rel, 15, SHT_RELA, SHF_INFO_LINK, rels * sizeof(Elf64_Rela), 8, sizeof(Elf64_Rela), Sym,
+        Text);
+    add(Sym, 26, SHT_SYMTAB, 0, (x.h().items + 1) * sizeof(Elf64_Sym), 8, sizeof(Elf64_Sym), Str,
+        x.h().globals + 1);
+    add(Str, 34, SHT_STRTAB, 0, str, 1);
+    add(Names, 42, SHT_STRTAB, 0, sizeof(names), 1);
+    for (U j = 0; j < sizeof(names); j++)
+        out->address(Names)[j] = names[j];
+    out->size = cursor;
+}
+
+__global__ void write_object(Image x, const SectionPiece *pieces, const Fragment *code,
+                             Object *out) {
+    U id = blockIdx.x;
+    auto &d = x.item(id);
+    const auto &s = pieces[id];
+    if (!threadIdx.x) {
+        auto &sym = reinterpret_cast<Elf64_Sym *>(out->address(Sym))[id + 1];
+        sym.st_name = s.name;
+        sym.st_value = s.offset;
+        sym.st_size = s.size;
+        sym.st_info = ELF64_ST_INFO(id < x.h().globals ? STB_LOCAL : STB_GLOBAL,
+                                    d.kind == 1 ? STT_FUNC : STT_OBJECT);
+        sym.st_other = d.visibility;
+        sym.st_shndx = d.kind == 1 ? Text : Data;
+    }
+    for (U j = threadIdx.x; j < d.length; j += blockDim.x)
+        out->address(Str)[s.name + j] = reinterpret_cast<const unsigned char *>(x.p + d.name)[j];
+    if (d.kind == 2) {
+        for (U j = threadIdx.x; j < d.count; j += blockDim.x)
+            out->address(Data)[s.offset + j] =
+                reinterpret_cast<const unsigned char *>(x.p + d.body)[j];
+        return;
+    }
+    auto *dest = reinterpret_cast<U *>(out->address(Text) + s.offset);
+    auto *records = reinterpret_cast<Elf64_Rela *>(out->address(Rel)) + s.reloc;
+    for (U pc = threadIdx.x; pc < d.count; pc += blockDim.x) {
+        const auto &f = code[d.first + pc];
+        const auto &ins = x.ins(d, pc);
+        U branches = ins.op == Branch ? 2 : U(ins.op > Return);
+        for (U j = 0; j < f.n; j++) {
+            U word = f.words[j];
+            if (j >= f.n - branches) {
+                const auto &target = code[d.first + x.p[d.blocks + word]];
+                word = 0x14000000 | ((target.offset + target.entry - f.offset - j) & 0x03ffffff);
+            }
+            dest[f.offset + j] = word;
+        }
+        for (U j = 0; j < f.nr; j++) {
+            auto &rel = records[f.reloc_offset + j];
+            auto fix = f.relocs[j];
+            rel.r_offset = s.offset + 4 * (f.offset + fix.at);
+            rel.r_info = ELF64_R_INFO(Wide(fix.symbol), fix.kind);
+        }
+    }
+}
