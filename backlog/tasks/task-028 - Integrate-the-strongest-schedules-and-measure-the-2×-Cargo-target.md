@@ -4,7 +4,7 @@ title: Integrate the strongest schedules and measure the 2× Cargo target
 status: To Do
 assignee: []
 created_date: '2026-12-20T21:54:00Z'
-updated_date: '2026-12-20T21:56:00Z'
+updated_date: '2026-12-20T22:29:00Z'
 labels:
   - wave2
   - journey
@@ -37,4 +37,8 @@ A developer should be able to select the integrated contender and build the actu
 
 <!-- SECTION:NOTES:BEGIN -->
 Freeze selection before randomized balanced confirmation. Cold primary, no post-selection. Include per-package native runtime intervals, clean dev, no-op, leaf and public edits or explicit unsupported outcomes. Match total host budget and separate policy from algorithm.
+
+Candidate to screen before freezing: overlap cold CUDA initialization with Cargo under one measured interval. Start server inside timed launch, listen with a bounded socket queue before device init, drain and stop before timer ends. Check client identity and any service failure, no stale binaries and no warm context. Include CPU-only rows and explain worker selection when the selected crate is absent. Still measure genuinely warm separately. First TASK-023 instrumented requests were separated by 277ms and cold startup cost was substantial.
+
+TASK-024 final controls are environment-only. Clear via batch.clear_worker_settings(). Use RUSTC_GPU_FRONTEND=8 for fixed eight or adaptive with RUSTC_GPU_LARGE_CRATES=serde_core,serde_derive,serde,serde_json,syn,memchr,itertools,regex_syntax. Leave RUSTC_GPU_RANK and RUSTC_GPU_PACK unset unless explicitly testing. Separate profile RUSTC_GPU_PREP_TRACE=1 emits GPU_PREP records to stderr. Distinct Cargo targets required per setting. See candidates/parallel-prep/README.md. Known stock behavior: multiple independent diagnostics can arrive reordered under parallel checking.
 <!-- SECTION:NOTES:END -->

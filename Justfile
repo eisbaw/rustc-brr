@@ -103,6 +103,11 @@ cargo-gpu:
 real-rust: flat
     python3 tools/real_rust.py
 
+# Profile bounded frontend checks and parallel MIR packing on GX10.
+[group('benchmarks')]
+parallel-prep:
+    python3 candidates/parallel-prep/prep.py
+
 # Fetch pinned workload dependencies before entering offline measurement mode.
 [group('benchmarks')]
 prepare:
