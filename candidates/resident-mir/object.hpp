@@ -1,7 +1,7 @@
 #pragma once
 #include <elf.h>
 #include <cstddef>
-#include "aarch64.hpp"
+#include "optimize.hpp"
 
 constexpr U ObjectLimit = 4 * 1024 * 1024;
 struct Result {
@@ -36,15 +36,31 @@ struct Arena {
 static_assert(sizeof(Arena) + MaxWords * sizeof(U) +
               MaxInstances * Capacity::stride(MaxOps) * sizeof(U) < 256 * 1024 * 1024);
 
-DEVICE inline void finish_body(Arena &a, U id, const Def &d, Body &b, Code code) {
+DEVICE inline void finish_body(Program p, Arena &a, U id, const Def &d, Body &b, Code code,
+                               Optimizer &opt) {
     allocate(d, b);
-    bool ok = select(d, b, code);
+    bool optimized = false;
+    if (p.words[4] == 3 && id < p.words[3] && d.argc == 2 && b.colors <= Registers) {
+        bool loop = false;
+        U root = opt.trace(p, id, b, loop);
+        optimized = root && opt.emit(code, root, loop, b);
+        if (!optimized) code.count = 0;
+    }
+    bool ok = optimized || select(d, b, code);
     U len = 1, t = a.graph.keys[id].type;
     while (d.name[len - 1]) ++len;
     if (t) len += t == Uint ? 4 : 5;
     a.pieces[id].size = {4 * code.count, code.calls, len, b.folded,
         b.eliminated, b.passes, b.colors > Registers ? b.colors - Registers : 0,
         ok ? 0u : id + 1};
+}
+
+// With no remaining call edges from any export, all local helpers are dead.
+DEVICE inline void prune(Program p, Arena &a) {
+    if (p.words[4] != 3 || a.graph.count == p.words[3]) return;
+    for (U i = 0; i < p.words[3]; ++i)
+        if (a.pieces[i].size.calls) return;
+    a.graph.count = p.words[3];
 }
 
 DEVICE inline U copy_string(unsigned char *dst, const char *s) {

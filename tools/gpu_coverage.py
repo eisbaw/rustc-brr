@@ -98,6 +98,57 @@ def stress():
     return counters
 
 
+def optimized():
+    """Test O3 leaf selection, counted loops, exhaustion, and spill fallback."""
+    header = '#![no_std]\n#[no_mangle] pub extern "C" fn gpu_entry(x:u64,n:u64)->u64'
+    nested = "\n".join(f"fn f{i}(x:u64)->u64 {{ f{i+1}(x)+1 }}" for i in range(18))
+    tests = {
+        "wide": (FIXTURES / "fold.rs").read_text(),
+        "spilled": (FIXTURES / "spill.rs").read_text(),
+        "arm": (FIXTURES / "kernel.rs").read_text().replace(
+            "x < 10, x + 3, x - 2", "x > 12, x - 0x1234_5678_9abc_def0, x + 9"),
+        "shift": header + " { let a = x+x; let b = a+a; b+b+n }",
+        "branch": header + " { if x > n { if n > 1 { x-n } else { n } } else { x } }",
+        "deep": header + " { f0(x)+n }\n" + nested + "\nfn f18(x:u64)->u64 { x }",
+        "carry": header + " { let mut i=n; let mut y=x; let mut z=n; "
+                 "while i>0 { z+=y; y+=z; i-=1; } y }",
+    }
+    results = {}
+    for name, source in tests.items():
+        Path(name + ".rs").write_text(source)
+        expected = []
+        for suffix, compiler, worker in [("cpu", control.RUSTC, None), ("gpu", oracle.FORK, WORKER)]:
+            stem = name + "-" + suffix
+            obj = stem + ".o"
+            run = oracle.invoke(compiler, *oracle.FLAGS, "-Cpanic=abort", "-Copt-level=3",
+                                name + ".rs", "-o", obj, backend=worker, allow_failure=True)
+            Path(obj + ".stderr").write_bytes(run.stderr)
+            if run.returncode or (worker and b"GPU upload=" not in run.stderr):
+                raise SystemExit(f"optimized compile failed: {obj}.stderr")
+            assembly = oracle.invoke("objdump", "-dr", obj)
+            Path(obj + ".asm").write_text(assembly)
+            if not worker:
+                oracle.invoke(control.RUSTC, "--edition=2021", "driver.rs", "-Clink-arg=" + obj, "-o", stem)
+                for x, n in oracle.cases():
+                    expected.append((x, n, int(oracle.invoke("./" + stem, str(x), str(n)))))
+            else:
+                oracle.compare(stem, expected)
+        required = dict(wide="csel", arm="csel", shift="lsl", branch="csel",
+                        deep="CALL26", spilled="CALL26", carry="sp")
+        if required[name] not in assembly or (name == "spilled" and not re.search(rb"spills=[1-9]", run.stderr)):
+            raise SystemExit(f"Missing optimized selection or fallback in {obj}.asm")
+        results[name] = len(expected)
+    for name in ("memory", "aggregate", "drop"):
+        obj = name + "-o3.o"
+        result = oracle.invoke(oracle.FORK, *oracle.FLAGS, "-Cpanic=abort", "-Copt-level=3",
+                               FIXTURES / (name + ".rs"), "-o", obj, backend=WORKER, allow_failure=True)
+        Path(obj + ".stderr").write_bytes(result.stderr)
+        if result.returncode != 1 or Path(obj).exists() or b"unsupported" not in result.stderr.lower():
+            raise SystemExit(f"Missing rejection in {obj}.stderr")
+    print("O3 native comparisons", results, flush=True)
+    return results
+
+
 def mixed():
     work = shutil.copytree(corpus.SUITE, Path("workspace"))
     cli = work / "args-cli"
@@ -139,9 +190,10 @@ def main():
     shutil.copy(FIXTURES / "driver.rs", ".")
     upstream()
     counters = stress()
+    o3 = optimized()
     mixed()
     units = frozen()
-    Path("results.json").write_text(json.dumps(dict(device=counters, frozen=units), indent=2))
+    Path("results.json").write_text(json.dumps(dict(device=counters, optimized=o3, frozen=units), indent=2))
 
 
 if __name__ == "__main__":

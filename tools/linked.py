@@ -20,7 +20,7 @@ ROOT = control.ROOT
 sys.path.insert(0, str(ROOT / "candidates/flat-cpu"))
 from compare import batch, tree
 
-MODES = ("llvm", "fresh", "warm")
+MODES = ("llvm", "fresh", "warm", "original")
 FLAGS = [*oracle.FLAGS, "-Cpanic=abort", "-Copt-level=3", "-Clto=off"]
 DRIVER = ROOT / "tools/oracle/runtime.rs"
 CALLS = 500_000
@@ -47,8 +47,10 @@ def trial(path, mode, env, index):
     rustc, buildenv = control.RUSTC, os.environ
     if mode != "llvm":
         rustc = batch.RUSTC
-        worker = batch.CLIENT if mode == "warm" else batch.FRESH
+        worker = batch.FRESH if mode == "fresh" else batch.CLIENT
         buildenv = dict(env, RUSTC_GPU_BACKEND=str(worker))
+        if mode == "original":
+            buildenv["GPU_BATCH_ORIGINAL_SELECTOR"] = "1"
     compile_args = [rustc, *FLAGS, path / "kernel.rs", "-o", obj]
     link_args = [control.RUSTC, "--edition=2021", "-O", DRIVER, f"-Clink-arg={obj}", "-o", binary]
     start = time.monotonic_ns()
@@ -61,6 +63,17 @@ def trial(path, mode, env, index):
                obj_bytes=obj.stat().st_size, exe_bytes=binary.stat().st_size,
                object_sha256=batch.digest(obj))
     diagnostics = log.read_text()
+    assembly = control.output("objdump", "-dr", obj)
+    binary.with_suffix(".asm").write_text(assembly)
+    symbols = control.output("readelf", "-Ws", obj)
+    row.update(entry_bytes=int(re.search(r"\s(\d+) FUNC\s+GLOBAL\s+DEFAULT\s+\d+ gpu_entry$", symbols, re.M)[1]),
+               calls=assembly.count("R_AARCH64_CALL26"),
+               text_bytes=int(control.output("size", obj).splitlines()[1].split()[0]))
+    if mode == "original":
+        if "GPU original selector" not in diagnostics or not row["calls"]:
+            raise RuntimeError(f"Original selector missing for {obj}")
+    if mode in ("fresh", "warm") and (row["calls"] or "csel" not in assembly):
+        raise RuntimeError(f"Expected an inlined conditional select for {obj}")
     if mode != "llvm":
         timing = re.search(r"GPU object=\d+ total=([\d.]+)(ns|µs|ms|s)", diagnostics)
         if not timing:
@@ -92,7 +105,7 @@ def ratio(pairs, numerator, denominator, metric, rng):
 
 
 def measure(path, env, rng):
-    order = list(permutations(MODES))*2
+    order = list(permutations(MODES))
     rng.shuffle(order)
     pairs = []
     with (path / "samples.jsonl").open("x", buffering=1) as log:
@@ -114,12 +127,15 @@ def measure(path, env, rng):
             numbers["speedup"] = ratio(pairs, "llvm", mode, "build_ms", rng)
             numbers["runtime_ratio"] = ratio(pairs, mode, "llvm", "runtime_ms", rng)
     result["fresh_over_warm"] = ratio(pairs, "fresh", "warm", "build_ms", rng)
+    for metric in ("build_ms", "runtime_ms"):
+        result["original_over_warm_" + metric] = ratio(pairs, "original", "warm", metric, rng)
     return result
 
 
 def main():
     os.environ.pop("RUSTC_GPU_BACKEND", None)
     os.environ.pop("GPU_BATCH_SOCKET", None)
+    os.environ.pop("GPU_BATCH_ORIGINAL_SELECTOR", None)
     out = Path(tempfile.mkdtemp(prefix="linked-", dir=batch.RUNS))
     print(out, flush=True)
     inputs = {"pilot": (DRIVER.parent/"kernel.rs").read_text(), "tree": tree()}
@@ -127,7 +143,7 @@ def main():
         (out/name).mkdir()
         (out/name/"kernel.rs").write_text(source)
     manifest = batch.manifest()
-    manifest.update(flags=FLAGS, calls=CALLS, snapshot=baseline.snapshot(),
+    manifest.update(flags=FLAGS, calls=CALLS, linked_modes=MODES, snapshot=baseline.snapshot(),
                     inputs={k: batch.digest(out/k/"kernel.rs") for k in inputs},
                     driver=batch.digest(DRIVER), harness=batch.digest(Path(__file__)))
     (out/"manifest.json").write_text(json.dumps(manifest, indent=2))

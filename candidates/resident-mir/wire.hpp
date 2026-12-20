@@ -4,11 +4,12 @@
 #include <cstdio>
 #include <vector>
 
-// GPU2: word 3 counts leading exports; offsets are in 32-bit words. Local and block indices are per definition.
+// GPU3: word 3 counts leading exports, word 4 encodes 0/1/2/3/s/z; offsets are in 32-bit words. Local and block indices are per definition.
 // The fork is the producer. No Rust pointers, discriminants or struct layout cross.
 using U = uint32_t;
 using Wide = uint64_t;
 constexpr U MaxDefs = 4112, MaxInstances = 4224, MaxOps = 256, MaxLocals = 32;
+constexpr U HeaderWords = 5;
 constexpr U MaxWords = 4 * 1024 * 1024;
 enum Type : U { Unit, Uint, Bool, Param };
 enum Op : U { Dead, Copy, Add, Sub, Lt, Gt, Jump, Branch, Call, Return };
@@ -32,7 +33,7 @@ static_assert(sizeof(Def) == 16 * sizeof(U) && sizeof(Ins) == 15 * sizeof(U));
 struct Program {
     const U *words;
     DEVICE const Def &def(U id) const {
-        return reinterpret_cast<const Def *>(words + 4)[id];
+        return reinterpret_cast<const Def *>(words + HeaderWords)[id];
     }
     DEVICE const Ins &at(const Def &d, U pc) const {
         return reinterpret_cast<const Ins *>(words + d.instructions)[pc];
@@ -42,11 +43,11 @@ struct Program {
 
 // Validate indices and instruction boundaries once before launching kernels.
 inline bool valid(const U *p, U length) {
-    if (length < 4 || p[0] != 0x32555047 || p[1] != length || p[2] > MaxDefs ||
-        !p[3] || p[3] > p[2] || length < 4 + p[2] * 16) return false;
-    auto defs = reinterpret_cast<const Def *>(p + 4);
+    if (length < HeaderWords || p[0] != 0x33555047 || p[4] > 5 || p[1] != length || p[2] > MaxDefs ||
+        !p[3] || p[3] > p[2] || length < HeaderWords + p[2] * 16) return false;
+    auto defs = reinterpret_cast<const Def *>(p + HeaderWords);
     U capacity = p[2];
-    U cursor = 4 + p[2] * 16;
+    U cursor = HeaderWords + p[2] * 16;
     for (U id = 0; id < p[2]; ++id) {
         const Def &d = defs[id];
         if (id < p[3] && d.generic) return false;
@@ -83,7 +84,7 @@ inline bool valid(const U *p, U length) {
 struct Capacity {
     U instances = 0, ops = 0;
     void include(const U *words) {
-        auto defs = reinterpret_cast<const Def *>(words + 4);
+        auto defs = reinterpret_cast<const Def *>(words + HeaderWords);
         U n = words[2];
         for (U i = 0; i < words[2]; ++i) {
             n += defs[i].generic;
@@ -98,12 +99,12 @@ struct Capacity {
 };
 
 inline bool read_request(std::vector<U> &words) {
-    U header[4];
-    if (fread(header, sizeof(U), 4, stdin) != 4 ||
-        header[1] < 4 || header[1] > MaxWords) return false;
+    U header[HeaderWords];
+    if (fread(header, sizeof(U), HeaderWords, stdin) != HeaderWords ||
+        header[1] < HeaderWords || header[1] > MaxWords) return false;
     words.resize(header[1]);
     memcpy(words.data(), header, sizeof(header));
-    size_t bytes = (words.size() - 4) * sizeof(U);
-    return fread(words.data()+4, 1, bytes, stdin) == bytes &&
+    size_t bytes = (words.size() - HeaderWords) * sizeof(U);
+    return fread(words.data() + HeaderWords, 1, bytes, stdin) == bytes &&
            fgetc(stdin) == EOF && !ferror(stdin) && valid(words.data(), words.size());
 }

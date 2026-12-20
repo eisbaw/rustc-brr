@@ -40,8 +40,10 @@ static void compile(Program p, Arena &a, U workers, U *scratch, Capacity cap) {
             }
             ++b.passes;
         } while (changed);
-        finish_body(a, id, d, b, Code(scratch, cap, id));
+        Optimizer opt;
+        finish_body(p, a, id, d, b, Code(scratch, cap, id), opt);
     }
+    prune(p, a);
     layout(p, a, prefix(a));
     #pragma omp parallel for schedule(static) num_threads(workers) if(workers > 1)
     for (U id = 0; id < a.graph.count; ++id)
@@ -60,7 +62,7 @@ int main(int argc, char **argv) {
     }
     std::vector<U> words;
     if (!read_request(words)) {
-        fprintf(stderr, "invalid GPU2 input\n");
+        fprintf(stderr, "invalid GPU3 input\n");
         return 1;
     }
     Capacity cap;

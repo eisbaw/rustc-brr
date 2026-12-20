@@ -16,6 +16,7 @@ __global__ void compile_instances(Program p, Arena *a, U *scratch, Capacity cap)
     auto key = a->graph.keys[id];
     const Def &d = p.def(key.def);
     __shared__ Body b;
+    __shared__ Optimizer opt;
     if (pc < d.locals) b.types[pc] = subst(p.words[d.types + pc], key);
     if (pc < d.count) prepare(p, a->graph, id, b, pc);
 
@@ -42,13 +43,15 @@ __global__ void compile_instances(Program p, Arena *a, U *scratch, Capacity cap)
     if (pc == 0) {
         b.passes = passes;
         b.folded = b.eliminated = b.colors = 0;
-        finish_body(*a, id, d, b, Code(scratch, cap, blockIdx.y * cap.instances + id));
+        finish_body(p, *a, id, d, b, Code(scratch, cap, blockIdx.y * cap.instances + id), opt);
     }
 }
 
 __global__ void plan_elf(Program p, Arena *a) {
     a += blockIdx.y;
     p.words += blockIdx.y * MaxWords;
+    if (!threadIdx.x) prune(p, *a);
+    __syncthreads();
     Totals t = prefix(*a);
     if (!threadIdx.x) layout(p, *a, t);
 }

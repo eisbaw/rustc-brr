@@ -11,6 +11,15 @@ int main() {
         fprintf(stderr, "GPU invalid input or missing request identity\n");
         return 1;
     }
+    // Paired control for the linked experiment. The frontend still runs at O3.
+    if (const char *old = getenv("GPU_BATCH_ORIGINAL_SELECTOR")) {
+        if (strcmp(old, "1") || words[4] != 3) {
+            fprintf(stderr, "expected GPU_BATCH_ORIGINAL_SELECTOR=1 with opt-level=3\n");
+            return 1;
+        }
+        words[4] = 0;
+        fprintf(stderr, "GPU original selector\n");
+    }
     request.bytes = words.size() * sizeof(U);
     int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0 || !timeouts(fd, 10) || connect(fd, (sockaddr*)&addr, sizeof(addr))) {
