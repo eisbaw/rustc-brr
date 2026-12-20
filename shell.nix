@@ -7,6 +7,8 @@ pkgs.mkShell {
   ];
   # Rust bootstrap and Cargo write to ordinary, persistent build directories.
   shellHook = ''
+    # Prebuilt CI LLVM needs zlib when loaded by the stage 1 compiler.
+    export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.zlib ]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     if [ -x /usr/local/cuda/bin/nvcc ]; then
       export PATH="/usr/local/cuda/bin:$PATH"
     fi

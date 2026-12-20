@@ -24,10 +24,27 @@ The prepared workspace is `gx10:~/topics/rust_gpu_accel`. Run from the local Nix
 
 ```sh
 just sync
+just pin-inputs
 ssh gx10 'cd topics/rust_gpu_accel && nix-shell --run "just e2e"'
 ```
 
 Sync is one-way. Both Rust checkouts must already have the same HEAD. It copies tracked working files, including unstaged edits. Stage new files first. It preserves remote Git state, caches and results. It does not remove obsolete files or transfer commits. Keep source edits local and check the remote diff against the intended source before profiling. Use a fresh checkout for a clean performance control.
+
+## Performance control
+
+After syncing and pinning, run the following in the GX10 workspace inside its Nix shell.
+
+```sh
+just prepare
+just control
+just preflight > runs/control/preflight.json
+```
+
+`just control` bootstraps unmodified stage 1 in `runs/control/rust` with release optimizations, debug assertions off and incremental compilation disabled. The exact upstream pin and settings are in [control.py](tools/control.py). Rebuilding reuses its separate Cargo cache. The development compiler retains its incremental configuration.
+
+`just pin-inputs` computes the intended fork, corpus and tool identities locally. Repeat after changing inputs. On GX10, preflight fails on a mismatched working tree, changed sysroot, dirty control or changed submodule. Initialized submodules must match their Git pins. The fork fingerprint covers working files outside Git metadata, bootstrap build output and Python caches. Preserve the preflight JSON with each experiment and reference its fingerprints from every observation. Call `control.preflight()` before timing from a script under `tools/` and set Cargo's `RUSTC` to the returned `rustc` path.
+
+To check the profiler on a fresh output directory, compile `tools/smoke.rs` with `runs/control/rust/build/host/stage1/bin/rustc --edition=2021 -O -Zself-profile=DIR -o DIR/native`. Running `DIR/native 100` must print `5050`. Decode the profile with `summarize summarize --json DIR/*.mm_profdata` from [measureme](https://github.com/rust-lang/measureme/tree/d3d4cac8b18d53b55e6d5425371a4422c9d83c86) built using `cargo build --release -p summarize -p crox`.
 
 ## Research workflow
 

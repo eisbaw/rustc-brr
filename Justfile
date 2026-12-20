@@ -39,3 +39,18 @@ corpus:
 [group('remote')]
 sync:
     bash tools/sync.sh
+
+# Send local source fingerprints to GX10 independently of the working copy.
+[group('remote')]
+pin-inputs:
+    python3 tools/control.py pin
+
+# Build the isolated stage 1 control on GX10.
+[group('benchmarks')]
+control:
+    python3 tools/control.py build
+
+# Verify GX10 inputs and emit the control identity before a measurement run.
+[group('benchmarks')]
+preflight:
+    python3 tools/control.py preflight
