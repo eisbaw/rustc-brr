@@ -14,7 +14,7 @@ just check
 just build
 ```
 
-The first command supplies tools. `just setup` initializes the shallow Rust submodule at the Git pin. For a fresh clone create a local branch inside it before editing, for example `git -C candidates/resident-mir/rust switch -c gpu/resident-mir`. The current workspace already has that branch. Keep fork commits available to both machines before advancing the parent gitlink. The submodule URL points to upstream until we publish a separate fork.
+Clone the parent without recursion. Inside the Nix shell, `just setup` fetches the shallow Rust base and restores our exact compiler revision from [rust.bundle](candidates/resident-mir/rust.bundle). Upstream has only the base. Before editing a fresh checkout, create a local branch with `git -C candidates/resident-mir/rust switch -c gpu/resident-mir`. For each fork revision refresh the bundle with `git -C candidates/resident-mir/rust bundle create ../rust.bundle refs/heads/gpu/resident-mir ^520023de9bc5a90231e54237a7d453f9ed5f9a13` and stage the bundle and gitlink together.
 
 `just e2e` compiles, links and runs a small native program with the shell compiler or an explicit `RUSTC`. It checks the environment only. `just check` and `just build` invoke Rust bootstrap directly. Stage 1 artifacts stay under `candidates/resident-mir/rust/build/`. Keep that cache between edits. Allow space for the toolchain and downloads on the first build.
 

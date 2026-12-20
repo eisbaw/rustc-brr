@@ -5,10 +5,16 @@ fork := "candidates/resident-mir/rust"
 default:
     @just --list
 
-# Fetch the Rust revision recorded by this checkout.
+# Restore the exact Rust fork commit from upstream and the candidate bundle.
 [group('compiler')]
 setup:
-    git submodule update --init --depth 1 -- {{fork}}
+    bash candidates/resident-mir/setup.sh
+
+# Compile the CUDA worker with GX10's matching CUDA and system linker.
+[group('compiler')]
+worker:
+    mkdir -p runs
+    env PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -arch=sm_121 -O3 -std=c++17 -lineinfo candidates/resident-mir/worker.cu -o runs/worker
 
 # Build the incremental stage 1 development compiler and its standard library.
 [group('compiler')]

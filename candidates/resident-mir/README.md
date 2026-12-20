@@ -10,7 +10,7 @@ Collect cold start, dispatch and packing costs separately from the first run. Be
 
 ## First native program
 
-Proposed invocation for TASK-005 and TASK-006 on Linux AArch64. The environment variable applies to this invocation alone. The fixture and worker are implementation deliverables.
+On GX10, after `just setup`, `just build` and building the isolated control, run `just worker` and `just oracle --worker "$PWD/runs/worker"` from the repository root in the Nix shell. The [first run](../../hyp/evidence/E-cd2d067c-a368-432a-b589-18a4eaa12249.md) covers the pilot and a second arithmetic variant. To reproduce one compilation directly with the fixture files from `tools/oracle/`, set the three paths to absolute paths for the worker and both compilers.
 
 ```sh
 RUSTC_GPU_BACKEND="$worker" "$fork_rustc" --edition=2021 --crate-type=lib --emit=obj \
@@ -38,6 +38,8 @@ Accept plain scalar locals, copies, moves, constants, wrapping u64 addition/subt
 Disable incremental **input crate** compilation and LTO in this pilot. Keep compiler development incremental. Before allowing reuse, make packed MIR a tracked query keyed by body, type and layout dependencies, target ABI, flags, compiler and worker version. Verify clean versus edited builds. Until then reject cache requests that could skip extraction.
 
 ## Resident data and execution
+
+The pilot accepts up to 16 definitions with 32 locals and 256 MIR instructions each. Each definition takes up to three arguments and at most one generic type parameter. See [wire.hpp](wire.hpp) for the packed request and [worker.cu](worker.cu) for the three device launches. Instance discovery and ELF layout are serial on device. Independent instances use separate blocks with one lane per instruction during dataflow. The cold worker allocates a fixed arena and downloads a full result buffer for each invocation.
 
 1. **Pack once.** One worker process per invocation initially. Send a length-delimited little-endian request on stdin with version, counts, roots, type table, names and contiguous arrays of functions, locals, blocks, statements, operands, successors and substitutions. Use 32-bit indices and offset/count ranges, 64-bit literals, no compiler pointers. Return object bytes on stdout and trace diagnostics on stderr. Check ranges and size arithmetic before allocating.
 2. **Bound memory.** Reserve a request-owned arena for input, instances, work queues, live sets, code and object bytes. Start with a 256 MiB total per request and record peak bytes. Bound expansion and scratch by capacity and reject overflow before writing. Retain buffers until the final stream fence. Permit one upload and one result download, with no intermediate host queries. Keep an error slot with stage and failing index.
