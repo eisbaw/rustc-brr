@@ -1,6 +1,6 @@
 #pragma once
 // The y dimension selects the crate. Single requests always use slot zero.
-#include "object.hpp"
+#include "../unit-parallel/warps.hpp"
 
 __global__ void discover(Program p, Arena *a) {
     a += blockIdx.y;
@@ -8,13 +8,14 @@ __global__ void discover(Program p, Arena *a) {
     specialize(p, a->graph);
 }
 
-__global__ void compile_instances(Program p, Arena *a, U *scratch, Capacity cap) {
+__global__ void compile_instances(Program p, Arena *a, U *scratch, Capacity cap, bool heavy_only) {
     a += blockIdx.y;
     p.words += blockIdx.y * MaxWords;
     U id = blockIdx.x, pc = threadIdx.x;
     if (id >= a->graph.count) return;
     auto key = a->graph.keys[id];
     const Def &d = p.def(key.def);
+    if (heavy_only && d.count <= WarpOps) return;
     __shared__ Body b;
     __shared__ Optimizer opt;
     if (pc < d.locals) b.types[pc] = subst(p.words[d.types + pc], key);
@@ -64,9 +65,21 @@ __global__ void write_elf(Program p, Arena *a, U *scratch, Capacity cap) {
         scatter(p, *a, Code(scratch, cap, blockIdx.y * cap.instances + id), id);
 }
 
-inline cudaError_t launch_pipeline(Program p, Arena *arena, U *scratch, Capacity cap, U n = 1) {
+inline void launch_instances(Program p, Arena *arena, U *scratch, Capacity cap,
+                             UnitSchedule schedule, U n) {
+    bool warp = schedule == UnitSchedule::Warp;
+    if (warp) {
+        U blocks = (cap.instances + WarpsPerBlock - 1) / WarpsPerBlock;
+        compile_warps<<<dim3(blocks,n),32 * WarpsPerBlock>>>(p, arena, scratch, cap);
+    }
+    if (!warp || cap.ops > WarpOps)
+        compile_instances<<<dim3(cap.instances,n),MaxOps>>>(p, arena, scratch, cap, warp);
+}
+
+inline cudaError_t launch_pipeline(Program p, Arena *arena, U *scratch, Capacity cap,
+                                   UnitSchedule schedule, U n = 1) {
     discover<<<dim3(1,n),ScanWidth>>>(p, arena);
-    compile_instances<<<dim3(cap.instances,n),MaxOps>>>(p, arena, scratch, cap);
+    launch_instances(p, arena, scratch, cap, schedule, n);
     plan_elf<<<dim3(1,n),ScanWidth>>>(p, arena);
     write_elf<<<dim3((cap.instances + 127) / 128,n),128>>>(p, arena, scratch, cap);
     return cudaGetLastError();

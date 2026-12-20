@@ -74,6 +74,8 @@ int main(int argc, char **argv) {
     std::vector<Job> jobs(capacity);
     std::vector<U> words(capacity * MaxWords);
     std::vector<Result> results(capacity);
+    UnitSchedule schedule;
+    if (!unit_schedule(schedule)) return 1;
     U *device;
     Arena *arena;
     U *scratch = nullptr;
@@ -125,7 +127,7 @@ int main(int argc, char **argv) {
         CUDA(cudaMemcpy2D(device, MaxWords * sizeof(U), words.data(), MaxWords * sizeof(U),
                           bytes, n, cudaMemcpyHostToDevice));
         auto launch = now();
-        CUDA(launch_pipeline({device}, arena, scratch, cap, n));
+        CUDA(launch_pipeline({device}, arena, scratch, cap, schedule, n));
         auto submitted = now();
         CUDA(download(results.data(), arena, n));
         auto completed = now();

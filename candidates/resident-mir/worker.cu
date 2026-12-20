@@ -27,6 +27,8 @@ int main() {
     size_t bytes = words.size() * sizeof(U);
     Capacity cap;
     cap.include(words.data());
+    UnitSchedule schedule;
+    if (!unit_schedule(schedule)) return 1;
     U *device;
     Arena *arena;
     U *scratch;
@@ -35,7 +37,7 @@ int main() {
     CUDA(cudaMalloc(&arena, sizeof(Arena)));
     CUDA(cudaMemcpy(device, words.data(), bytes, cudaMemcpyHostToDevice));
     auto ready = Clock::now();
-    CUDA(launch_pipeline({device}, arena, scratch, cap));
+    CUDA(launch_pipeline({device}, arena, scratch, cap, schedule));
     auto launched = Clock::now();
     std::unique_ptr<Result> storage(new Result);
     Result &out = *storage;

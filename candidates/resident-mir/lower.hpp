@@ -11,11 +11,12 @@ struct Graph {
     // Types reached by the fixed point, one bit per substitution.
     U reached[MaxDefs];
 };
-struct Body {
-    Ins ins[MaxOps];
-    U types[MaxLocals], live[MaxOps], color[MaxLocals];
+template<U N> struct BodyStorage {
+    Ins ins[N];
+    U types[MaxLocals], live[N], color[MaxLocals];
     U passes, colors, folded, eliminated;
 };
+using Body = BodyStorage<MaxOps>;
 
 DEVICE inline U subst(U t, Key key) { return t == Param ? key.type : t; }
 
@@ -117,7 +118,8 @@ DEVICE inline U transfer(const Ins &s, U out) {
     return in;
 }
 
-DEVICE inline void prepare(Program p, const Graph &g, U id, Body &b, U pc) {
+template<U N>
+DEVICE inline void prepare(Program p, const Graph &g, U id, BodyStorage<N> &b, U pc) {
     const Def &d = p.def(g.keys[id].def);
     Ins s = p.at(d, pc);
     if (s.op == Jump || s.op == Branch || s.op == Call) s.next = p.start(d, s.next);
@@ -127,7 +129,8 @@ DEVICE inline void prepare(Program p, const Graph &g, U id, Body &b, U pc) {
     b.ins[pc] = s;
 }
 
-DEVICE inline void allocate(const Def &d, Body &b) {
+template<U N>
+DEVICE inline void allocate(const Def &d, BodyStorage<N> &b) {
     U conflicts[MaxLocals] = {};
     for (U pc = 0; pc < d.count; ++pc) {
         auto &s = b.ins[pc];

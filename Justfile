@@ -108,6 +108,11 @@ real-rust: flat
 parallel-prep:
     python3 candidates/parallel-prep/prep.py
 
+# Measure warp and block scheduling within one crate on GX10.
+[group('benchmarks')]
+unit-parallel:
+    python3 candidates/unit-parallel/measure_units.py
+
 # Fetch pinned workload dependencies before entering offline measurement mode.
 [group('benchmarks')]
 prepare:

@@ -110,7 +110,8 @@ struct Optimizer {
         return false;
     }
 
-    DEVICE U trace(Program p, U id, const Body &body, bool &loop) {
+    template<U N>
+    DEVICE U trace(Program p, U id, const BodyStorage<N> &body, bool &loop) {
         count = 1;
         U depth = 0;
         frames[0].init(id);
@@ -214,7 +215,8 @@ struct Optimizer {
 
     // Reverse reachability then topological emission. Each live expression
     // gets its own caller-saved register, with the result written directly to x0.
-    DEVICE bool emit(Code &c, U root, bool loop, const Body &b) {
+    template<U N>
+    DEVICE bool emit(Code &c, U root, bool loop, const BodyStorage<N> &b) {
         for (U i = 1; i < count; ++i) reg[i] = 0;
         reg[root] = 1;
         for (U i = root; i; --i) {

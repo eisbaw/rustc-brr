@@ -29,7 +29,8 @@ struct Code {
         if (color < Registers) mov(19 + color, reg);
         else stack(false, reg, color + 1);
     }
-    DEVICE void load(U rd, Operand x, const Body &b) {
+    template<U N>
+    DEVICE void load(U rd, Operand x, const BodyStorage<N> &b) {
         if (x.literal) {
             Wide n = bits(x);
             emit(0xd2800000 | U(n & 0xffff) << 5 | rd); // MOVZ
@@ -56,7 +57,8 @@ DEVICE inline U condition_code(U op) {
     return op == Lt ? 3 : op == Gt ? 8 : op == Le ? 9 : op == Ge ? 2 : op == Eq ? 0 : 1;
 }
 
-DEVICE inline bool select(const Def &d, const Body &b, Code &c) {
+template<U N>
+DEVICE inline bool select(const Def &d, const BodyStorage<N> &b, Code &c) {
     U regs = b.colors < Registers ? b.colors : Registers;
     U frame = ((b.colors + 2) & ~1u) * 8;
     c.emit(0xd10003ff | (frame << 10)); // SUB sp,sp,#frame

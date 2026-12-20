@@ -36,7 +36,8 @@ struct Arena {
 static_assert(sizeof(Arena) + MaxWords * sizeof(U) +
               MaxInstances * Capacity::stride(MaxOps) * sizeof(U) < 256 * 1024 * 1024);
 
-DEVICE inline void finish_body(Program p, Arena &a, U id, const Def &d, Body &b, Code code,
+template<U N>
+DEVICE inline void finish_body(Program p, Arena &a, U id, const Def &d, BodyStorage<N> &b, Code code,
                                Optimizer &opt) {
     allocate(d, b);
     bool optimized = false;

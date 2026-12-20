@@ -56,6 +56,10 @@ static void compile(Program p, Arena &a, U workers, U *scratch, Capacity cap) {
 
 int main(int argc, char **argv) {
     bool replay = argc == 2 && !strcmp(argv[1], "--replay");
+#ifdef __CUDACC__
+    bool units = argc == 2 && !strcmp(argv[1], "--unit-profile");
+    replay |= units;
+#endif
     if (argc != 1 && !replay) {
         fprintf(stderr, "expected no arguments or --replay\n");
         return 1;
@@ -69,6 +73,8 @@ int main(int argc, char **argv) {
     cap.include(words.data());
 #ifdef __CUDACC__
     size_t size = words.size() * sizeof(U);
+    UnitSchedule schedule;
+    if (!unit_schedule(schedule)) return 1;
     U *input;
     Arena *arena;
     U *scratch;
@@ -79,6 +85,32 @@ int main(int argc, char **argv) {
     cudaEvent_t start, finish;
     CUDA(cudaEventCreate(&start));
     CUDA(cudaEventCreate(&finish));
+    if (units) {
+        discover<<<1, ScanWidth>>>({input}, arena);
+        CUDA(cudaGetLastError());
+        Graph graph;
+        CUDA(cudaMemcpy(&graph, &arena->graph, sizeof(Graph), cudaMemcpyDeviceToHost));
+        auto defs = reinterpret_cast<const Def *>(words.data() + HeaderWords);
+        U counts[MaxOps + 1] = {};
+        for (U id = 0; id < graph.count; ++id) ++counts[defs[graph.keys[id].def].count];
+        for (U ops = 1; ops <= MaxOps; ++ops)
+            if (counts[ops]) fprintf(stderr, "ops=%u count=%u\n", ops, counts[ops]);
+        fprintf(stderr, "capacity=%u stride_ops=%u scratch=%zu\n", cap.instances, cap.ops, cap.bytes());
+        auto report = [](const char *name, auto kernel, U threads, U blocks) {
+            cudaFuncAttributes attr;
+            int resident;
+            CUDA(cudaFuncGetAttributes(&attr, kernel));
+            CUDA(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&resident, kernel, threads, 0));
+            fprintf(stderr, "kernel=%s threads=%u blocks=%u active_blocks_per_sm=%d shared=%zu regs=%d\n",
+                    name, threads, blocks, resident, attr.sharedSizeBytes, attr.numRegs);
+            return 0;
+        };
+        bool warp = schedule == UnitSchedule::Warp;
+        if (warp && report("warp", compile_warps, 32 * WarpsPerBlock,
+                           (cap.instances + WarpsPerBlock - 1) / WarpsPerBlock)) return 1;
+        if ((!warp || cap.ops > WarpOps) && report("block", compile_instances, MaxOps, cap.instances))
+            return 1;
+    }
     std::unique_ptr<Result> storage(new Result);
     auto &out = *storage;
 #else
@@ -97,13 +129,25 @@ int main(int argc, char **argv) {
     std::vector<unsigned char> expected;
     for (int i = 0; i < (replay ? 32 : 1); ++i) {
 #ifdef __CUDACC__
+        // Layout can prune helpers. Recreate the graph outside the measured interval.
+        if (units) discover<<<1, ScanWidth>>>({input}, arena);
         CUDA(cudaEventRecord(start));
-        CUDA(launch_pipeline({input}, arena, scratch, cap));
+        if (units) {
+            launch_instances({input}, arena, scratch, cap, schedule, 1);
+            CUDA(cudaGetLastError());
+        } else {
+            CUDA(launch_pipeline({input}, arena, scratch, cap, schedule));
+        }
         CUDA(cudaEventRecord(finish));
         CUDA(cudaEventSynchronize(finish));
         float ms;
         CUDA(cudaEventElapsedTime(&ms, start, finish));
         double micros = ms * 1000;
+        if (units) {
+            plan_elf<<<1, ScanWidth>>>({input}, arena);
+            write_elf<<<(cap.instances + 127) / 128,128>>>({input}, arena, scratch, cap);
+            CUDA(cudaGetLastError());
+        }
         CUDA(download(&out, arena));
 #else
         using Clock = std::chrono::steady_clock;
