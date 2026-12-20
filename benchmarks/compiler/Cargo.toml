@@ -1,0 +1,9 @@
+[package]
+name = "compiler"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+bench-input = { path = "../bench-input" }
+rustc_lexer = "=0.1.0"

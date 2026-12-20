@@ -1,0 +1,9 @@
+[package]
+name = "generic"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+bench-input = { path = "../bench-input" }
+itertools = "=0.14.0"

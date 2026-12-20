@@ -1,0 +1,7 @@
+{
+  "tiny": [["123"], 7627],
+  "args-cli": [["--count", "7", "compile"], 50],
+  "generic": [["100"], 449],
+  "compiler": [["fn main() { let answer = 42; }"], 16],
+  "derive-json": [["{\"lengths\":[2,3,5,7],\"copies\":4}"], 69]
+}
