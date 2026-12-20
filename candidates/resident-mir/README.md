@@ -25,6 +25,12 @@ Link the same Rust driver declaring the external C function against each object 
 
 ## One integration boundary
 
+For broader functional checks, sync the sources, run `just pin-inputs` locally, then run `just worker` and `just coverage` on GX10. The results directory includes the pinned source, compiler and worker identities, unit-level rejection records and reproducer commands for the scalar probes.
+
+The coverage run tests spills, constant folding, dead assignments and two instantiations of a generic function. It runs the original Rust generic inference test and checks one LLVM boolean ABI assertion on CPU. The opt-in compiler must also preserve a parser error. The GPU test adapts the two upstream function bodies to the pilot ABI.
+
+A separate copy of the CLI uses a Cargo build script to compile a GPU kernel and link it into a CPU binary. Editing the kernel and a public CPU dependency tests Cargo invalidation against clean builds. The kernel itself is compiled afresh whenever requested. Finally the unmodified corpus runs each ordinary Cargo compile command as a GPU rejection probe with an isolated output directory, then as an explicitly separate CPU build. These probes test the output and flag contract before inspecting MIR. TASK-013 tracks native Cargo support. Use none of these instrumented builds for timing.
+
 At Rust `520023de`, intercept [the driver](rust/compiler/rustc_driver_impl/src/lib.rs) after `full_analysis` and its callback, before MIR output, metadata or `Linker::codegen_and_build_linker`. With the opt-in unset, leave rustc unchanged. With it set, require object-only output, a named file and the supported flags. End this invocation after publishing the object. No LLVM fallback or second codegen.
 
 | Owner | Contract |

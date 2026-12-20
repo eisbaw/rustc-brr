@@ -73,9 +73,27 @@ def source(root):
             "submodules": links, "sha256": tree_digest(root, ["."], skip)}
 
 
+def worker_sources():
+    base = ROOT / "candidates/resident-mir"
+    return tree_digest(base, ["worker.cu", *sorted(base.glob("*.hpp"))])
+
+
+def worker_identity():
+    return {"sources": worker_sources(),
+            "binary": hashlib.sha256((ROOT / "runs/worker").read_bytes()).hexdigest()}
+
+
+def verified_worker():
+    current = worker_identity()
+    if current != json.loads((ROOT / "runs/worker.json").read_text()):
+        raise SystemExit("CUDA worker or its sources changed. Run just worker again.")
+    return current
+
+
 def inputs():
     corpus.cases()
     return {"fork": source(FORK), "corpus_sha256": corpus.digest(),
+            "worker_sources_sha256": worker_sources(),
             "tools_sha256": tree_digest(ROOT, ["tools", "Justfile", "shell.nix",
                                                 "candidates/resident-mir/dev.toml"])}
 
@@ -157,9 +175,11 @@ def build():
 if __name__ == "__main__":
     if sys.argv[1:] == ["pin"]:
         pin_inputs()
+    elif sys.argv[1:] == ["worker"]:
+        (ROOT / "runs/worker.json").write_text(json.dumps(worker_identity()) + "\n")
     elif sys.argv[1:] == ["build"]:
         build()
     elif sys.argv[1:] == ["preflight"]:
         print(json.dumps(preflight(), indent=2))
     else:
-        raise SystemExit("Usage: control.py pin|build|preflight")
+        raise SystemExit("Usage: control.py pin|worker|build|preflight")

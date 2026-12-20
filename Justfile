@@ -15,6 +15,7 @@ setup:
 worker:
     mkdir -p runs
     env PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -arch=sm_121 -O3 -std=c++17 -lineinfo candidates/resident-mir/worker.cu -o runs/worker
+    python3 tools/control.py worker
 
 # Build the incremental stage 1 development compiler and its standard library.
 [group('compiler')]
@@ -36,6 +37,11 @@ e2e:
 [positional-arguments]
 oracle *args:
     python3 tools/oracle.py "$@"
+
+# Check device stress cases, upstream tests, edited Cargo builds and coverage on GX10.
+[group('test')]
+coverage:
+    python3 tools/gpu_coverage.py
 
 # Fetch pinned workload dependencies before entering offline measurement mode.
 [group('benchmarks')]
