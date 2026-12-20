@@ -13,7 +13,7 @@ setup:
 # Build the incremental stage 1 development compiler and its standard library.
 [group('compiler')]
 build:
-    cd {{fork}} && python3 x.py build --config ../dev.toml --stage 1 compiler/rustc library/std
+    cd {{fork}} && python3 x.py build --config ../dev.toml --stage 1 compiler/rustc library
 
 # Check the fork without producing a complete compiler.
 [group('compiler')]
@@ -54,3 +54,18 @@ control:
 [group('benchmarks')]
 preflight:
     python3 tools/control.py preflight
+
+# Measure the frozen CPU matrix in a new GX10 directory.
+[group('benchmarks')]
+baseline directory:
+    python3 tools/baseline.py {{quote(directory)}}
+
+# Collect Cargo, rustc and LLVM release traces independently of latency samples.
+[group('benchmarks')]
+trace directory:
+    python3 tools/trace.py {{quote(directory)}}
+
+# Reduce the latency matrix and model zero-cost stages in separate traces.
+[group('benchmarks')]
+report samples traces:
+    @python3 tools/report.py {{quote(samples)}} {{quote(traces)}}

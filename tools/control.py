@@ -22,7 +22,7 @@ BUILD = [
     "--set", "llvm.download-ci-llvm=true", "--set", "rust.download-rustc=false",
     "--set", "rust.incremental=false", "--set", "rust.debug-assertions=false",
     "--set", "rust.lto=off", "--set", "rust.optimize=true",
-    "--set", "rust.omit-git-hash=false", "compiler/rustc", "library/std",
+    "--set", "rust.omit-git-hash=false", "compiler/rustc", "library",
 ]
 
 
@@ -81,7 +81,7 @@ def inputs():
 
 
 def pin_inputs():
-    manifest = json.dumps(inputs(), indent=2) + "\n"
+    manifest = json.dumps(dict(inputs(), parent_revision=output("git", "rev-parse", "HEAD")), indent=2) + "\n"
     subprocess.run(["ssh", "gx10", "set -eu; mkdir -p topics/rust_gpu_accel/runs/control; "
                     "cd topics/rust_gpu_accel/runs/control; tmp=$(mktemp); "
                     "cat > \"$tmp\"; mv \"$tmp\" inputs.json"],
@@ -94,6 +94,7 @@ def verify_sources():
     for key, value in actual.items():
         if value != expected[key]:
             raise SystemExit(f"GX10 {key} differs from intended sources. Check edits and stale files.")
+    actual["parent_revision"] = expected["parent_revision"]
     if output("git", "status", "--porcelain", cwd=SOURCE) or (SOURCE / "bootstrap.toml").exists():
         raise SystemExit("Control must be clean without local bootstrap configuration")
     control = source(SOURCE)
@@ -127,6 +128,8 @@ def preflight():
 
 
 def build_identity(control):
+    if not list(SYSROOT.glob("lib/rustlib/aarch64-unknown-linux-gnu/lib/libproc_macro-*.rlib")):
+        raise SystemExit("Missing proc_macro in control sysroot. Build the whole library with just control.")
     return {"source_sha256": control["sha256"], "revision": PIN, "bootstrap": BUILD,
             "sysroot_sha256": tree_digest(SYSROOT, ["."])}
 
