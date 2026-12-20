@@ -77,8 +77,11 @@ def archive(record, rlib, mixed=False):
         if not calls or name not in control.output("nm", record / "worker.o"):
             raise RuntimeError(f"No CPU relocation to GPU leaf in {rlib}")
         result.update(symbol=name, calls=len(calls))
-    elif sorted(names) != ["gpu_entry", "neighbor"]:
-        raise RuntimeError(f"Unexpected exported pilot symbols {names}")
+    else:
+        rust, = [name for name in names if "rust_pair" in name]
+        if sorted(names) != sorted(["gpu_entry", "neighbor", rust]):
+            raise RuntimeError(f"Unexpected exported pilot symbols {names}")
+        result.update(symbol=rust)
     return result
 
 
@@ -101,9 +104,12 @@ panic = "abort"
     src.write_text((control.ROOT / "tools/oracle/kernel.rs").read_text() + """
 #[no_mangle]
 pub extern "C" fn neighbor(x:u64, n:u64) -> u64 { x+n+40 }
+#[inline(never)]
+pub fn rust_pair(x:u64, n:u64) -> u64 { x-n }
 pub use gpu_entry as api;
 """)
     (work / "src/main.rs").write_text("""fn main() {
+    assert_eq!(pilot::rust_pair(0,1), u64::MAX);
     println!("{} {} {}", pilot::api(0,1), pilot::gpu_entry(0,1), pilot::neighbor(0,1));
 }
 """)
@@ -141,6 +147,8 @@ pub use gpu_entry as api;
         for path in ("request", "worker.o", "stderr"):
             (root / path).rename(record / path)
         one.update(archive(record, rlib))
+        if one["symbol"] not in control.output("nm", dest / "release/app"):
+            raise RuntimeError(f"{label} missing Rust root in final binary")
         return one["sha256"]
 
     original = check("initial", "3 3 41")

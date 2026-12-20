@@ -31,7 +31,7 @@ Link the same Rust driver declaring the external C function against each object 
 
 On GX10, use the Nix shell with the pinned development fork, matching standard library and rebuilt workers. Run `just cargo-gpu` after syncing and pinning the sources. The [Cargo checks](../../tools/gpu_cargo.py) cover two modes. Both use rustc's metadata writer and archive linker. The dependency and consumer have ordinary Rust sources and no GPU build script.
 
-- Set `RUSTC_GPU_RLIB=pilot` to replace LLVM for the entire named rlib. All runtime exports must match the pilot ABI. Keep helpers private and select panic abort. The tests edit the implementation, then change which function a public alias exports. The alias edit must rebuild the consumer even though native dependency bytes stay identical.
+- Set `RUSTC_GPU_RLIB=pilot` to replace LLVM for the entire named rlib. Use the [supported exports](#public-symbols) and select panic abort. The tests call a mangled Rust function, edit the implementation, then change which function a public alias exports. The alias edit must rebuild the consumer even though native dependency bytes stay identical.
 - Set `RUSTC_GPU_RLIB=rustc_lexer::is_whitespace` to compile one public top-level Rust leaf with the GPU. Its signature must be `fn(char) -> bool` or `fn(u64, u64) -> u64`. rustc supplies the mangled symbol. The compiler prevents inlining, retains an external LLVM declaration and appends the native GPU module after local LLVM optimization. Only the selected body uses the GPU backend. LLVM handles other definitions and rustc still performs its usual CPU queries for metadata and monomorphization.
 
 Run the frozen compiler example from the GX10 workspace root.
@@ -50,6 +50,14 @@ unset RUSTC RUSTC_GPU_BACKEND RUSTC_GPU_RLIB CARGO_TARGET_DIR
 Expect output `16` and an archive member ending in `.resident_gpu.rcgu.o`. The selector matches rlib crate names, which can occur at multiple package versions. Other units stay on CPU. A crate name absent from the graph selects nothing, so verify the archive. Selected dependencies require release-style settings with no debug info, overflow checks, compiler incremental reuse, branch protection, linker-plugin LTO or cross-crate LTO. Cargo still tracks source edits. rustc adds the selector and backend path to environment dep-info and the worker to file dep-info. Use isolated target directories across compiler builds, service changes and registry experiments.
 
 [GX10 evidence](../../hyp/evidence/E-f56e80e2-2c68-4e3c-9d52-c3531b77063d.md) records 31 CPU-only Cargo artifacts and one mixed artifact across five clean frozen workloads. The test compares worker and archive bytes, checks CPU relocations to the GPU symbol and runs a separate consumer on every Unicode scalar. This measures functional coverage.
+
+## Public symbols
+
+Standalone objects and whole GPU rlibs support unmangled `extern "C" fn(u64, u64) -> u64` exports and public `#[inline(never)]` Rust functions taking one or two `u64` arguments and returning `u64`. rustc supplies the mangled Rust symbol. The GPU emits each export even when no local function calls it. The O3 selector preserves calls to these roots. Keep generic helpers private. The driver rejects public generic functions, unsupported public signatures and Rust exports that may defer code generation to a consumer.
+
+`just coverage` compares the O0 and O3 symbol tables with LLVM, verifies the call relocation and links separate Rust callers. The compiler version contributes to the crate identifier, so exact symbol comparisons use the same fork with the GPU disabled. The pristine control also links and runs its own exported names.
+
+All GPU modes reject AArch64 branch protection before dispatch. The BTI test inspects the pristine compiler's entry instruction and requires the fork to refuse the same flags without creating an object. The test allows a mismatched sysroot solely for disassembly of an unlinked object.
 
 ## One integration boundary
 
@@ -83,7 +91,7 @@ Each block owns a fixed arena with 192 expression slots (including the failure s
 
 ## Resident data and execution
 
-[GPU4](wire.hpp) accepts up to 4,112 definitions and 4,224 possible instances counting both scalar specializations of each generic. Each definition supports 32 locals, 256 MIR instructions, up to three arguments, at most one generic type parameter and a NUL-terminated symbol up to 1,023 bytes. Each nine-word definition starts with a word offset to the packed symbol. Leading definitions are the exported roots. Standalone and whole-rlib exports use the pilot signature. In a selected Rust leaf, the host expands a multiway character switch into wrapping subtraction and zero-test blocks. The AArch64 emitter clears the unspecified upper bits on entry for a 32-bit char argument. Reject requests over 16 MiB and objects that exceed the 4 MiB output buffer including reserved section space.
+[GPU4](wire.hpp) accepts up to 4,112 definitions and 4,224 possible instances counting both scalar specializations of each generic. Each definition supports 32 locals, 256 MIR instructions, up to three arguments, at most one generic type parameter and a NUL-terminated symbol up to 1,023 bytes. Each nine-word definition starts with a word offset to the packed symbol. Leading definitions are the exported roots. In a selected Rust leaf, the host expands a multiway character switch into wrapping subtraction and zero-test blocks. The AArch64 emitter clears the unspecified upper bits on entry for a 32-bit char argument. Reject requests over 16 MiB and objects that exceed the 4 MiB output buffer including reserved section space.
 
 The [worker](worker.cu) launches four [kernels](kernels.hpp). One block propagates reachable type substitutions and one lane orders the discovered helpers. Separate blocks run per instance, with one lane per instruction during dataflow. A block scans per-instance code, relocation and name lengths before the final kernel scatters disjoint ELF slices. Symbols start with undefined, followed by local helpers and global exports. The worker sizes scratch by the maximum operation count and possible instance count. It downloads the result header first, then the object bytes.
 

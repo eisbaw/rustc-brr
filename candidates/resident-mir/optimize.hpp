@@ -132,7 +132,8 @@ struct Optimizer {
             if (s.op == Jump) {
                 f.pc = p.start(d, s.next);
             } else if (s.op == Call) {
-                if (depth + 1 == Depth) return 0;
+                // Public Rust roots carry #[inline(never)]. Only inline helpers.
+                if (s.other < p.words[3] || depth + 1 == Depth) return 0;
                 auto &child = frames[++depth];
                 child.init(s.other);
                 for (U i = 0; i < s.argc; ++i)
