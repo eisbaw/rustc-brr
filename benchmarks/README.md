@@ -57,3 +57,20 @@ The model subtracts the union of selected events within each rustc invocation. T
 The replay keeps Cargo's observed release edges, including early metadata, and the order of every non-overlapping pair of units. It subtracts eligible work before each release and recomputes when the last prerequisite finishes, retaining observed idle gaps. Remaining job overlap is constrained by this observed order. The per-process start is matched by crate name and closest timestamp, including identical build-script names. Cargo rounds units to centiseconds. CPU contention, profiling overhead, coarse timestamps and alternate schedules can move the result. The estimate describes one instrumented schedule, not a guaranteed speedup or a bound on all possible compilers.
 
 Compare replay savings against `exclusive_us` (eligible activity in all active compiler processes with no classified frontend, MIR checking, script or link overlap) and `eligible_union_us` (any selected event on any thread). These are sensitivity checks, not confidence intervals. Small events below one microsecond are omitted by the trace decoder. Keep conclusions tentative near a threshold.
+
+## Profile frontend work and capture MIR graphs
+
+After syncing the candidate sources and running `just pin-inputs` locally, use new directories on GX10 inside the Nix shell.
+
+```sh
+just inventory runs/inventory-control
+just inventory runs/inventory-fork --role candidate --rustflags=-Zthreads=4 --no-graphs
+```
+
+The default uses the pristine compiler. The candidate role checks the matched release fork before invoking it. Both reject GPU worker switches. User flags apply to both builds. The first build records Cargo and rustc timings and checks the linked profiles against Cargo artifacts. The target probe and the proc_macro2 build script's metadata probe are listed separately. The optional second build dumps MIR graphs. Both builds execute and check the resulting binary. Use these instrumented runs only for diagnosis.
+
+`inventory.json` reports per-package wall partitions, observed peak simultaneous Cargo compilation units, hashes and schedule replays. The early stages include frontend queries, MIR construction, borrow checking, drop elaboration and const checks, and residual MIR checks. The combined replay subtracts their union with the backend intervals. Even instant queries may leave substantial link and unclassified time. A peak unit count says little about sustained overlap.
+
+Each line of `<package>/mir/graphs.jsonl` identifies a body by package, crate name plus Cargo metadata, and the compiler's dump filename stem. Keys apply to one pinned build configuration. The SHA-256 in `cfg.graphs_sha256` covers the raw JSONL bytes. The array `successors[i]` holds the target block indices for block i, including repeated targets and unwind edges to cleanup blocks. `cleanup` lists those blocks and `unreachable` lists blocks disconnected from entry block 0. Terminal actions without a block destination add no edge. Inspect the paired MIR and Graphviz files under `mir/units` for terminator kinds.
+
+Counts describe bodies dumped at `runtime-post-cleanup`. They include compiled dependencies and build scripts, with zero-body units listed explicitly. Definitions that never reach this pass, including compile-time-only values, are outside this inventory. The parser verifies paired files and contiguous block IDs. It cannot detect a body if rustc emits neither file. Generic definitions can yield many machine-code instances, and repeated dependencies across packages are counted per build.

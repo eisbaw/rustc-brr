@@ -25,13 +25,16 @@ def snapshot():
                 gpu=control.output("nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv"))
 
 
-def prepare(directory):
+def prepare(directory, *, candidate=False, rustflags=""):
     directory.mkdir(parents=True)
     identity = control.preflight()
-    os.environ["RUSTC"] = identity["rustc"]
+    if candidate:
+        identity["candidate"] = control.verified_candidate(control.CANDIDATE_RUSTC, identity["fork"])
+    os.environ["RUSTC"] = identity["candidate"]["rustc"] if candidate else identity["rustc"]
+    identity["profile_rustc"] = os.environ["RUSTC"]
     cargo_home = check_cargo_config(directory)
     identity.update(started=datetime.datetime.now(datetime.UTC).isoformat(), system=snapshot(),
-                    rustflags="", jobs=corpus.JOBS, cargo_home=str(cargo_home), argv=sys.argv)
+                    rustflags=rustflags, jobs=corpus.JOBS, cargo_home=str(cargo_home), argv=sys.argv)
     (directory / "metadata.json").write_text(json.dumps(identity, indent=2))
     for path in ("baseline.py", "corpus.py", "control.py"):
         shutil.copyfile(corpus.ROOT / "tools" / path, directory / path)

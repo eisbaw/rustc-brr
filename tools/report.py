@@ -53,7 +53,10 @@ LABELS = {
     "mir_opt": {"optimized_mir"},
     "mono": {"collect_and_partition_mono_items", "monomorphization_collector"},
     "lower": {"codegen_module", "compile_first_CGU_batch"},
-    "mir_check": {"mir_borrowck", "mir_built", "mir_drops_elaborated_and_const_checked", "MIR_checking"},
+    "mir_built": {"mir_built"},
+    "borrow": {"mir_borrowck"},
+    "mir_prepare": {"mir_drops_elaborated_and_const_checked"},
+    "mir_check": {"MIR_checking"},
     "frontend": {"required_analysis", "type_check_crate", "parse_crate", "macro_expand_crate",
                  "resolver_for_lowering_raw", "expand_crate"},
 }
@@ -95,7 +98,7 @@ def timeline(events, scripts, wall):
             totals[winner] += delta
             if labels & ELIGIBLE:
                 overlap += delta
-                if all(o & ELIGIBLE and not (o & {"link", "build_script", "frontend", "mir_check"})
+                if all(o & ELIGIBLE and not (o & {"link", "build_script", "frontend", "mir_check", "mir_built", "borrow", "mir_prepare"})
                        for o in owners):
                     exclusive += delta
         for pid, category, amount in changes[timestamp]:
@@ -150,7 +153,7 @@ def replay(units, savings):
     return max(shifted[u["i"]] + u["duration"] - savings(u, u["duration"]) for u in order)
 
 
-def schedule(units, data, epoch):
+def schedule(units, data, epoch, eligible=ELIGIBLE):
     """Associate compiler events with Cargo units by crate name and closest start."""
     names = {r["pid"]: r["args"]["name"] for r in data if r["name"] == "process_name"}
     starts = {r["pid"]: (r["args"]["sort_index"] - epoch) / 1e6
@@ -160,7 +163,7 @@ def schedule(units, data, epoch):
         candidates[name].append(pid)
     intervals = defaultdict(list)
     for event in data:
-        if event["ph"] == "X" and LOOKUP.get(event["name"]) in ELIGIBLE:
+        if event["ph"] == "X" and LOOKUP.get(event["name"]) in eligible:
             t = (event["ts"] - epoch) / 1e6
             intervals[event["pid"]].append((t, t + event["dur"] / 1e6))
     spans = {}
@@ -188,7 +191,7 @@ def schedule(units, data, epoch):
     return round((observed - zero_cost) * 1e6)
 
 
-def trace(directory):
+def trace(directory, *, sensitivity=False, linked=None):
     cargo = json.loads((directory / "cargo.json").read_text())
     start = json.loads((directory / "flags.json").read_text())["start_ns"] // 1000
     raw = (directory / "timing.html").read_text().split("const UNIT_DATA = ", 1)[1]
@@ -196,10 +199,29 @@ def trace(directory):
     scripts = [(round(u["start"] * 1e6), round((u["start"] + u["duration"]) * 1e6))
                for u in units if "(run)" in u["target"]]
     data = json.loads((directory / "chrome_profiler.json").read_text())
+    if linked is not None:
+        data = [r for r in data if r["pid"] in linked]
+        if {r["pid"]: r["args"]["name"] for r in data if r["name"] == "process_name"} != linked:
+            raise ValueError(f"{directory}: wrong or missing linked trace")
     events = ((r["pid"], r["ts"] - start, r["ts"] - start + r["dur"], r["name"])
               for r in data if r["ph"] == "X")
     result = timeline(events, scripts, cargo["wall_ns"] // 1000)
     result["replay_saved_us"] = schedule(units, data, start)
+    if sensitivity:
+        earlier = {"frontend", "mir_check", "mir_built", "borrow", "mir_prepare"}
+        for label, eligible in (("earlier", earlier), ("combined", earlier | ELIGIBLE)):
+            saved = schedule(units, data, start, eligible)
+            if not 0 <= saved < result["wall_us"]:
+                raise ValueError(f"{directory}: invalid {label} schedule")
+            result[label + "_speedup"] = result["wall_us"] / (result["wall_us"] - saved)
+        endpoints = sorted((t, sign) for u in units if "(run)" not in u["target"]
+                           and u["duration"] > 0 for t, sign in
+                           ((u["start"], 1), (u["start"] + u["duration"], -1)))
+        active = peak = 0
+        for _, sign in endpoints:
+            active += sign
+            peak = max(active, peak)
+        result["peak_concurrent_units"] = peak
     result["cargo_units"] = len(units)
     result["cargo_edges"] = sum(len(u["unblocked_units"]) + len(u["unblocked_rmeta_units"]) for u in units)
     if not (result["partition_us"].get("object") and result["partition_us"].get("llvm")):
@@ -213,7 +235,7 @@ def trace(directory):
 def report(timings, traces):
     base = json.loads((timings / "metadata.json").read_text())
     diagnostic = json.loads((traces / "metadata.json").read_text())
-    if not (traces / "finished.json").is_file() or any(
+    if "candidate" in diagnostic or not (traces / "finished.json").is_file() or any(
         base[k] != diagnostic[k] for k in ("sysroot_sha256", "corpus_sha256", "source_sha256",
                                           "rustc_sha256", "cargo", "linker")
     ):

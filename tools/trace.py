@@ -13,8 +13,8 @@ import control
 import corpus
 
 
-def trace(directory):
-    baseline.prepare(directory)
+def trace(directory, *, candidate=False, modes=("default", "llvm"), rustflags=""):
+    baseline.prepare(directory, candidate=candidate, rustflags=rustflags)
     shutil.copyfile(__file__, directory / "trace.py")
     measureme = corpus.ROOT / "runs/measureme"
     revision = control.output("git", "rev-parse", "HEAD", cwd=measureme)
@@ -22,7 +22,7 @@ def trace(directory):
         raise SystemExit("Expected the pinned, clean measureme checkout under runs/measureme")
     (directory / "measureme.txt").write_text(revision)
     for name, (args, expected) in corpus.cases().items():
-        for mode in ("default", "llvm"):
+        for mode in modes:
             output = directory / name / mode
             output.mkdir(parents=True)
             print(output, flush=True)
@@ -31,12 +31,12 @@ def trace(directory):
                 target = Path(temp) / "target"
                 env = corpus.build_env(target)
                 events = "default,llvm" if mode == "llvm" else "default"
-                env["RUSTFLAGS"] = f"-Zself-profile={output} -Zself-profile-events={events}"
-                command = corpus.build_command(name, "release") + ["--timings"]
+                env["RUSTFLAGS"] = f"{rustflags} -Zself-profile={output} -Zself-profile-events={events}".strip()
+                command = corpus.build_command(name, "release") + ["--timings", "--verbose"]
                 started = time.time_ns()
                 baseline.invoke(command, work, env, output / "cargo")
                 corpus.check_output(target / "release" / name, args, expected)
-                (output / "flags.json").write_text(json.dumps(dict(start_ns=started, flags=env["RUSTFLAGS"])))
+                (output / "flags.json").write_text(json.dumps(dict(start_ns=started, flags=env["RUSTFLAGS"], rustc=env["RUSTC"])))
                 shutil.copyfile(target / "cargo-timings/cargo-timing.html", output / "timing.html")
             profiles = sorted(output.glob("*.mm_profdata"))
             if not profiles:

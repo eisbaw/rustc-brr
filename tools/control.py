@@ -75,9 +75,25 @@ def source(root):
             "submodules": links, "sha256": tree_digest(root, ["."], skip)}
 
 
+def candidate_sources(native=False):
+    """Fingerprint candidate inputs. Build products belong in runs/ or target/."""
+    base = ROOT / "candidates"
+    files = []
+    for path, dirs, names in os.walk(base):
+        dirs[:] = [n for n in dirs if n not in (".git", "__pycache__", "target")
+                   and Path(path, n) != FORK]
+        for name in names:
+            if name.endswith((".md", ".bundle")):
+                continue
+            if native and not name.endswith((".cu", ".cuh", ".h", ".hpp", ".cpp", "build.sh")):
+                continue
+            files.append(Path(path, name).relative_to(base))
+    return tree_digest(base, sorted(files))
+
+
 def worker_sources():
-    base = ROOT / "candidates/resident-mir"
-    return tree_digest(base, ["worker.cu", *sorted(base.glob("*.hpp"))])
+    # The daemon and one-shot workers share native code across candidate folders.
+    return candidate_sources(native=True)
 
 
 def worker_identity():
@@ -95,7 +111,7 @@ def verified_worker():
 def inputs():
     corpus.cases()
     return {"fork": source(FORK), "corpus_sha256": corpus.digest(),
-            "worker_sources_sha256": worker_sources(),
+            "worker_sources_sha256": worker_sources(), "candidates_sha256": candidate_sources(),
             "tools_sha256": tree_digest(ROOT, ["tools", "Justfile", "shell.nix",
                                                 "candidates/resident-mir/dev.toml"])}
 
@@ -240,6 +256,8 @@ def build():
 if __name__ == "__main__":
     if sys.argv[1:] == ["pin"]:
         pin_inputs()
+    elif sys.argv[1:] == ["native"]:
+        print(worker_sources())
     elif sys.argv[1:] == ["worker"]:
         (ROOT / "runs/worker.json").write_text(json.dumps(worker_identity()) + "\n")
     elif sys.argv[1:] == ["build"]:
@@ -249,4 +267,4 @@ if __name__ == "__main__":
     elif sys.argv[1:] == ["preflight"]:
         print(json.dumps(preflight(), indent=2))
     else:
-        raise SystemExit("Usage: control.py pin|worker|build|candidate|preflight")
+        raise SystemExit("Usage: control.py pin|native|worker|build|candidate|preflight")

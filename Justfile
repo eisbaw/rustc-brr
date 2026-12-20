@@ -143,6 +143,12 @@ baseline directory:
 trace directory:
     python3 tools/trace.py {{quote(directory)}}
 
+# Profile the frozen release suite and capture post-cleanup MIR graphs on GX10.
+[group('benchmarks')]
+[positional-arguments]
+inventory directory *args:
+    python3 tools/inventory.py "$@"
+
 # Reduce the latency matrix and model zero-cost stages in separate traces.
 [group('benchmarks')]
 report samples traces:

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 src=candidates/crate-batch
-digest=$(sha256sum "$src"/{service.cu,protocol.hpp,client.cpp,build.sh} candidates/resident-mir/*.hpp | sha256sum)
+digest=$(python3 tools/control.py native)
 if [[ ${1:-} == --version ]]; then
     echo "${digest%% *}"
     exit 0
