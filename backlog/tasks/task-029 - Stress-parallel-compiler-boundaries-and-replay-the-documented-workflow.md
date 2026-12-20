@@ -4,7 +4,7 @@ title: Stress parallel compiler boundaries and replay the documented workflow
 status: To Do
 assignee: []
 created_date: '2026-12-20T21:54:00Z'
-updated_date: '2026-12-20T21:55:00Z'
+updated_date: '2026-12-20T22:53:00Z'
 labels:
   - wave2
   - hardening
@@ -31,4 +31,6 @@ Consolidate hardening of the wave after the parallel designs stabilize. Review s
 
 <!-- SECTION:NOTES:BEGIN -->
 If hardening changes compiler behavior, repeat affected confirmation trials and supersede stale results.
+
+TASK-027 reviewers identified a possible late-flush race. Ensure unit-streams/queue_probe.py and measurement harness read service logs after shutdown or definite flush for the last response, so a delayed post-send write cannot cause a false incomplete-burst failure. Add regression coverage if confirmed. Preserve trace correlation and single-request-only IR fact snapshots.
 <!-- SECTION:NOTES:END -->

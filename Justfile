@@ -118,6 +118,11 @@ unit-parallel:
 ir-parallel:
     python3 candidates/ir-parallel/measure_ir.py
 
+# Compare persistent stream schedules and trace actual concurrent kernels on GX10.
+[group('benchmarks')]
+unit-streams:
+    python3 candidates/unit-streams/measure_streams.py
+
 # Fetch pinned workload dependencies before entering offline measurement mode.
 [group('benchmarks')]
 prepare:

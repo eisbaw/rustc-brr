@@ -65,22 +65,22 @@ __global__ void write_elf(Program p, Arena *a, U *scratch, Capacity cap) {
 }
 
 inline void launch_instances(Program p, Arena *arena, U *scratch, Capacity cap,
-                             UnitSchedule schedule, U n) {
+                             UnitSchedule schedule, U n, cudaStream_t stream = nullptr) {
     bool warp = schedule.warp;
     if (warp) {
         U blocks = (cap.instances + WarpsPerBlock - 1) / WarpsPerBlock;
-        compile_warps<<<dim3(blocks,n),32 * WarpsPerBlock>>>(p, arena, scratch, cap, schedule);
+        compile_warps<<<dim3(blocks,n),32 * WarpsPerBlock,0,stream>>>(p, arena, scratch, cap, schedule);
     }
     if (!warp || cap.ops > WarpOps)
-        compile_instances<<<dim3(cap.instances,n),MaxOps>>>(p, arena, scratch, cap, schedule);
+        compile_instances<<<dim3(cap.instances,n),MaxOps,0,stream>>>(p, arena, scratch, cap, schedule);
 }
 
 inline cudaError_t launch_pipeline(Program p, Arena *arena, U *scratch, Capacity cap,
-                                   UnitSchedule schedule, U n = 1) {
-    discover<<<dim3(1,n),ScanWidth>>>(p, arena);
-    launch_instances(p, arena, scratch, cap, schedule, n);
-    plan_elf<<<dim3(1,n),ScanWidth>>>(p, arena);
-    write_elf<<<dim3((cap.instances + 127) / 128,n),128>>>(p, arena, scratch, cap);
+                                   UnitSchedule schedule, U n = 1, cudaStream_t stream = nullptr) {
+    discover<<<dim3(1,n),ScanWidth,0,stream>>>(p, arena);
+    launch_instances(p, arena, scratch, cap, schedule, n, stream);
+    plan_elf<<<dim3(1,n),ScanWidth,0,stream>>>(p, arena);
+    write_elf<<<dim3((cap.instances + 127) / 128,n),128,0,stream>>>(p, arena, scratch, cap);
     return cudaGetLastError();
 }
 
