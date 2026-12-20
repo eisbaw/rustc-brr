@@ -4,6 +4,7 @@ title: Port the whole runtime MIR through AArch64 object path in resident-mir
 status: To Do
 assignee: []
 created_date: '2026-12-20T18:20:00Z'
+updated_date: '2026-12-20T18:54:00Z'
 labels:
   - port
   - resident-mir
@@ -27,3 +28,9 @@ Implement one coherent compiler change in candidates/resident-mir/rust. Internal
 - [ ] #2 Link and run a Rust program with calls, control flow and generics on GX10. Trace residency, CPU services and allocations. Fail visibly on unsupported input. No silent LLVM codegen.
 - [ ] #3 Expose one opt-in invocation, retain normal rustc as the oracle and make the revision reconstructible on both hosts.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Forward-carried from TASK-004. See candidates/resident-mir/README.md. RUSTC_GPU_BACKEND points at a worker receiving indexed runtime MIR via stdin and returning ELF bytes via stdout. Hook rustc_driver_impl after full_analysis before metadata, reject stolen MIR, no stock mono collection. Device owns instance discovery through CALL26 relocation and ELF output. Fixture and ABI must agree with TASK-005. GX10 CUDA requires consistent system compiler and linker per E-025f0631. Hyp P-8524ba3b tests no intermediate callbacks.
+<!-- SECTION:NOTES:END -->
