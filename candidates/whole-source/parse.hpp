@@ -1,5 +1,6 @@
 #pragma once
 #include "lex.hpp"
+#include "../source-rlib/export.hpp"
 
 namespace source {
 enum Step : U {
@@ -438,6 +439,8 @@ __global__ void parse_bodies(const U *request, const Token *tok, const Entry *en
     parser.parse();
     if (parser.err)
         return reject(status, id, parser.pos, parser.err);
+    if (request[0] == LibraryMagic)
+        library_symbol(symbol, f, e.name);
     reinterpret_cast<Function *>(tree + 6)[id] = f;
 }
 

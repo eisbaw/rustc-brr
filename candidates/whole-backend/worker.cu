@@ -55,7 +55,9 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
     auto stream = arena.stream;
     arena.cursor = 0;
     size_t bytes = words.size() * 4;
-    bool source_mode = h.magic == source::SourceMagic;
+    bool library = h.magic == source::LibraryMagic;
+    if (library && h.ops != 32) fail("source namespace");
+    bool source_mode = h.magic == source::SourceMagic || library;
     bool from_hir = h.magic == hir::Magic || source_mode;
     source::Limits limits;
     source::Token *tokens = nullptr;

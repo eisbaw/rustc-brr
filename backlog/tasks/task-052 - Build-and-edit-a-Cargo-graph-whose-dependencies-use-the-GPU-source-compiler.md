@@ -4,7 +4,7 @@ title: Build and edit a Cargo graph whose dependencies use the GPU source compil
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:40:00Z'
-updated_date: '2026-12-21T10:43:00Z'
+updated_date: '2026-12-21T15:06:00Z'
 labels:
   - wave4
   - whole-crate
@@ -28,3 +28,9 @@ Exercise candidates/source-cargo from a fresh restore. Move the frozen compiler 
 - [ ] #2 Verify clean restore, no-op, leaf and public API edits against clean controls. Include a same-path worker replacement and a deliberate stale interface. Time cold startup through shutdown, warm service, queue and generated program quality on GX10. Preserve all failures in Hyp.
 - [ ] #3 The frozen patches leave registry crates fresh. In the generated graph edit a selected source library privately, then break its public signature and require an unchanged stock client to reject it. Repair the client and match clean controls. Reconcile nonces only for dirty selected units and require none for fresh units. Replace the server behind an unchanged client, track identity or refuse stale reuse. Record bundle, sysroot and worker digests.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+TASK-049 review. With RUSTC_GPU_SOURCE_RLIB set, an unnamed rustc --print=sysroot may be rejected because rustc represents absent input as an empty file path. Check has_input in the unnamed-file guard before broadening support. Keep real file probes and implicit-name compiles from silently falling through to host parsing. Also track changes to conflicting selectors, worker and service identity in dep-info. Check stale archive behavior after failed rebuild.
+<!-- SECTION:NOTES:END -->

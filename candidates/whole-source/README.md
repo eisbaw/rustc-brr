@@ -3,8 +3,8 @@
 The fork has an experimental native object entry that returns before
 argument expansion or a rustc compiler session. The GPU gets the file
 contents and crate name. It produces the entire object, including symbol
-names, relocations and unwind tables. The ordinary rlib path still runs
-host rustc checks and metadata queries.
+names, relocations and unwind tables. The [SRC2 library entry](../source-rlib/README.md)
+adds GPU-generated function signatures and host metadata encoding.
 
 ## Run
 

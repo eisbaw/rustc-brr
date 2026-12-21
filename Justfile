@@ -281,3 +281,8 @@ whole-confirmation: whole-worker
 [group('benchmarks')]
 coverage-model: whole-worker
     python3 candidates/coverage-model/measure_coverage.py
+
+# Compile raw Rust libraries on GX10 and verify imports with the pinned stock compiler.
+[group('benchmarks')]
+source-rlib: whole-worker
+    python3 candidates/source-rlib/check_library.py

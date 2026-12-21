@@ -2,9 +2,10 @@
 
 [Research aim](RESEARCH.md) · [PRD and experiment protocol](PRD.md) · [Candidate designs](candidates)
 
-The rustc fork has two ways to produce native AArch64 code on the GX10 GPU. Both keep intermediate compiler data on the device between CUDA kernels.
+The rustc fork can produce native AArch64 code on the GX10 GPU. These paths keep intermediate compiler data on the device between CUDA kernels.
 
-* **[Rust source to ELF](candidates/whole-source/README.md)** takes a single regular source file and a crate name before rustc opens a compiler session. GPU threads tokenize the file, parse function bodies, resolve names, run limited type and borrow checks, build and optimize MIR, allocate registers and emit a relocatable object. This experimental Rust subset supports neither general crates nor Cargo metadata. A CPU linker builds the native consumer.
+* **[Rust source to ELF](candidates/whole-source/README.md)** takes a single regular source file and a crate name before rustc opens a compiler session. GPU threads tokenize the file, parse function bodies, resolve names, run limited type and borrow checks, build and optimize MIR, allocate registers and emit a relocatable object. This entry emits an object for a restricted Rust subset. A CPU linker builds the native consumer.
+* **[Rust source to rlib](candidates/source-rlib/README.md)** uses the same restricted source language. GPU-generated typed symbols supply the host rustc metadata encoder with declarations. The host writes dependencies, metadata and archives. Stock Rust clients import functions normally.
 * **[Real Cargo dependencies](candidates/whole-cargo/README.md)** use one indexed upload per selected library. The GPU specializes [unicode-xid](candidates/whole-instances/README.md) templates and generates all native items for that dependency and [rustc_lexer](candidates/whole-lexer/README.md). CPU rustc still owns the frontend, host checks, layouts, mono-item inventory, concrete lexer MIR, metadata, other crates and linking. Unsupported selected inputs fail compilation.
 
 A [shared worker](candidates/whole-batch/README.md) can compile independent requests concurrently. In the measured Cargo graph, the lexer depends on unicode-xid. The worker cannot make these dependent submissions simultaneous. Four of the five frozen packages have no GPU-selected dependency.
