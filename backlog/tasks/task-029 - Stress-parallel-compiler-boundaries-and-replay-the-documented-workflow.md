@@ -1,10 +1,11 @@
 ---
 id: TASK-029
 title: Stress parallel compiler boundaries and replay the documented workflow
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@harden'
 created_date: '2026-12-20T21:54:00Z'
-updated_date: '2026-12-21T00:12:00Z'
+updated_date: '2026-12-21T00:23:00Z'
 labels:
   - wave2
   - hardening
@@ -25,9 +26,15 @@ Consolidate hardening of the wave after the parallel designs stabilize. Review s
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Pass adversarial sizes, deterministic repeated schedules, malformed and stale inputs, seeded differential builds and intentional mutation checks. Run Compute Sanitizer on the new CUDA paths. Fix confirmed defects and retain reproducers.
-- [ ] #2 Validate documented examples, the clean fork restoration and identity gates, run local and remote regression checks and sync the final sources. Report verified scope and residual limitations in Hyp.
+- [x] #1 Pass adversarial sizes, deterministic repeated schedules, malformed and stale inputs, seeded differential builds and intentional mutation checks. Run Compute Sanitizer on the new CUDA paths. Fix confirmed defects and retain reproducers.
+- [x] #2 Validate documented examples, the clean fork restoration and identity gates, run local and remote regression checks and sync the final sources. Report verified scope and residual limitations in Hyp.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Exercise GPU1/2/3 using the final matched release pair. Reproduce ignored compiler options and malformed wire cases, fix verified defects, run seeded linked differentials and adversarial replays plus Compute Sanitizer. Verify fresh restoration and documented regression commands and record scope in Hyp.
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
@@ -52,4 +59,6 @@ Whole-port hardening after TASK-036. Architect confirms d9f6b9c3f emitter suppor
 TASK-037 parent review. Confirm that validate_memory rejects every operand over 64 bytes, particularly tag 9 (unbounded aggregate destination let large offsets enter LDUR/STUR encoding). Mutate a captured wire image. The rustc encoder size() already caps at 64. Recheck earlier note about GPU1/2 Shr since current validator looks to reject it with s.aux == 128. Test bool arguments explicitly. For TASK-037 verify the three no_std adler2 exports plus internal function, state fixtures and paired constant, abort and bad-image cases. Exercise activation controls with new RUSTC_GPU_MEMORY.
 
 Forward-carried from TASK-037. Fresh-cache source prep via cargo info adler2@2.0.1 --registry crates-io is verified. For each of adler2 and state use runs/whole-memory-u8g5h5gf/NAME/record/request and compare with reply. Compute Sanitizer writes its banner to stdout, so use --log-file as documented. A packed constant tuple argument must be sliced by ABI component byte offset, including padding. Regressions should verify (7,42) -> 49. Body::caller_location_span and span_as_caller_location need a stable span-to-alloc map because reevaluating yields fresh allocation IDs.
+
+Fork 52ff6e01b. GX10 seeded final whole-gate-iqmsot8w and whole-memory-botb_aj5 exited 0. E-1f3cf020 and D-77ae79e4 record raw results, scope and earlier full regression, 46 malformed images rejected and 12288 vectors checked. Nine Compute Sanitizer replays matched. Prior stale worker and invalid flags rejected. Restored clean shallow fork with just setup. F-5937b4d7 transcribes P-24062ad4 post-run. Latest hardening focused on complete GPU1/2/3 stages. Deferred narrow paths per superseding scope, wide SwitchInt and custom targets remain unsupported. Parent and nested reviews GO per orchestrator.
 <!-- SECTION:NOTES:END -->

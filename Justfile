@@ -221,3 +221,8 @@ resident-opt: whole-worker
 [group('benchmarks')]
 whole-memory: whole-worker
     python3 candidates/whole-memory/check_memory.py
+
+# Stress all whole-rlib modes against LLVM, malformed inputs and CUDA sanitizers on GX10.
+[group('test')]
+whole-check: whole-worker
+    python3 candidates/whole-backend/harden.py

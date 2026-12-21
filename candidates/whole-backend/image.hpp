@@ -62,6 +62,25 @@ struct Image {
     exit(1);
 }
 inline bool width(U w) { return w == 1 || w == 8 || w == 16 || w == 32 || w == 64 || w == 128; }
+inline void validate_call(Image x, const Item &caller, const Ins &s) {
+    // A forward target may not yet have passed the main shape check.
+    if (s.width > 3 || s.other >= x.h().items)
+        fail("bad call");
+    const auto &callee = x.item(s.other);
+    if (callee.kind != 1 || callee.argc != s.width ||
+        Wide(callee.types) + callee.argc >= x.h().words ||
+        x.p[callee.types] != x.p[caller.types + s.dst])
+        fail("bad call return ABI");
+    for (U i = 0; i < s.width; ++i) {
+        const auto &a = s.args[i];
+        U w = x.p[callee.types + i + 1];
+        if (!width(w) || w > 64 ||
+            (a.tag == 0 && x.p[caller.types + a.a] != w) ||
+            (a.tag == 3 && w != 8) ||
+            (a.tag == 1 && (a.c || a.d || (w < 64 && ((Wide(a.b) << 32 | a.a) >> w)))))
+            fail("bad call parameter ABI");
+    }
+}
 #include "../whole-memory/image.hpp"
 // The local compiler owns type and alias checking. Validate all wire ranges before upload.
 inline size_t validate(Image x, size_t len) {
@@ -69,7 +88,7 @@ inline size_t validate(Image x, size_t len) {
         fail("short header");
     const auto &h = x.h();
     if ((h.magic != Stock && h.magic != Early && h.magic != Memory) || h.words != len || !h.items || h.items > 8192 ||
-        !h.ops || h.globals > h.items || len < 6 + 12 * h.items)
+        !h.cgus || !h.ops || h.globals > h.items || len < 6 + 12 * h.items)
         fail("bad header");
     size_t cursor = 6 + 12 * h.items, ops = 0;
     for (U i = 0; i < h.items; i++) {
@@ -108,7 +127,7 @@ inline size_t validate(Image x, size_t len) {
             continue;
         }
         for (U l = 0; l < d.locals; l++)
-            if (!width(x.p[d.types + l]))
+            if (!width(x.p[d.types + l]) || (l <= d.argc && x.p[d.types + l] > 64))
                 fail("invalid local type");
         U bb = 0;
         for (U pc = 0; pc < d.count; pc++) {
@@ -123,9 +142,10 @@ inline size_t validate(Image x, size_t len) {
             if (s.op > Copy && s.op < Return && s.aux == 128 && !(s.op >= And && s.op <= Shl) &&
                 s.op != Eq && s.op != Ne)
                 fail("unsupported wide operation");
-            if (s.op == Call && (s.width > 3 || s.other >= h.items || x.item(s.other).kind != 1 ||
-                                 x.item(s.other).argc != s.width))
-                fail("bad call");
+            if (s.op > Copy && s.op < Return &&
+                ((s.op < Eq && s.width != s.aux) || (s.op >= Eq && s.width == 128) ||
+                 ((s.op == Shl || s.op == Shr) && s.aux == 1)))
+                fail("incompatible operation widths");
             if ((s.op >= Goto && s.aux >= d.nblocks) || (s.op == Branch && s.other >= d.nblocks))
                 fail("bad successor");
             if (s.op >= Return) {
@@ -143,6 +163,8 @@ inline size_t validate(Image x, size_t len) {
                     (a.tag == 7 && (s.op != Copy || s.width != 128 || x.p[d.types + a.a] != 64)))
                     fail("bad slice operand");
             }
+            if (s.op == Call)
+                validate_call(x, d, s);
         }
         if (bb != d.nblocks)
             fail("missing terminator");

@@ -39,7 +39,11 @@ inline void validate_memory(Image x, const Item &f) {
         bound += n + a - 1;
         if (i <= f.argc) {
             U l = first_size(t), h = second_size(t), off = second_offset(t);
-            if ((n && !scalar(l)) || l > n || (h && (!scalar(h) || off < l || off + h > n)))
+            // rustc_abi::scalar_pair on AArch64: GPR scalar size equals
+            // alignment. The second component and final size include padding.
+            U pair_align = l > h ? l : h;
+            if ((n && !scalar(l)) || (h ? !scalar(h) || off != pair_align || n != 2 * pair_align
+                                         : l != n || off != 0))
                 fail("bad register ABI");
         }
     }
@@ -47,6 +51,10 @@ inline void validate_memory(Image x, const Item &f) {
         fail("memory frame limit");
     auto operand = [&](const Arg &a) {
         U n = bytes(a);
+        // A dereference has no enclosing local to bound its projections.
+        // Bound it before checking fields used as LDUR/STUR byte offsets.
+        if (n > 64)
+            fail("oversized memory operand");
         if (a.tag == 1) {
             if (n > 8)
                 fail("wide literal");
@@ -74,7 +82,7 @@ inline void validate_memory(Image x, const Item &f) {
             if (dst.tag < 8)
                 fail("non-place destination");
             if (s.op == Aggregate) {
-                if (Wide(s.aux) + s.width > (f.blocks - f.types - f.locals) / 6)
+                if (s.width > 8 || Wide(s.aux) + s.width > (f.blocks - f.types - f.locals) / 6)
                     fail("bad field list");
                 U registers = 0;
                 for (U i = 0; i < s.width; ++i) {

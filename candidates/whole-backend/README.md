@@ -93,3 +93,25 @@ limit is 250 locals and the image limit is 8,192 items and 64 MiB. There is
 no debug info, unwind table generation, register allocator beyond fixed
 temporary registers and spill slots, or cross-crate LTO. Selector and worker
 settings are experimental and should be used with fresh Cargo targets.
+
+## Stress checks
+
+After preparing the matched release pair, run `just whole-check` on GX10.
+The gate uses seed 520023 and retains the Rust source, expected output,
+responses, diagnostic logs and results in a new `runs/whole-gate-*` directory.
+Each mode compiles 64 exported functions calling a private helper. The
+integer modes exercise narrow calls in loops, boolean arguments and wide
+shifts with nonzero upper limbs. The memory mode writes through mutable
+slices. Each linked client runs 4,096 cases against the same-fork and
+pristine LLVM builds and a Python reference. The gate rejects altered
+requests and stale replies, checks compiler flags, compares repeated
+and serial layout replays, and requires identical responses under
+Compute Sanitizer memcheck, synccheck and racecheck.
+
+Use the built-in AArch64 GNU/Linux target, default frame options and a
+trusted local worker. This backend rejects custom LLVM arguments, passes
+and plugins, profiling, coverage and sanitizer instrumentation, patchable
+entries, stack-size metadata and stack protection. It supports neither
+custom target specifications nor downstream LTO consumers. The input
+validator checks framing, ranges and selected ABI invariants. It relies
+on rustc for well-typed MIR, valid memory accesses and initialization.
