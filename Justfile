@@ -266,3 +266,8 @@ whole-cargo: whole-worker
 [group('benchmarks')]
 whole-batch: whole-worker
     python3 candidates/whole-batch/measure_batch.py
+
+# Confirm clean cold and persistent whole-compiler builds on the frozen GX10 suite.
+[group('benchmarks')]
+whole-confirmation: whole-worker
+    python3 candidates/whole-confirmation/confirm.py
