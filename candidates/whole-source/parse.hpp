@@ -192,6 +192,7 @@ struct Parser : Cursor {
             else
                 fail_at();
         }
+        if (t == U32 && v >> 32) fail_at(Overflow);
         advance();
         return node(Literal, at, t, U(v), U(v >> 32));
     }

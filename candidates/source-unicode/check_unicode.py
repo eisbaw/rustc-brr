@@ -148,6 +148,29 @@ def edits(root, src, capture, expected):
             (baseline.parent/"reply").read_bytes() == (capture/"reply").read_bytes(),
             "disposable baseline differs from registry")
     log = dict(baseline=sha(unchanged))
+    path = work/"lib.rs"
+    sibling = work/"zz_inactive.rs"
+    sibling.write_text("invalid inactive Rust\n")
+    extra, _ = build(root, "inactive", path)
+    obj = reference.member(extra)
+    require(struct.unpack_from("<I", obj, obj.index(b"API4")+4)[0] == 0b10011,
+            "inactive sibling changed active module set")
+    sibling.unlink()
+    restored, _ = build(root, "without-inactive", path)
+    require((restored.parent/"request").read_bytes() == unchanged,
+            "removing sibling left stale inputs")
+    path.write_text("#![cfg_attr(all(), cfg(any()))]\n" + src.read_text())
+    build(root, "active-cfg", path, rejection="device rejected")
+    path.write_text(src.read_text())
+    # Keep both digests consistent so only structural validation can catch it.
+    obj = bytearray((capture/"reply").read_bytes()[:-16])
+    start, size = struct.unpack_from("<QQ", obj, 64*5+24)
+    symbol = next(i for i in range(start+24, start+size, 24)
+                  if obj[i+4] & 15 == 1 and obj[i+5] == 2 and obj[i+6] == 2)
+    struct.pack_into("<Q", obj, symbol+8, 2**64-1)
+    forged = root/"bad-data.reply"
+    forged.write_bytes(obj + model.digest(unchanged) + model.digest(obj))
+    build(root, "bad-data", path, stale=forged, rejection="wrong whole crate response")
     for label, path, old, new in [
             ("tables", work/"tables.rs", r"\u{aa}", r"\u{ab}"),
             ("template", template, "div half size 2", "div half size 02")]:
@@ -234,9 +257,39 @@ pub fn contains(c:char)->bool{super::lookup(c,DATA)}
         expected = bytes(48+int(chr(c) in values) for c in range(97, 123))
         library.consumer(archive, test, expected)
         observed[kind] = expected.decode()
+    original, module = src.read_text(), table.read_text()
+    for label, path, text in [
+        ("bad-root", src, "#![no_std] use"),
+        ("duplicate-method", src, original.replace("fn present(self)->bool;",
+                                                    "fn present(self)->bool;"*2)),
+        ("duplicate-table", table, module.replace("pub mod ops {",
+                                                   "pub mod ops { static DATA:&[char]=&[];")),
+    ]:
+        path.write_text(text)
+        build(root, label, src, rejection="device rejected")
+        path.write_text(original if path == src else module)
+    # Concurrent invalid bodies in the public method and module. The first
+    # error must agree across the serial and device schedules on every replay.
+    src.write_text(original.replace("ops::contains(self)", "ops::missing(self)"))
+    table.write_text(module.replace("super::lookup", "super::missing"))
+    build(root, "two-errors", src, rejection="device rejected")
+    invalid = root/"two-errors"
+    raw = (invalid/"request").read_bytes()
+    expected = (invalid/"reply").read_bytes()
+    for worker in [WORKER.with_name("source-flat"), WORKER, WORKER]:
+        actual = subprocess.check_output([worker], input=raw, env=check.env_for(root), timeout=60)
+        require(actual == expected and expected[:4] == b"HIR!", "unstable bundle diagnostic")
+    src.write_text(original)
+    table.write_text(module)
     malformed = root/"bad.tmpl"
     malformed.write_text("binary_search_by T F is_ok\n" + "apply cmp F 0\n"*11 + "goto missing\n")
     build(root, "bad-label", src, malformed, rejection="device rejected")
+    malformed.write_text("binary_search_by T F is_ok\ngoto use\nlabel skipped\ninit x 1\n"
+                         "goto use\nlabel use\nbranch x eq 1 hit miss\n"
+                         "label hit\nreturn true\nlabel miss\nreturn false\n")
+    build(root, "uninitialized", src, malformed, rejection="device rejected")
+    malformed.write_text("binary_search_by T F is_ok\n" + "init x 1\n"*95 + "return true\n")
+    build(root, "operation-limit", src, malformed, rejection="device rejected")
     # Four of every declaration family require 28 slots. Capacity is 24.
     def repeat(text):
         for i in range(4):
@@ -254,10 +307,11 @@ pub fn contains(c:char)->bool{super::lookup(c,DATA)}
                      "".join(repeat(ops.rsplit("}", 1)[0].replace("VALUES", "'a'"))) + "}")
     subprocess.run([control.RUSTC, src, "--crate-type=lib", "--out-dir", root], check=True)
     build(root, "capacity", src, rejection="device rejected")
-    for case in ("capacity", "bad-label"):
+    for case in ("capacity", "bad-label", "uninitialized", "operation-limit", "bad-root"):
         out = root/case
-        log = out/"memcheck.log"
-        result = subprocess.run(["compute-sanitizer", "--tool", "memcheck",
+        tool = "initcheck" if case == "bad-root" else "memcheck"
+        log = out/(tool + ".log")
+        result = subprocess.run(["compute-sanitizer", "--tool", tool,
                                  "--error-exitcode", "42", "--log-file", log, WORKER],
                                 input=(out/"request").read_bytes(), capture_output=True, timeout=90)
         require(not result.returncode and b"ERROR SUMMARY: 0 errors" in log.read_bytes()

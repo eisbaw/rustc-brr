@@ -43,7 +43,7 @@ struct Service {
             lock.lock();
         auto begin = now();
         U magic = words[0], size = h.bytes;
-        auto [obj, request, hash] = compile(arena, words, h.flags);
+        auto [obj, request, hash] = compile(arena, words, h.flags, h.nonce);
         auto complete = now();
         if (serial)
             lock.unlock();

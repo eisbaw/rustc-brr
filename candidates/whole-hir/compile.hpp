@@ -9,9 +9,10 @@ struct Value {
 struct Binding {
     Value place;
     U writable, level;
+    Arg constant;
 };
 struct Flow {
-    U initialized, written, moved;
+    U initialized, written, moved, unreachable;
     __device__ void join(Flow rhs) {
         initialized &= rhs.initialized;
         written |= rhs.written;
@@ -31,6 +32,20 @@ __device__ inline bool reference(U t) { return t == Shared || t == Unique; }
 __device__ inline U size(U t) { return (t == Bool || t == U8) ? 1 : t == U16 ? 2 : t == U32 ? 4 : t == Unit ? 0 : 8; }
 __device__ inline Value unit() { return {Unit, {}}; }
 __device__ inline Arg indirect(Value ref) { return {9, ref.arg.a, 0, 0, 8}; }
+
+// For raw source there is no host MIR arithmetic-overflow lint. Check
+// straight-line unsigned expressions at each intermediate width.
+__device__ inline bool fold(U op, U type, Arg x, Arg y, Arg &result) {
+    Wide a = (Wide(x.b) << 32) | x.a, b = (Wide(y.b) << 32) | y.a;
+    Wide limit = type == U32 ? 0xffffffffu : ~Wide(0);
+    if ((op == 1 && a > limit - b) || (op == 2 && a < b) ||
+        (op == 3 && b && a > limit / b))
+        return false;
+    Wide v = op == 1 ? a + b : op == 2 ? a - b : op == 3 ? a * b :
+             op == 4 ? a & b : op == 5 ? a | b : a ^ b;
+    result = {1, U(v), U(v >> 32), 0, size(type)};
+    return true;
+}
 
 struct Builder {
     Item &f;
@@ -83,6 +98,12 @@ __global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_
     Frame *frames = scratch + def.first;
     Binding bindings[32]{};
     Flow flow{};
+    auto forget_conditional_values = [&](Flow before) {
+        if (source_prefix)
+            for (U j = 0; j < 32; ++j)
+                if (bindings[j].writable || !(before.initialized & (1u << j)))
+                    bindings[j].constant = {};
+    };
     U level = 0, reserved = 0, current = def.count;
     auto reject = [&](U code) {
         // The lowest source function wins independently of scheduling.
@@ -117,7 +138,9 @@ __global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_
         auto value = [&](U child) { return child ? frames[child - 1].value : unit(); };
         auto access = [&](U key) -> U {
             U bit = 1u << key;
-            if (reserved & bit) return Overlap;
+            // A two-phase implicit call reborrow permits reading the place
+            // while evaluating later arguments, up to call activation.
+            if ((reserved & bit) && n.kind != Load) return Overlap;
             if (flow.moved & bit) return Moved;
             return flow.initialized & bit ? 0u : Uninitialized;
         };
@@ -136,6 +159,10 @@ __global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_
             Value place = bindings[n.a].place;
             bool load = n.kind == Load;
             if (load && !reference(place.type)) return reject(Mismatch);
+            if (!load && bindings[n.a].constant.tag == 1) {
+                result = {place.type, bindings[n.a].constant};
+                break;
+            }
             if (!load && reference(place.type)) {
                 if (!fr.parent) return reject(Unsupported);
                 U parent = tree.node(def, fr.parent).kind;
@@ -172,20 +199,10 @@ __global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_
             }
             if (!integer(left.type) && !(left.type == Bool && n.a >= 4))
                 return reject(Mismatch);
-            // The raw-source path cannot rely on rustc's host overflow lint.
-            // Evaluate literal-only subtrees so nested arithmetic is checked
-            // at every intermediate result in the inferred unsigned width.
             Arg right = value(n.c).arg;
-            if (source_prefix && n.a <= 6 && left.arg.tag == 1 && right.tag == 1) {
-                Wide a = (Wide(left.arg.b) << 32) | left.arg.a;
-                Wide b = (Wide(right.b) << 32) | right.a;
-                Wide limit = left.type == U32 ? 0xffffffffu : ~Wide(0);
-                if ((n.a == 1 && a > limit - b) || (n.a == 2 && a < b) ||
-                    (n.a == 3 && b && a > limit / b))
-                    return reject(12);
-                Wide folded = n.a == 1 ? a + b : n.a == 2 ? a - b : n.a == 3 ? a * b :
-                              n.a == 4 ? a & b : n.a == 5 ? a | b : a ^ b;
-                result = {left.type, {1, U(folded), U(folded >> 32), 0, size(left.type)}};
+            if (source_prefix && !flow.unreachable && n.a <= 6 && left.arg.tag == 1 && right.tag == 1) {
+                result.type = left.type;
+                if (!fold(n.a, left.type, left.arg, right, result.arg)) return reject(12);
                 break;
             }
             result = mir.local(n.a < 7 ? left.type : Bool);
@@ -207,6 +224,7 @@ __global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_
             bindings[n.a] = {place, n.c, level};
             if (n.d) {
                 mir.copy(place.arg, value(n.d).arg);
+                if (source_prefix) bindings[n.a].constant = value(n.d).arg;
                 flow.initialized |= 1u << n.a;
                 flow.written |= 1u << n.a;
             }
@@ -234,6 +252,13 @@ __global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_
                 flow.written |= 1u << n.a;
             }
             Arg dst = store ? indirect(local.place) : local.place.arg;
+            if (source_prefix && !store && !flow.unreachable) {
+                Arg rhs = value(n.b).arg;
+                auto &known = bindings[n.a].constant;
+                if (!n.c) known = rhs;
+                else if (known.tag != 1 || rhs.tag != 1) known = {};
+                else if (!fold(n.c, type, known, rhs, known)) return reject(12);
+            }
             if (!n.c)
                 mir.copy(dst, value(n.b).arg);
             else if (integer(type) || (type == Bool && n.c >= 4))
@@ -268,6 +293,8 @@ __global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_
             bool loop = n.kind == While;
             if (fr.step == 0) {
                 fr.step++;
+                // Never carry mutable facts across a backedge or fork.
+                forget_conditional_values(flow);
                 if (loop) {
                     ++level;
                     mir.emit({Goto, 0, 0, f.nblocks});
@@ -279,6 +306,7 @@ __global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_
             if (fr.step == 1) {
                 fr.step++;
                 fr.incoming = flow;
+                if (value(n.a).arg.tag == 1 && !value(n.a).arg.a) flow.unreachable = 1;
                 fr.patch = mir.emit({Branch, 0, 0, f.nblocks, 0,
                                      {value(n.a).arg, {1, 1, 0, 0, 1}}});
                 mir.block();
@@ -290,6 +318,8 @@ __global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_
                 // The condition runs at least once, but the body can be skipped.
                 --level;
                 flow.join(fr.incoming);
+                flow.unreachable = fr.incoming.unreachable;
+                forget_conditional_values(fr.incoming);
                 mir.emit({Goto, 0, 0, fr.head});
                 mir.body[fr.patch].other = mir.block();
                 break;
@@ -298,6 +328,8 @@ __global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_
                 fr.step++;
                 fr.then_flow = flow;
                 flow = fr.incoming;
+                forget_conditional_values(fr.incoming);
+                if (value(n.a).arg.tag == 1 && value(n.a).arg.a) flow.unreachable = 1;
                 Value yes = value(n.b);
                 fr.value = mir.local(yes.type);
                 mir.copy(fr.value.arg, yes.arg);
@@ -312,6 +344,8 @@ __global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_
             result = fr.value;
             mir.copy(result.arg, value(n.c).arg);
             flow.join(fr.then_flow);
+            flow.unreachable = fr.incoming.unreachable;
+            forget_conditional_values(fr.incoming);
             mir.emit({Goto, 0, 0, f.nblocks});
             mir.body[fr.patch].aux = mir.block();
             break;

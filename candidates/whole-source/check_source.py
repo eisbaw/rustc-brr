@@ -1,5 +1,6 @@
 """Prove the rustc source dispatch enters the GPU before host parsing."""
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -25,7 +26,7 @@ PREFIX = "g09warehouse_"
 TRIP = "CPU compiler entry forbidden"
 
 
-def build(root, mode, src, *, gpu=True, record=False, error=None, stale=None, extra=()):
+def build(root, mode, src, *, gpu=True, record=False, error=None, stale=None, extra=(), timeout=120):
     folder = root / mode
     folder.mkdir()
     obj = folder / "module.o"
@@ -43,7 +44,7 @@ def build(root, mode, src, *, gpu=True, record=False, error=None, stale=None, ex
     else:
         command.append("-Zcross-crate-inline-threshold=never")
     start = time.monotonic_ns()
-    run = subprocess.run(command, env=env, capture_output=True, timeout=120)
+    run = subprocess.run(command, env=env, capture_output=True, timeout=timeout)
     ns = time.monotonic_ns() - start
     log = run.stderr.decode()
     (folder / "stderr").write_text(log)
@@ -168,13 +169,29 @@ def file_and_object_guards(root, capture):
     src.write_bytes(b" " * (256 * 1024 + 1))
     build(root, "over-limit", src, record=True, error="up to 256 KiB")
     require(not (root / "over-limit/request").exists(), "oversized source dispatched")
+    fifo = root / "pipe.rs"
+    os.mkfifo(fifo)
+    link = root / "link.rs"
+    link.symlink_to(fifo)
+    for path in (fifo, link):
+        build(root, path.stem, path, record=True, error="expected regular source file", timeout=3)
+        require(not (root/path.stem/"request").exists(), "FIFO dispatched")
 
     # Use the exact input from the capture. Rebind the receipt after each ELF corruption.
     raw = (capture / "request").read_bytes()
     src.write_bytes(raw[33:33 + struct.unpack_from("<I", raw, 8)[0]])
+    normal = (capture / "reply").read_bytes()[:-16]
+    text_size, = struct.unpack_from("<Q", normal, 160)
+    rela, n = struct.unpack_from("<QQ", normal, 64*4+24)
+    sym, size = struct.unpack_from("<QQ", normal, 64*5+24)
+    require(n >= 24 and size >= 48, "missing relocation witness")
     for key, offset, value in [("machine", 18, 0), ("text-flags", 136, 2),
-                               ("section-size", 160, 2**64 - 1), ("section-order", 216, 0)]:
-        obj = bytearray((capture / "reply").read_bytes()[:-16])
+                               ("section-size", 160, 2**64 - 1), ("section-order", 216, 0),
+                               ("symbol-extent", sym+32, 2**64-1),
+                               ("symbol-name", sym+24, 2**32-1),
+                               ("reloc-offset", rela, text_size),
+                               ("reloc-symbol", rela+8, ((size//24)<<32) | 283)]:
+        obj = bytearray(normal)
         struct.pack_into("<Q", obj, offset, value)
         reply = root / (key + ".reply")
         reply.write_bytes(obj + check_hir.digest(raw) + check_hir.digest(obj))
@@ -201,6 +218,10 @@ def negatives(root, valid):
         "prelude": ("pub fn f(None:u64)->u64{None}", 9),
         "nested": ("pub fn f()->u64{(1u64-1)-1}", 12),
         "underflow": ("pub fn f()->u64{0u64-1}", 12),
+        "let-overflow": ("pub fn f()->u64{let x=0u64; x-1}", 12),
+        "assignment": ("pub fn f()->u64{let mut x=1u64; x-=1; x-1}", 12),
+        "compound": ("pub fn f()->u64{let mut x=0u64; x-=1; x}", 12),
+        "branch": ("pub fn f(b:bool)->u64{let x=0u64; if b{x-1}else{0}}", 12),
         "overflow": ("pub fn f()->u64{18446744073709551616}", 12),
     }
     for key, (source, code) in cases.items():
@@ -220,6 +241,15 @@ def negatives(root, valid):
     build(root, "bad-flags", src, record=True, extra=["-Cpanic=abort"], error="expected FILE")
     require(not (root / "bad-flags/request").exists(), "unexpected dispatch")
     build(root, "stale", src, stale=valid, error="wrong whole crate response")
+    for key, source in {
+        "reservation": "fn f(p:&mut u64,x:u64){*p=x;} pub fn g(p:&mut u64){f(p,*p);}",
+        "unreachable": "pub fn f()->u64{if false {0u64-1}else{0u64}}",
+    }.items():
+        src.write_text(source)
+        folder = root / key
+        folder.mkdir()
+        build(folder, "stock", src, gpu=False)
+        build(folder, "gpu", src)
     for key, source in {"generic": "pub fn f<T>(x:T)->T{x}",
                         "depth": "pub fn f()->u64{" + "(" * 100 + "1" + ")" * 100 + "}",
                         "catalog": "".join(f"fn f{i}(){{}}\n" for i in range(2049)),

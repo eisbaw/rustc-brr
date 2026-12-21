@@ -186,21 +186,22 @@ struct Compiler {
         return obj;
     }
 
-    void report(U flags) const {
+    void report(U flags, Wide nonce, Wide request) const {
         U policy = (flags & ipc::PassBits) >> ipc::PassShift;
         if (policy || (flags & ipc::Probe)) {
             auto &s = stats;
             fprintf(stderr,
                     "CPU ssa mask=%u inlined=%u promoted=%u propagated=%u erased=%u "
                     "threaded=%u reduced=%u fallthrough=%u reordered=%u direct=%u spills=%u "
-                    "frames=%u largest=%u\n",
+                    "frames=%u largest=%u nonce=%llu request=%016llx\n",
                     policy, s.inlined, s.promoted, s.propagated, s.erased, s.threaded, s.reduced,
-                    s.fallthrough, s.reordered, s.direct, s.spills, s.frame, s.largest);
+                    s.fallthrough, s.reordered, s.direct, s.spills, s.frame, s.largest,
+                    (unsigned long long)nonce, (unsigned long long)request);
         }
     }
 };
 
-Result compile(Arena &arena, std::vector<U> &words, U flags) {
+Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
     auto begin = ipc::now();
     arena.cursor = 0;
     Wide request = digest(words.data(), words.size() * sizeof(U));
@@ -224,7 +225,7 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
     auto frontend = ipc::now();
     auto *obj = c.run(flags, arena.resident);
     auto end = ipc::now();
-    c.report(flags);
+    c.report(flags, nonce, request);
     fprintf(stderr, "CPU flat request=%016llx frontend_us=%lld backend_us=%lld used=%zu\n",
             (unsigned long long)request, (long long)(frontend - begin), (long long)(end - frontend),
             arena.cursor);

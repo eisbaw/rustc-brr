@@ -358,10 +358,10 @@ struct Lower : Selector {
                 // area is above the frame and saved register pairs.
                 if (load) {
                     get(a, 9, n, off);
-                    access(false, 9, 29, n, 8 * (r - 8));
+                    access(false, 9, 31, n, 8 * (r - 8));
                 } else {
                     out.constant(10, caller, 0);
-                    out.emit(0x8b0a03aa); // add x10,x29,x10
+                    out.emit(0x8b2a63ea); // add x10,sp,x10,UXTX
                     access(true, 9, 10, n, 8 * (r - 8));
                     if (abi == 0x10001 || (off && (abi & 0x40000)))
                         out.narrow(9, 1);
@@ -390,7 +390,7 @@ struct Lower : Selector {
     __device__ void result(Arg d, U abi, bool outgoing) {
         if (abi == Indirect) {
             if (outgoing) {
-                access(true, 13, 29, 8, 32);
+                access(true, 13, 31, 8, 32);
                 addr(d);
                 copy_mem(13, 15, bytes(d));
             } else {
@@ -410,7 +410,7 @@ struct Lower : Selector {
             for (U j = 0; j < bytes(a);) {
                 U n = chunk(bytes(a) - j);
                 get(a, 9, n, j);
-                access(false, 9, 29, n, 48 + scratch);
+                access(false, 9, 31, n, 48 + scratch);
                 j += n;
                 scratch += n;
             }
@@ -421,7 +421,7 @@ struct Lower : Selector {
             auto &v = part(x, s.aux, i);
             for (U j = 0; j < bytes(v.value);) {
                 U n = chunk(bytes(v.value) - j);
-                access(true, 9, 29, n, 48 + scratch);
+                access(true, 9, 31, n, 48 + scratch);
                 access(false, 9, 15, n, v.offset + j);
                 j += n;
                 scratch += n;
@@ -569,7 +569,7 @@ struct Lower : Selector {
             call(wide_symbol(x, target == ~0u ? x.runtime(2) : target & 0x7fffffff));
             out.emit(0xd4200000);
         } else {
-            access(false, 0, 29, 8, 40);
+            access(false, 0, 31, 8, 40);
             branch(target - 1);
         }
     }
@@ -584,9 +584,9 @@ struct Lower : Selector {
             out.save(regs.saved);
             adjust(frame, true);
             out.emit(0xa9017bfd);
-            out.emit(0x910003fd);
+            out.emit(0x910043fd); // add x29,sp,#16 (saved FP/LR)
             if (ret == Indirect)
-                access(false, 8, 29, 8, 32);
+                access(false, 8, 31, 8, 32);
             arguments(x.p[f.types + f.locals + 1], f.argc, false, frame + 16 * regs.saved);
         }
         out.entry = out.n;
@@ -619,7 +619,7 @@ struct Lower : Selector {
                 call(wide_symbol(x, s.other));
             return;
         case Resume:
-            access(true, 0, 29, 8, 40);
+            access(true, 0, 31, 8, 40);
             call(wide_symbol(x, s.other));
             out.emit(0xd4200000);
             return;

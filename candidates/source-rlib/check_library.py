@@ -197,6 +197,7 @@ def negatives(root, source, capture):
         fail("old-profile", "wrong whole crate response",
              extra=["-Ccodegen-units=2"], stale=capture/"reply")
         fail("old-id", "wrong whole crate response", extra=["-Cmetadata=alternate"], stale=capture/"reply")
+        fail("metadata-hash", "requires native", extra=["-Zmetadata-crate-hash=no"])
         fail("trip", "CPU crate parsing forbidden", mode="trip")
         broken = fail("broken", "device rejected", invalid, record=True)
         require((broken/"reply").read_bytes()[:4] == b"HIR!", "not a device diagnostic")

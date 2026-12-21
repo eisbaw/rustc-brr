@@ -1,5 +1,6 @@
 """Causal checks for Cargo freshness, interface changes and request identity."""
 import os
+from collections import Counter
 from pathlib import Path
 import shutil
 import subprocess
@@ -36,6 +37,14 @@ def must_reject(test, reason):
     raise RuntimeError(f"mutation passed: {reason}")
 
 
+def reconcile(service, builds):
+    def key(r):
+        return r["nonce"], r["request"], r["object"]
+
+    physical = Counter(key(r) for row in builds for r in row.get("physical", {}).values())
+    require(physical == Counter(map(key, service.rows())), "unaccounted physical request")
+
+
 def frozen(root, *, worker=check.WORKER):
     root.mkdir()
     out = {}
@@ -48,6 +57,7 @@ def frozen(root, *, worker=check.WORKER):
             delta = corpus.edit(work,FROZEN,case)
             edited = build(group,"edited",work,target,FROZEN,delta,server,dirty=dirty)
             clean = build(group,"clean",work,group/"new",FROZEN,delta,server)
+        reconcile(server, [prime, noop, edited, clean])
         stock = build(group,"stock",work,group/"ref",FROZEN,delta)
         require(prime["binary"] == noop["binary"] != edited["binary"] == clean["binary"],case)
         require(prime["objects"] == edited["objects"] == clean["objects"],"rebuilt dependencies")
@@ -79,6 +89,7 @@ def replace(root):
                 must_reject(s.check_identity, "resident compiler replaced")
                 moved.replace(server)
         out[case] = row
+        reconcile(s, [row])
     require(out["prime"]["server"] == out["restart"]["server"] != out["replace"]["server"]
             and len({r["client"] for r in out.values()}) == 1, "invalid replacement")
     # Cargo must also detect a same-path change to the client itself.
@@ -189,14 +200,23 @@ def generated(root, *, worker=check.WORKER):
         lib.write_text(lib.read_text().replace("x ^ 0", "x ^ 5", 1))
         values[0] ^= 5
         run("private",{name,GENERATED})
+        archive, = (target/"release/deps").glob("libmodel00-*.rlib")
+        private = member(archive)
+        require(private != original, "private member unchanged")
         require(slow["objects"][name] != out["private"]["objects"][name], "private edit ignored")
         clean("private")
+        out["stale-body"] = stale(root/"stale-body",work,root/"bad-body",original)
         lib.write_text(lib.read_text().replace("model_1(mut x:u64, mut n:usize)",
                                                "model_1(mut x:u64, mut n:u32)"))
         run("broken",{name},fail=True)
         clean("broken",True)
         out["stock-rejection"] = stock_client(root,work,values,broken=True,worker=worker)
         out["stale"] = stale(root/"stale",work,root/"bad-target",original)
+        out["stale-private"] = stale(root/"stale-private",work,root/"bad-private",private)
+        require(out["stale"]["request"] == out["stale-private"]["request"],
+                "stale tests used different request identities")
+        require(out["stale"]["request"] != out["stale-body"]["request"],
+                "signature change kept stale request identity")
         driver.write_text(driver.read_text().replace("model00::model_1,",
             "(|x,n| model00::model_1(x,n as u32)) as fn(u64,usize)->u64,"))
         run("repair",{GENERATED})
@@ -207,4 +227,5 @@ def generated(root, *, worker=check.WORKER):
         run("last",set())
         require(out["repair"]["objects"][name] != out["private"]["objects"][name],
                 "stale repaired interface")
+    reconcile(s, out.values())
     return out

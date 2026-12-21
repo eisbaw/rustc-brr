@@ -59,7 +59,9 @@ general Rust source parsing remain outside this path.
   rustc and CGU placements with matched LLVM. Only the diagnostic LLVM build
   uses `-Cno-prepopulate-passes -Zinline-llvm=no` to retain symbols. Compare
   every text definition, import and FDE with the captured device object and
-  check final text offsets and all nonrelocated instruction bytes. The linker
+  check final text offsets and all nonrelocated instruction bytes. Resolve
+  direct calls, ADRP/ADD pairs, relaxed ADR and local-exec TLS patches
+  against the final symbol, PLT and constant locations. The linker
   may retain private std copies under the same name elsewhere.
 * Disposable executable copies trap independently at process entry,
   `lang_start` and Rust main. The harness must reject a missing dispatch,

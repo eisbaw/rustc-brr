@@ -208,9 +208,10 @@ struct Facts {
         else if (s.op == Aggregate && (x.h().magic != WideMir || !s.other)) {
             for (U j = 0; j < s.width; j++) {
                 auto &p = x.h().magic == WideMir ? wide::part(x, s.aux, j) : field(x, f, s.aux + j);
-                if (a.b == p.offset && bytes(p.value) == bytes(a))
+                if (a.b == p.offset && bytes(p.value) == bytes(a)) {
+                    if (value.tag) return; // multiple fields cover the same bytes
                     value = p.value;
-                else if (a.b < p.offset + bytes(p.value) && p.offset < a.b + bytes(a))
+                } else if (a.b < p.offset + bytes(p.value) && p.offset < a.b + bytes(a))
                     return;
             }
         } else

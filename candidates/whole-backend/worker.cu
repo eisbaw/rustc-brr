@@ -55,7 +55,7 @@ struct Result {
     const Object *obj;
     Wide request, digest;
 };
-Result compile(Arena &arena, std::vector<U> &words, U flags) {
+Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
     Header h;
     memcpy(&h,words.data(),sizeof(h));
     if (h.words != words.size()) fail("wrong word count");
@@ -326,10 +326,11 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
         memcpy(&s,reply+capacity+base_counters,sizeof(s));
         fprintf(stderr, "GPU ssa mask=%u inlined=%u promoted=%u propagated=%u erased=%u "
                 "threaded=%u reduced=%u fallthrough=%u reordered=%u direct=%u spills=%u "
-                "frames=%u largest=%u extra_bytes=%zu\n",
+                "frames=%u largest=%u extra_bytes=%zu nonce=%llu request=%016llx\n",
                 policy,s.inlined,s.promoted,s.propagated,s.erased,s.threaded,s.reduced,
                 s.fallthrough,s.reordered,s.direct,s.spills,s.frame,s.largest,
-                sizeof(s)+(summaries ? h.items*sizeof(Ins):0));
+                sizeof(s)+(summaries ? h.items*sizeof(Ins):0),
+                (unsigned long long)nonce, (unsigned long long)request);
     }
     Wide receipt[] = {request, digest(&obj->header, obj->size)};
     fprintf(stderr,

@@ -63,6 +63,18 @@ fn memory(x: u64) -> u64 {
         std::ptr::write_bytes(p.add(2), 4, 1);
     }
     assert!(a[1] == 12 && a[2] == 0x0404040404040404 && a[3] == 13);
+    let mut words = [x as u16, 2, 3, 4];
+    unsafe {
+        let p = words.as_mut_ptr();
+        std::ptr::copy(p, p.add(1), 3);
+        std::ptr::copy(p.add(1), p, 2);
+        std::ptr::write_bytes(p.add(2), 0x5a, 1);
+        std::ptr::write_bytes(p, 0, 0);
+        std::ptr::copy(p, p.add(1), 0);
+        std::ptr::copy(p.cast::<()>(), p.cast::<()>(), 8);
+        std::ptr::write_bytes(p.cast::<()>(), 1, 8);
+    }
+    assert!(words[0] == x as u16 && words[1] == 2 && words[2] == 0x5a5a && words[3] == 3);
     a[0]
 }
 

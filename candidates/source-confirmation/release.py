@@ -339,7 +339,9 @@ def build(
             else set(selected) & {x.replace("-", "_") for x in rebuilt}
         )
         row["events"] = service.completed(offset + len(expected))[offset:]
-        row["counts"] = flat.counters((service.path / "stderr").read_text()[previous:], mode)
+        row["counts"] = flat.counters(
+            (service.path / "stderr").read_text()[previous:], mode, row["events"]
+        )
         require(
             len(row["counts"]) == len(expected - {tiny.LIB})
             and all(dict(c)["mask"] == mask for c in row["counts"]),

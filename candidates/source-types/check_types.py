@@ -120,12 +120,29 @@ def negatives(root, src, obj, inv, reference, request):
     root.mkdir()
     events = []
     text = src.read_text()
+    for label, code, error, source in [
+        ("generic-add", 1, "E0369", "fn f<T: Copy>(a:T,b:T)->T { a+b } "
+         "pub fn g(a:u32,b:u32)->u32 { f(a,b) }"),
+        ("inactive", 1, "E0308", "fn dead()->u32{true} pub fn g(a:u32)->u32{a}"),
+        ("inactive-width", 12, "out of range", "fn dead()->u32{4294967296u32} "
+         "pub fn g(a:u32)->u32{a}"),
+        ("move", 3, "E0382", "#[repr(u8)] pub enum E{A=0,B=1} fn take(a:E,b:E)->E{a} "
+         "pub fn bad(e:E)->E{take(e,e)}"),
+    ]:
+        bad = root / (label + ".rs")
+        bad.write_text("#![no_std] " + source)
+        library.build(root, label + "-stock", bad, mode="stock", error=error, emit="metadata")
+        rejected = library.build(root, label, bad, error="device rejected", types=True, record=True)
+        require(f"code={code}\n" in (rejected / "stderr").read_text(), label)
+        events.append(label)
     for label, code, modified in [
         ("type", 1, text.replace("pair(a, b, second)", "pair(a, second, second)", 1)),
         ("tag", 11, text.replace("Empty = 7", "Empty = 1")),
         ("shadow", 6, "#![no_std]\n#[repr(u8)] pub enum u32 { A(u8)=1, B=2 } "
          "pub fn test(a:u32,b:bool)->bool { b }"),
         ("bound", 6, "#![no_std]\nfn f<Copy: Copy>(a:Copy)->Copy{a} pub fn g(a:u8)->u8{f(a)}"),
+        ("no-root", 9, "#![no_std] fn f()->u32{0u32}"),
+        ("too-many", 7, "#![no_std] " + "".join(f"pub fn f{i}(a:u64)->u64{{a}}" for i in range(129))),
     ]:
         bad = root / (label + ".rs")
         bad.write_text(modified)
@@ -150,6 +167,29 @@ def negatives(root, src, obj, inv, reference, request):
     for metadata in (False, True):
         library.build(root, f"reply-{metadata}", src, metadata=metadata, types=True, stale=bad,
                       error="invalid device variant")
+    # Mutate both signatures in lockstep. Agreement between them cannot make
+    # a mutable pointer legal for the typed value-only protocol.
+    simple = root / "simple.rs"
+    simple.write_text("#![no_std] fn grid(x:u64)->u64{x} pub fn id(x:u64)->u64{x}")
+    path, _ = library.build(root, "simple", simple, types=True, record=True)
+    raw, receipt = library.receipt(path.parent, simple, b"SRC3")
+    start = struct.unpack_from("<Q", receipt, 64*6+24)[0] + 1
+    end = receipt.index(b"\0", start)
+    require(receipt[start+37] == receipt[end+11] == ord("3"), "argument tag moved")
+    for label, changes in [
+        ("mutable", [(start+37, b"6"), (end+11, b"6")]),
+        ("parent", [(end+24, bytes(4))]),
+        ("subst", [(end+20, struct.pack("<I", 3))]),
+        ("key-overflow", [(end+16, struct.pack("<I", 128))]),
+        ("mid-name", [(end+1, f"{simple.read_bytes().index(b'grid')+2:08x}".encode())]),
+    ]:
+        altered = bytearray(receipt[:-16])
+        for offset, value in changes:
+            altered[offset:offset+len(value)] = value
+        bad = root / (label + ".reply")
+        bad.write_bytes(altered + model.digest(raw) + model.digest(altered))
+        library.build(root, label, simple, types=True, stale=bad, error="invalid device interface")
+        events.append(label)
     return events
 
 

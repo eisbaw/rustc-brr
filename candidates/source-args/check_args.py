@@ -174,8 +174,7 @@ def captured(root, work, mask):
             require(graph.member(archive) == obj.read_bytes(), "substituted archive")
         owner = owners[name] = Ownership(obj, probes[0] if name == PICO else "main")
         owner.request = rec["request"]
-        owner.counters = one((directory / "metrics").read_text(), "ssa")
-        del owner.counters["extra_bytes"]
+        owner.counters = resident.verified_counter(one((directory / "metrics").read_text(), "ssa"), rec)
         require(rec["object"] == owner.obj, "wrong object")
         item = owner.audit(
             directory,
@@ -229,6 +228,14 @@ def reject_slots(folder, request):
             (value, trial.returncode, trial.stderr),
         )
         results[value] = trial.returncode
+    words[slot] = 32
+    first = words[slot - 1]
+    words[first + 3] ^= 8  # field.offset, then receiver tag, local, byte offset
+    trial = subprocess.run([check.WORKER], input=words.tobytes(), env=check.env_for(folder),
+                           capture_output=True, timeout=60)
+    require(trial.returncode > 0 and not trial.stdout and b"virtual receiver ABI" in trial.stderr,
+            ("mismatched receiver", trial.returncode, trial.stderr))
+    results["receiver"] = trial.returncode
     return results
 
 
@@ -407,9 +414,9 @@ def build(
                     for line in (service.path / "stderr").read_text().splitlines()
                     if line.startswith(("CPU ssa ", "GPU ssa "))
                 ]
-                row["ssa"] = stats[-2:]
+                row["ssa"] = [resident.verified_counter(r, events[name])
+                              for name, r in zip(NATIVE, stats[-2:], strict=True)]
                 for name, counters in zip(NATIVE, row["ssa"], strict=True):
-                    counters.pop("extra_bytes", None)
                     require(
                         counters == owners[name].counters, f"optimizer schedule differs for {name}"
                     )

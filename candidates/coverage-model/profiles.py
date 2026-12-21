@@ -98,9 +98,15 @@ exec "$@"
     result = reduce(units, data, cargo_start//1000, wall//1000, launch, selected,
                     worker=worker, origin=mono//1000+launch)
     if gpu:
+        shifted = {key: dict(value) for key, value in worker.items()}
+        for field in ("sent", "accepted", "received", "begin", "complete", "finish"):
+            shifted[SELECTED[0]][field] += wall // 1000
         result["mutations"] = dict(missing_dispatch=reject(
             "physical request count", "physical request mismatch",
-            lambda: confirm.verify_service(row, service.rows()[:1], (folder/"cargo.stderr").read_text())))
+            lambda: confirm.verify_service(row, service.rows()[:1], (folder/"cargo.stderr").read_text())),
+            shifted_worker=reject("shifted dispatch", "physical request outside",
+                lambda: reduce([u.copy() for u in units], data, cargo_start//1000, wall//1000,
+                               launch, selected, worker=shifted, origin=mono//1000+launch)))
     elif selected:
         result["mutations"] = dict(shifted_clock=reject(
             "shifted epoch", "misaligned",

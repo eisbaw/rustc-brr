@@ -58,7 +58,8 @@ and compiler diagnostics are outside the measured builds.
 [The Cargo checks](../source-cargo/README.md) verify physical requests,
 archive members, active raw inputs and ordinary Rust consumers. Both
 schedules must agree on request fingerprints, complete object hashes,
-per-build multisets of transformation counts and linked binary hashes.
+transformation counts bound to each physical nonce and input fingerprint,
+and linked binary hashes.
 The full optimizer uses mask 31. Mask 0 parity is a separate correctness
 gate with no timing claim. A missing register pass on the same
 frame must break parity. Direct replays compare the entire response

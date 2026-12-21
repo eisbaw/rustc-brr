@@ -80,9 +80,10 @@ three arguments and 32 binding IDs per function including shadowed names.
 
 This implementation cannot replace rustc for language validation.
 Inference is directional and some legal reborrows are rejected.
-Unsigned arithmetic in literal-only subexpressions is checked at each
-intermediate result. Overflow after propagation through let bindings or
-control flow can still escape the check. Rust lint and diagnostic parity
+Unsigned arithmetic is checked at intermediate results in literal
+expressions and straight-line local assignments. Mutable constant facts
+are discarded across branches and backedges. Overflow beyond these
+limits can still escape the check. Rust lint and diagnostic parity
 is incomplete. Use stock rustc as the independent validation reference.
 
 ## Evidence

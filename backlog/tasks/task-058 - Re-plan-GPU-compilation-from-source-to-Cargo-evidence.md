@@ -4,7 +4,7 @@ title: Re-plan GPU compilation from source-to-Cargo evidence
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:41:00Z'
-updated_date: '2026-12-21T20:03:00Z'
+updated_date: '2026-12-21T20:41:00Z'
 labels:
   - wave4
   - whole-crate
@@ -39,4 +39,6 @@ Candidate B alternate typed HIR→MIR checks→native ELF. Host typeck only, no 
 Candidate C integrate metadata and mono in resident compiler. rustc_metadata/src/rmeta/encoder.rs:641,1490,1939,2482,2617 and rustc_monomorphize/src/partitioning.rs:1156. Parallel definition/MIR materialization then deterministic ordering for global remaps, type shorthands, allocation closure and lazy positions. Host atomic publication and artifact notification rustc_metadata/src/fs.rs:67–107 after delayed-error checks. Metadata-ready unblocks next unit while object generation continues. Gate syn/serde/derive graph with stock clients, dirty generic edits, no early erroneous release, faster observed graph, distinguish readiness vs actual overlap. See E-ac68dfc2.
 
 TASK-056 handoff H-a17fe940 falsified. E-66008582 cold 0.655×, persistent 1.078×, all warm flat CPU/GPU paired ratios ≤0.996, generic execution 17× slower. No cross-slot kernel overlap in four real traces. E-c230042b pristine replays 1.152× LLVM removal, 1.324× broader backend, 1.758× only selected units semantic+backend, 2.839× all semantic+backend. Prioritize original rustc body type/trait checks, MIR build and borrowck across itertools, serde_core, syn and serde_derive, with metadata release dependencies and output code quality. Include critical path from Cargo, linker and unexplained gaps. See candidates/source-confirmation/README.md for original compiler sites.
+
+TASK-057 performance handoff. Fork 415cc6989. E-21f16b63 warm restricted 8192-function stock/GPU 16.287, CPU/GPU 1.107. E-1ea2d26b intermediate compiler builds stock/GPU 0.615 cold and 1.315 warm, CPU/GPU 0.458 and 0.968. Historical 056 suite unchanged. User canceled broad testing. For future release claims, outstanding verification includes final differential, stale publication, exact capacity and relocation-only test after linker PATH fix, sanitizer, timing and release reruns. No induced fatal CUDA context. Other limits include protected visibility, caller-selected retargets or duplicate patch sites before linking, personality addends, .data.rel.ro pointer payloads, SRC4 provenance, duplicate private clones, inactive constant lint coverage and simultaneous RSS. Linked .text checks and physical nonce validation are stronger but trust worker input. No full Rust claim. Prioritize user-directed performance screening.
 <!-- SECTION:NOTES:END -->

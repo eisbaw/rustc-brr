@@ -1,5 +1,7 @@
 """Audit and time whole-crate GPU7 compilation of the frozen generic graph."""
 from collections import Counter
+from array import array
+import subprocess
 import json
 from pathlib import Path
 import re
@@ -162,8 +164,7 @@ def captured(root, work, mask):
             probes.append(step)
         owner = owners[name] = Ownership(obj, probes[0] if name == LIBRARY else "main")
         owner.request = rec["request"]
-        owner.counters = one((directory / "metrics").read_text(), "ssa")
-        owner.counters.pop("extra_bytes")
+        owner.counters = resident.verified_counter(one((directory / "metrics").read_text(), "ssa"), rec)
         require(rec["object"] == owner.obj, "wrong object")
         item = owner.audit(directory, obj, binary, request, oracle,
                            len(audit["monos"]["device"][name]), crate=BIN, args=ARGS, probes=probes)
@@ -197,13 +198,13 @@ def build(folder, work, mode, owners=None, service=None, *, mask=31, profile=Fal
             resident.fields(line[4:]) for line in (service.path / "stderr").read_text().splitlines()
             if line.startswith(("CPU ssa ", "GPU ssa "))
         ]
-        row["ssa"] = stats[-2:]
+        row["ssa"] = [resident.verified_counter(r, events[name])
+                      for name, r in zip(NATIVE, stats[-2:], strict=True)]
         for name, counters in zip(NATIVE, row["ssa"], strict=True):
             owner = owners[name]
             owner.linked(binary)
             require(events[name]["object"] == owner.obj and events[name]["request"] == owner.request,
                     f"native receipt changed for {name}")
-            counters.pop("extra_bytes", None)
             require(counters == owner.counters, f"optimizer schedule differs for {name}")
     else:
         require("GPU " not in stderr, "CPU dispatched")
@@ -212,8 +213,52 @@ def build(folder, work, mode, owners=None, service=None, *, mask=31, profile=Fal
     return row
 
 
+def copy_bounds(root):
+    """Independently exhaust a directly addressed local or constant."""
+    root.mkdir()
+    src = root / "lib.rs"
+    src.write_text(
+        "#![no_std]\npub fn direct(a:[u8;128])->[u8;128]{a}\n"
+        "pub fn quad(a:[u64;2])->[u64;2]{a}\n"
+        'pub fn constant()->[u8;128]{*b"' + "abcdefgh"*16 + '"}\n'
+    )
+    env = environment(root / "target", check.capture(root))
+    env.update(RUSTC_GPU_WHOLE="bulk", RUSTC_GPU_WIDE="bulk", RUSTC_GPU_UNWIND="bulk")
+    check.run(root, [check.RUSTC, "--edition=2021", "--crate-name=bulk", "--crate-type=rlib",
+                    "-Copt-level=3", "-Cembed-bitcode=no", src, "-o", root/"libbulk.rlib"], env=env)
+    words = array("I", (root/"request").read_bytes())
+    copies = [pc for d in range(6, 6 + 12*words[2], 12) if words[d] == 1
+              for pc in range(words[d+4], words[d+4]+20*words[d+5], 20) if words[pc] == 1]
+    pair, = [pc for pc in copies if words[pc+9] == 16]
+    local, = [pc for pc in copies if words[pc+5] == 8 and words[pc+9] == 128]
+    symbol, = [words[pc+6] for pc in copies if words[pc+5] == 2]
+    for mode in ("local", "constant", "destination", "mismatched"):
+        for width, offset in ((128, 0), (129, 0), (128, 1)):
+            trial = words[:]
+            if mode == "mismatched":
+                trial[pair+7] = trial[pair+9] = 8
+                reason = "wide copy width"
+            else:
+                reason = "wide constant copy extent" if mode == "constant" else "wide local copy extent"
+                if mode == "constant":
+                    trial[local+5], trial[local+6] = 3, symbol
+                trial[local+9] = trial[local+19] = width
+                trial[local+(17 if mode == "destination" else 7)] = offset
+            for worker in (check.WORKER, FLAT):
+                result = subprocess.run([worker], input=trial.tobytes(), env=check.env_for(root),
+                                        capture_output=True, timeout=60)
+                if mode != "mismatched" and width + offset == 128:
+                    require(result.returncode == 0 and result.stdout.startswith(b"\x7fELF"), result.stderr)
+                else:
+                    require(result.returncode > 0 and not result.stdout and reason.encode() in result.stderr,
+                            (mode, worker, width, offset, result.stderr))
+            if mode == "mismatched":
+                break
+
+
 def guard(root):
     root.mkdir()
+    copy_bounds(root / "bounds")
     env = environment(root / "target", check.capture(root))
     env.update(RUSTC_GPU_WHOLE="large", RUSTC_GPU_WIDE="large", RUSTC_GPU_UNWIND="large")
     rustc = control.CANDIDATE_RUSTC
@@ -245,6 +290,9 @@ def substitutions(root, owners, binary, cpu, units):
         output.write(body)
     corpus.check_output(substituted, ARGS, VALUE)
     rejected = {"cpu": reject(lambda: owner.linked(substituted), "substituted instruction")}
+    wrong_call = root / "wrong-call"
+    owner.retarget_call(binary, wrong_call)
+    rejected["call"] = reject(lambda: owner.linked(wrong_call), "substituted call target")
     wrong = root / "wrong"
     (main,) = [s for s in owner.names if s.endswith("7generic4main")]
     patch(binary, wrong, main, trap=False)

@@ -1,6 +1,7 @@
 """Whole-rlib correctness gates on GX10. Retain requests and seeds on failure."""
 from array import array
 import json
+from pathlib import Path
 import random
 import subprocess
 import sys
@@ -261,9 +262,23 @@ def gate(root, version):
                 sanitizer=replay(root, request, reply))
 
 
+def fragment_limits(root):
+    """Run real writes to the GPU7 word and relocation buffers under memcheck."""
+    binary = root/"capacity"
+    subprocess.run(["/usr/local/cuda/bin/nvcc", "-ccbin", "/usr/bin/g++", "-arch=sm_121",
+                    "-O2", "-std=c++17", "-lineinfo", Path(__file__).with_name("capacity.cu"),
+                    "-o", binary], check=True, timeout=120,
+                   env=dict(check.env_for(root), PATH="/usr/local/cuda/bin:/usr/bin:/bin"))
+    log = root/"capacity.log"
+    subprocess.run(["compute-sanitizer", "--tool", "memcheck", "--error-exitcode", "42",
+                    "--log-file", log, binary], check=True, timeout=90, env=check.env_for(root))
+    require("ERROR SUMMARY: 0 errors" in log.read_text(), "missing fragment memcheck")
+
+
 def main():
     require(sys.byteorder == "little" and array("I").itemsize == 4, "expected little-endian u32")
     root = check.begin("whole-gate-")
+    fragment_limits(root)
     results = {}
     for v in (1, 2, 3):
         results[v] = gate(root / f"gpu{v}", v)

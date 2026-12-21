@@ -44,10 +44,12 @@ local-exec relocations. The ABI handles two additional integer stack slots,
 separate SIMD registers, boolean pair limbs and termination when a panic
 crosses a non-unwinding boundary. The unwind writer accounts for stack
 argument space below the saved frame pointer and link register. DWARF CFI
-describes that layout. Frame-pointer-only walking is unverified because
-x29 points at the outgoing argument slots. The ownership check excludes
-linker-adjusted words. Independent validation of all resolved relocation
-targets and malformed input extents is tracked in TASK-057.
+describes that layout. The frame pointer x29 addresses the saved pair
+16 bytes above SP. A leaf walker in the canary checks two frames across
+a call with two stack arguments. The ownership check verifies linked
+CALL26, address materialization and TLS patches in `.text`. It locates
+private constants by comparing bytes outside the relocation slots in
+`.data.rel.ro`. Those data pointers remain trusted.
 
 The image remains bounded. A small input reserves 512 symbol slots.
 Larger input reserves 1024, with room estimated from the number of functions.
@@ -76,11 +78,12 @@ the supported subset.
   Repeated internal placements coalesce before device submission.
 * The gate reconciles requests, native replies, the sole rlib object,
   undefined references, exception tables and all linked function extents
-  and nonrelocated instruction bytes. It traps checked_binomial, a tuple
+  and instruction bytes, including direct call targets. It traps checked_binomial, a tuple
   iterator step, unique construction, startup and main in private binaries.
   Separate negative controls remove each dispatch, change features, reuse
   another archive, substitute an actual LLVM NEON leaf that still computes
-  the correct result, and change Rust main to return with no output.
+  the correct result, flip a linked call destination bit, and change Rust
+  main to return with no output.
 * A Python integer-square-root oracle checks distinct sorted perimeters
   including a duplicate at n=30. Pristine comparisons include Unicode,
   overflow, invalid and missing arguments, panic location and exit status.

@@ -75,8 +75,10 @@ and argument copies. If any fragment exceeds 192 words or 16 relocations,
 the compiler returns a capacity error before object layout. No partial
 object reaches the linker. Direct checks compile a 32-arm switch with
 full-width constants and a six-argument prologue with six 128-byte
-indirect inputs. The shared service gate injects an oversized switch,
-checks rejection and verifies subsequent replies. Do not select this
+indirect inputs. The shared service gate injects both inputs alongside
+healthy requests. The GPU7 frame pointer names the saved FP/LR pair at
+SP + 16, just above the two outgoing stack slots. A separate leaf walker
+checks the chain across a ten-argument call. Do not select this
 path for arbitrary Rust, foreign ABIs, float arithmetic, general dynamic
 dispatch, trait upcasting, inline assembly, arbitrary drops or statics.
 

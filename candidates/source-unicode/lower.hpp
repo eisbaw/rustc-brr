@@ -224,14 +224,23 @@ struct Lower : Read {
         Arg result = slot(1), capture = slot(4), data = slot(8), length = slot(8);
         U names[16]{}, count = 0, labels[MaxOps]{};
         Arg args[16]{};
+        U defined[MaxOps]{}, needed[MaxOps]{};
+        auto write = [&](Arg dst, Arg value) {
+            assign(dst, value);
+            for (U j = 0; j < count; ++j)
+                if (args[j].a == dst.a) defined[f.nblocks - 1] |= 1u << j;
+        };
         auto var = [&](bool create) -> Arg {
             U key = pos;
             if (!check(peek() == Name))
                 return {};
             advance();
             for (U j = 0; j < count; j++)
-                if (same(key, names[j]))
+                if (same(key, names[j])) {
+                    if (!create)
+                        needed[f.nblocks - 1] |= (1u << j) & ~defined[f.nblocks - 1];
                     return args[j];
+                }
             if (!check(create && count < 16))
                 return {};
             names[count] = key;
@@ -262,7 +271,10 @@ struct Lower : Read {
             if (take("label")) {
                 if (!check(terminated && f.nblocks < MaxOps))
                     return;
-                labels[block()] = label();
+                U name = label();
+                for (U j = 1; ok && j < f.nblocks; ++j)
+                    if (labels[j] && same(name, labels[j])) check(false);
+                labels[block()] = name;
                 terminated = false;
                 continue;
             }
@@ -297,10 +309,10 @@ struct Lower : Read {
                 block();
                 emit({Unreachable});
                 block();
-                assign(dst, call(closureId, capture, data, index));
+                write(dst, call(closureId, capture, data, index));
             } else if (take("init") || take("copy")) {
                 Arg dst = var(true);
-                assign(dst, operand());
+                write(dst, operand());
             } else {
                 U op = take("sub") ? Sub : take("div") ? Div : Add;
                 if (op == Add)
@@ -308,7 +320,7 @@ struct Lower : Read {
                 Arg dst = var(true), a = operand(), b = operand();
                 if (op == Div)
                     check(b.tag == 1 && b.a);
-                assign(dst, binary(op, a, b));
+                write(dst, binary(op, a, b));
             }
         }
         if (!ok || !check(terminated))
@@ -331,6 +343,27 @@ struct Lower : Read {
             if (ins.op == Branch)
                 resolve(ins.other);
         }
+        if (!ok) return;
+        // A lexical definition can be skipped by a goto. Intersect incoming
+        // definitions on every reachable edge, including loop backedges.
+        U incoming[MaxOps]{};
+        for (U j = 1; j < f.nblocks; ++j) incoming[j] = ~0u;
+        bool changed;
+        do {
+            changed = false;
+            for (U j = 0; j < f.nblocks; ++j) {
+                U end = j + 1 == f.nblocks ? f.count : out[f.blocks + j + 1];
+                auto &tail = ir[end - 1];
+                auto edge = [&](U successor) {
+                    U before = incoming[successor];
+                    incoming[successor] &= incoming[j] | defined[j];
+                    changed |= before != incoming[successor];
+                };
+                if (tail.op == Goto || tail.op == Branch || tail.op == Call) edge(tail.aux);
+                if (tail.op == Branch) edge(tail.other);
+            }
+        } while (changed);
+        for (U j = 0; j < f.nblocks; ++j) check(!(needed[j] & ~incoming[j]));
     }
     __device__ void table(const Def &d, U index, Item &slice) {
         need('[');
@@ -368,7 +401,9 @@ __global__ void lower_bundle(const U *raw, const Token *tokens, const Catalog *p
                              Status *status) {
     auto &p = *prog;
     U id = threadIdx.x + blockIdx.x * blockDim.x;
-    if (id >= p.count || p.count > MaxItems || atomicAdd(status, 0ull) != ~0ull)
+    // Resolution publishes a nonzero count only for a valid module. Do not
+    // stop on a peer's error. All bodies compete for the minimum source offset.
+    if (id >= p.count || p.count > MaxItems)
         return;
     const char *s = reinterpret_cast<const char *>(raw + 14);
     if (!id)

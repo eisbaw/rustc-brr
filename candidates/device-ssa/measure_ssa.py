@@ -106,12 +106,11 @@ def checks(name, lib, deps, data, expected):
     return values
 
 
-def counters(log):
-    return [
-        dict((k, int(v)) for k, v in sg.resident.fields(line[4:]).items())
-        for line in log.splitlines()
-        if line.startswith("GPU ssa ")
-    ]
+def counters(log, requests=None):
+    rows = sg.resident.counter_rows(log, "gpu", requests)
+    for row in rows:
+        del row["request"]
+    return rows
 
 
 def policy_checks(folder, data, reply):
@@ -213,7 +212,7 @@ def models(folder, work, mode, expected):
                 requests=service.completed(len(sg.CRATES)),
                 mask=mask,
             )
-        stats = counters((service.path / "stderr").read_text())
+        stats = counters((service.path / "stderr").read_text(), service.rows())
         require(len(stats) == len(sg.CRATES) and all(t["mask"] == mask for t in stats), stats)
         row["counts"] = dict(
             sum((Counter(t) for t in stats), Counter()),
@@ -295,6 +294,15 @@ def native(root, mode, name, libraries, src, args):
         if (fields := line.split()) and fields[0].startswith(".text")
     )
     compiled["archive_text_bytes"] = compiled["text_bytes"]
+    if mode in MASKS:
+        # Object sections, before link. Symbol names include the pass mask,
+        # so a different archive hash alone is not evidence of changed code.
+        def text(lib):
+            member = sg.member(lib)
+            offset, length = struct.unpack_from("<QQ", member, 64*2+24)
+            require(length and offset + length <= len(member), "bad ELF text extent")
+            return sha(member[offset:offset+length])
+        compiled["opcodes"] = [text(libraries[n]) for n in selected]
     if models:
         sizes = [
             int(cols[1], 16)
@@ -380,8 +388,65 @@ def mutation(binary, oracle):
     raise RuntimeError("wrong strength reduction escaped differential test")
 
 
+def pressure(root):
+    """Keep 20 loads live across the loop, one inlined and one escaping call."""
+    root.mkdir()
+    src, client = root/"pressure.rs", root/"client.rs"
+    values = [f"v{i}" for i in range(20)]
+    loads = "".join(f"let {v}=input[{i}];" for i, v in enumerate(values))
+    src.write_text("""#![no_std]
+#[inline(never)] fn step(v:u64)->u64{v ^ 239}
+#[inline(never)] fn alter(pair:&mut (u64,u64), n:u64)->u64 {
+    pair.0 += n;
+    pair.0 ^ pair.1
+}
+pub fn stress(input:&[u64;20], mut n:u64)->u64 {
+""" + loads + """
+    let mut x = n;
+    while n > 0 {
+        let mut pair = (step(x), n);
+        let z = alter(&mut pair, n);
+        x = z + pair.0;
+        n -= 1;
+    }
+    x + """ + " + ".join(values) + "}\n")
+    client.write_text("""fn main(){
+        for n in 0..128 {
+            let a = std::array::from_fn(|i| n * 79 + (i*i) as u64);
+            println!("{}", subject::stress(&a,n));
+        }
+    }""")
+    expected = []
+    for n in range(128):
+        x = n
+        for i in range(n, 0, -1):
+            v = (x ^ 239) + i
+            x = ((v ^ i) + v) % (1 << 64)
+        expected.append(str((x + sum(n*79 + j*j for j in range(20))) % (1 << 64)))
+    result = {}
+    for mode in ("control", "off", "on"):
+        folder = root/mode
+        folder.mkdir()
+        lib, _ = typed.build(folder, "pressure", src, "control" if mode == "control" else "record",
+                             mask=MASKS.get(mode))
+        lines, _ = typed.run(typed.link(lib, client))
+        require(lines.decode().splitlines() == expected, f"pressure mismatch {mode}")
+        if mode == "control":
+            continue
+        metrics, = counters((lib.parent/"metrics").read_text())
+        reloc = control.output("readelf", "-rW", lib)
+        calls = [line for line in reloc.splitlines() if "R_AARCH64_CALL26" in line]
+        require(any("alter" in line for line in calls) and
+                any("step" in line for line in calls) == (mode == "off"), calls)
+        if mode == "on":
+            require(metrics["inlined"] and metrics["spills"] and not metrics["promoted"], metrics)
+        result[mode] = metrics
+    return result
+
+
 def main():
     root = check.begin("device-ssa-")
+    (root/"pressure.json").write_text(json.dumps(pressure(root/"pressure"), indent=2))
     result = {}
     _, data = lexer.cases()
     libraries = {m: {} for m in MODES}
@@ -440,6 +505,10 @@ def main():
         (root / "result.json").write_text(json.dumps(result, indent=2))
     for metric in sum(COUNTERS.values(), []):
         require(totals[metric] > 0, f"vacuous pass {metric}")
+    for group in GROUPS:
+        require(any(row["modes"]["on"]["native"]["opcodes"] !=
+                    row["modes"]["without_" + group]["native"]["opcodes"]
+                    for row in result.values()), f"no changed .text for {group}")
 
 
 if __name__ == "__main__":

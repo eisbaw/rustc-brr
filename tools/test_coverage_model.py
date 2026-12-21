@@ -50,6 +50,14 @@ class CriticalPath(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "selection"):
             model.reduce(self.units[:1], self.data[:3], 0, 2_500_000, 0, model.SELECTED)
 
+    def test_selected_winner_removed_once(self):
+        self.units[0]["package_id"] = "registry+winner"
+        generic = model.reduce(self.units, self.data, 0, 2_500_000, 0, model.SELECTED)
+        other = model.reduce([unit(i, name, i) for i, name in enumerate(model.SELECTED)],
+                             self.data, 0, 2_500_000, 0)
+        model.estimate({"generic": generic, "derive-json": other})
+        self.assertEqual(generic["plus_winner_us"], generic["selected_units_us"])
+
     def test_physical_clock(self):
         u = self.units[0]
         request = dict(sent=500, accepted=501, received=502, begin=505, complete=515, finish=516)

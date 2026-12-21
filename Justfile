@@ -294,7 +294,7 @@ source-types: whole-worker
 
 # Compile locked Unicode tables, char trait and generic search from a single source upload.
 [group('benchmarks')]
-source-unicode: whole-worker
+source-unicode: whole-worker source-flat-worker
     python3 candidates/source-unicode/check_unicode.py
 
 # Verify raw-source Cargo builds, dirty-unit identity and resident concurrency on GX10.

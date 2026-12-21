@@ -117,8 +117,95 @@ def unwind(obj, functions, reloc):
     return dict(calls=calls, pads=pads, frames=len(seen), lsda=len(tables))
 
 
+def linked_targets(binary, links, base, constants, constant_offsets, relocated):
+    """Resolve GPU symbols using the executable's symbols, PLT and constant bytes."""
+    targets = {}
+    for line in control.output("nm", "--defined-only", binary).splitlines():
+        fields = line.split()
+        if len(fields) == 3:
+            address, _, symbol = fields
+            targets.setdefault(symbol, set()).add(int(address, 16))
+    for line in control.output("objdump", "-d", "-j", ".plt", binary).splitlines():
+        if line.endswith("@plt>:"):
+            address, label = line.split()
+            targets[label[1:-6]] = {int(address, 16)}
+    for symbol, (start, _) in links.items():
+        targets[symbol] = {base + start}
+
+    # The linker discards .Lconst names. Locate the object's contiguous
+    # .data.rel.ro using *only* its bytes outside ABS64 relocation slots.
+    if constant_offsets:
+        address, data = section(binary, ".data.rel.ro")
+        runs, start = [], 0
+        for offset in sorted(relocated) + [len(constants)]:
+            if offset > start:
+                runs.append((start, constants[start:offset]))
+            start = offset + 8
+        require(runs, "no unrelocated constant witness")
+        pos, anchor = max(runs, key=lambda pair: len(pair[1]))
+        matches = []
+        cursor = data.find(anchor)
+        while cursor != -1:
+            origin = cursor - pos
+            if (0 <= origin <= len(data) - len(constants) and
+                    all(data[origin+i:origin+i+len(raw)] == raw for i, raw in runs)):
+                matches.append(address + origin)
+            cursor = data.find(anchor, cursor + 1)
+        require(len(matches) == 1, f"ambiguous linked constants {matches}")
+        for symbol, offset in constant_offsets.items():
+            targets[symbol] = {matches[0] + offset}
+    return targets
+
+
+def verify_relocations(binary, original, linked, targets, relocs, base):
+    """Check all GPU7 .text patches, including relaxed ADR pairs and local-exec TLS."""
+    checked = set()
+    for at, (kind, name, addend) in sorted(relocs.items()):
+        if at in checked:
+            continue
+        require(name in targets and len(targets[name]) == 1, f"ambiguous target {name}")
+        target = next(iter(targets[name])) + addend
+        pc = base + at
+        if kind == "R_AARCH64_CALL26":
+            word, = struct.unpack_from("<I", linked, at)
+            signed = ((word & 0x3ffffff) ^ 0x2000000) - 0x2000000
+            require(word >> 26 == 0x25 and pc + 4 * signed == target,
+                    f"substituted call target {name} + {at}")
+            checked.add(at)
+            continue
+        pair = struct.unpack_from("<II", linked, at)
+        hi, lo = struct.unpack_from("<II", original, at)
+        if kind == "R_AARCH64_TLSLE_ADD_TPREL_HI12":
+            # The frozen GNU/Linux executable uses an 8- or 16-aligned
+            # static TLS block directly after AArch64's two-word TCB.
+            header, = [l.split() for l in control.output("readelf", "-lW", binary).splitlines()
+                       if l.strip().startswith("TLS ")]
+            require(int(header[-1], 0) <= 16, "unsupported TLS alignment")
+            offset = target + 16
+            expected = (hi | (offset >> 12) << 10, lo | (offset & 4095) << 10)
+            valid = pair == expected
+            low_kind = "R_AARCH64_TLSLE_ADD_TPREL_LO12_NC"
+        else:
+            require(kind == "R_AARCH64_ADR_PREL_PG_HI21", f"unhandled relocation {kind}")
+            low_kind = "R_AARCH64_ADD_ABS_LO12_NC"
+            def adr(opcode, delta):
+                return opcode | ((delta & 3) << 29) | (((delta >> 2) & 0x7ffff) << 5)
+            page = adr(hi, (target >> 12) - (pc >> 12))
+            valid = pair == (page, lo | (target & 4095) << 10)
+            # Linkers can relax ADRP/ADD to NOP/ADR or ADR/NOP.
+            for index in (0, 1):
+                delta = target - (pc + 4*index)
+                if -(1 << 20) <= delta < (1 << 20):
+                    valid |= (pair[index] == adr(0x10000000 | (lo & 31), delta)
+                              and pair[1-index] == 0xd503201f)
+        require(valid and relocs.get(at + 4) == (low_kind, name, addend),
+                f"substituted relocation {kind} {name} + {at}")
+        checked.update((at, at + 4))
+    require(checked == relocs.keys(), "missing relocation witness")
+
+
 class Ownership:
-    """Compare every nonrelocated instruction with the captured device reply."""
+    """Compare code bytes and all linked relocation targets with the device reply."""
 
     def __init__(self, path, anchor="main"):
         self.anchor = anchor
@@ -127,6 +214,14 @@ class Ownership:
         require(len(self.names) == len(symbols) and anchor in self.names, symbols)
         self.functions = code(path, self.names)
         self.reloc = relocations(path)
+        _, self.original = section(path, ".text")
+        _, self.constants = section(path, ".data.rel.ro")
+        self.constant_offsets = {
+            fields[7]: int(fields[1], 16)
+            for line in control.output("readelf", "-sW", path).splitlines()
+            if len(fields := line.split()) == 8 and fields[3] == "OBJECT" and
+            fields[7].startswith(".Lconst.")
+        }
         self.obj = graph.fingerprint(path.read_bytes())
 
     def linked(self, binary):
@@ -139,6 +234,23 @@ class Ownership:
                     require(
                         body[i : i + 4] == data[i : i + 4], f"substituted instruction {name} + {i}"
                     )
+        base, text = section(binary, ".text")
+        start = linked[self.anchor][0] - self.functions[self.anchor][0]
+        targets = linked_targets(binary, linked, base, self.constants, self.constant_offsets,
+                                 self.reloc.get(".rela.data.rel.ro", {}))
+        verify_relocations(binary, self.original, text[start:start+len(self.original)], targets,
+                           self.reloc[".rela.text"], base + start)
+
+    def retarget_call(self, binary, output):
+        """Flip only imm26 bit zero of one linked BL. Never execute the damaged binary."""
+        linked = code(binary, self.names, self.functions, self.anchor)
+        start = linked[self.anchor][0] - self.functions[self.anchor][0]
+        at = next(i for i, value in self.reloc[".rela.text"].items() if value[0] == "R_AARCH64_CALL26")
+        _, text = section(binary, ".text")
+        blob = bytearray(binary.read_bytes())
+        require(blob.count(text) == 1, "ambiguous text")
+        blob[blob.index(text) + start + at] ^= 1
+        output.write_bytes(blob)
 
     def audit(
         self, root, obj, binary, request, oracle, count, *, crate="tiny", args=("123",), probes=()

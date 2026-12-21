@@ -57,13 +57,11 @@ def verify_service(service, mode):
         require(not re.search(r"libcuda|libnvidia|/dev/nvidia", mapped, re.I), "GPU in CPU worker")
 
 
-def counters(log, mode):
+def counters(log, mode, requests=None):
     rows = []
-    for line in log.splitlines():
-        if line.startswith(mode.upper() + " ssa "):
-            row = resident.fields(line[4:])
-            row.pop("extra_bytes", None)  # allocation strategy, not a transformation
-            rows.append(tuple(sorted((k, int(v)) for k, v in row.items())))
+    for row in resident.counter_rows(log, mode, requests):
+        row.pop("extra_bytes", None)  # allocation strategy, not a transformation
+        rows.append(tuple(sorted(row.items())))
     return sorted(rows)
 
 
@@ -195,7 +193,13 @@ def build(folder, work, package, expected, mode, shared, mask, probes):
     sg.inspect(
         row, folder, target, package, "gpu", expected, requests=requests, mask=mask, probes=probes
     )
-    stats = counters(service_log(s)[previous:], mode)
+    log = service_log(s)[previous:]
+    stats = counters(log, mode, requests)
+    if probes and len(requests) >= 2:
+        altered = [dict(r) for r in requests]
+        a, b = altered[:2]
+        a["nonce"], b["nonce"] = b["nonce"], a["nonce"]
+        journey.must_reject(lambda: counters(log, mode, altered), "counter nonce mismatch")
     require(
         len(stats) == len(requests) and all(dict(stat)["mask"] == mask for stat in stats),
         "missing policy counters",

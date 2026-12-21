@@ -1,10 +1,11 @@
 ---
 id: TASK-057
 title: Harden source compilation, metadata and concurrent native publication
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@codex'
 created_date: '2026-12-21T10:41:00Z'
-updated_date: '2026-12-21T20:03:00Z'
+updated_date: '2026-12-21T20:41:00Z'
 labels:
   - wave4
   - whole-crate
@@ -26,7 +27,14 @@ Audit the stabilized compiler and gates with all deferred findings. Preserve exp
 <!-- AC:BEGIN -->
 - [ ] #1 Run seeded differential tests, invalid clients, stale typed interfaces, overlapping copies, capacity boundaries including exact fit, relocation-only exhaustion and six wide arguments next to healthy slots. Check failure, cancellation, cold restart, sanitizer logs and no stale publication. Distinguish rejected input from a fatal CUDA context error.
 - [ ] #2 Replay documented commands after restoring a clean bundle. Correct confirmed defects, retain minimized reproducers, rerun affected measurements, and record precise residual limits and testing scope in Hyp.
+- [x] #3 User replacement for 1 and 2. Repin and rebuild, smoke-test final native frame and optimizer paths, measure a short matched CPU and GPU comparison, record residual scope.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Reproduce native-only source, ELF and capacity failures. Harden shared driver before native GPU and CPU validators. Extend stale dispatch, compiler mutation, relocation, and service isolation tests. Rebuild clean GX10 release pair, replay native measurements and record all limitations.
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
@@ -70,4 +78,6 @@ Suggested concrete cases (reconfirm). Linux OpenOptionsExt::custom_flags(libc::O
 Test SRC3 #![no_std] #[repr(u8)] pub enum E{A=0,B=1} fn take(a:E,b:E)->E{a} pub fn bad(e:E)->E{take(e,e)} (E0382). Apply non-Copy moves except IsVariant inspection. Body::infer with symbolic Param on ALL declarations incl dead generic bodies. Validation-only rows excluded from mono counts. library.rs::exports adversarial SRC3 id(x:u64)->u64{x} flip pre-NUL argument tag symbol+37 and NUL+11 from 3 to 6, rebind digest. Restrict SRC3 args/results, key count and public root. SRC4 flip first hidden STT_OBJECT .data st_value to u64::MAX and rebind. Shared validate_object with r_offset section size, r_info=sym_count negatives. Test #![cfg_attr(all(), cfg(any()))] before SRC4 root (stock removes exports). Template must-def using predecessor mask intersection; goto use jumps over init x 1 then branch x eq 1 hit miss. Re-run affected release and matched flat CPU/GPU gates.
 
 TASK-056 handoff, E-4c22c8d9. Preserve native per-trial receipt, archive and entry checks, edited object reconciliation and duplicate witness mutants in candidates/source-confirmation/release.py. Harden trusted 64-bit local fingerprints, relocation and callee verification, private clone detection, explicit per-nonce counter binding and RSS accounting. All 198 ordinary controls for the three programs matched executable SHA-256 on replay, while archived LLVM member evidence covers only the replay. Distinguish inventory-only flags and ordinary optimized LLVM materialization.
+
+User superseded criteria 1 and 2 with short performance-focused checks. Originals left unchecked. Nested fork 415cc6989, restore, sync, repin and all workers built. QA and architecture review approved, local Nix just e2e and test passed (43). Final GX10 frame walker and pressure probes exited 0. Warm restricted 8192 functions ten paired blocks stock/GPU 16.287, equivalent CPU/GPU 1.107. See H-6d2b20f4, E-21f16b63 and E-1ea2d26b for raw data including intermediate rejections, concurrency, sanitizers and matched compiler builds. Stopped long generated driver at block 7 per user. No final broad replay, no new suite claim. See TASK-058 for limits.
 <!-- SECTION:NOTES:END -->

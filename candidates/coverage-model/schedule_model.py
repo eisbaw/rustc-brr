@@ -115,7 +115,7 @@ def reduce(units, data, epoch, wall, launch, selected=(), *, worker=None, origin
         u.update(marginal_us=marginal(units, key), backend_us=marginal(units, key, spans))
     chosen_ids = {u["i"] for u in chosen}
     compiled = {u["i"] for u in units if u["kind"] != "run"}
-    result = dict(units=units, wall_us=wall, launch_us=launch,
+    result = dict(units=units, wall_us=wall, launch_us=launch, selected_ids=sorted(chosen_ids),
                   partition_us=partition(all_spans, -launch, wall-launch),
                   selected_units_us=marginal(units, chosen_ids),
                   selected_backend_us=marginal(units, chosen_ids, spans),
@@ -134,9 +134,10 @@ def estimate(packages):
     ranking = rank(candidates)
     winner = ranking[0]
     for name, row in packages.items():
-        row["plus_winner_us"] = row["selected_units_us"]
+        selected = set(row["selected_ids"])
         if winner["graph"] == name:
-            row["plus_winner_us"] += winner["marginal_us"]
+            selected.add(winner["i"])
+        row["plus_winner_us"] = marginal(row["units"], selected)
         row["required_us"] = row["wall_us"] / 2
         units = row["units"]
         row["libraries_us"] = marginal(units, {u["i"] for u in units if u["kind"] in ("lib","proc-macro")})

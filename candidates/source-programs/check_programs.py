@@ -251,8 +251,7 @@ subprocess.run([cmd], input=data, check=True)
     )
     ownership = Ownership(obj)
     ownership.request = graph.fingerprint(request)
-    ownership.counters = one(stderr, "ssa")
-    del ownership.counters["extra_bytes"]
+    ownership.counters = resident.verified_counter(one(stderr, "ssa"), native)
     require(native["object"] == ownership.obj, "wrong object")
     binary = target / "release" / BIN
     audit = ownership.audit(folder, obj, binary, request, objects, len(monos[0]))
@@ -342,8 +341,7 @@ def build(
                     for line in (service.path / "stderr").read_text().splitlines()
                     if line.startswith(("CPU ssa ", "GPU ssa "))
                 ]
-                counters = stats[-1]
-                counters.pop("extra_bytes", None)  # CUDA-only accounting
+                counters = resident.verified_counter(stats[-1], requests[1])
                 require(counters == owner.counters, "optimizer schedule differs")
                 row["ssa"] = counters
         (archive,) = [p for p in units[0]["filenames"] if p.endswith(".rlib")]
@@ -401,6 +399,11 @@ def cleanups(root):
                     RUSTC_GPU_BACKEND=str(check.capture(folder)),
                     GPU_SSA_MASK="31",
                 )
+                if case == "ordinary":
+                    check.run(folder, cmd, env=dict(env, RUSTC_GPU_WHOLE="other", RUSTC_GPU_HIR="1"),
+                              reject="requires explicit singly selected release bin")
+                    require(not binary.exists() and not (folder/"request").exists(),
+                            "mixed HIR program dispatched")
             check.run(folder, cmd, env=env)
             status, out, err = execute(binary, [])
             require(err.count(b"\ninner\nouter\n") == 1 and b"intentional" in err and not out, err)

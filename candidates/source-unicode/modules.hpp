@@ -41,6 +41,16 @@ __global__ void frame(const char *s, U n, Catalog *p, Status *error) {
         at += 8;
         if (!len || len > 63 || !bytes || len > n - at || bytes > n - at - len)
             return reject(error, 0, at, Syntax);
+        for (U j = 0; j < len; ++j)
+            if (!alpha(s[at+j]) && !(j && digit(s[at+j])))
+                return reject(error, 0, at+j, Syntax);
+        for (U j = 0; j < i; ++j) {
+            auto prior = p->files[j];
+            bool duplicate = prior.len == len;
+            for (U k = 0; duplicate && k < len; ++k)
+                duplicate = s[prior.name+k] == s[at+k];
+            if (duplicate) return reject(error, 0, at, Duplicate);
+        }
         p->files[i] = {at, len, at + len, at + len + bytes};
         at += len + bytes;
     }
@@ -215,8 +225,27 @@ struct Read : Cursor {
             need('[');
             if (take("no_std"))
                 nostd = true;
-            else {
-                check(is("forbid") || is("deny") || is("doc") || is("cfg_attr"));
+            else if (take("cfg_attr")) {
+                // Only this frozen, disabled bench feature is supported.
+                need('(');
+                need("feature");
+                need('=');
+                if (!check(peek() == String && tokens[pos].len == 7))
+                    return;
+                for (U k = 0; k < 5; k++)
+                    if (!check(text[pos + 1 + k] == "bench"[k]))
+                        return;
+                advance();
+                need(',');
+                need("feature");
+                need('(');
+                need("test");
+                need(',');
+                need("unicode_internals");
+                need(')');
+                need(')');
+            } else {
+                check(is("forbid") || is("deny") || is("doc"));
                 advance();
                 group('(', ')');
             }
@@ -298,6 +327,8 @@ struct Read : Cursor {
                 return;
             auto &d = p.defs[p.methods++];
             signature(d);
+            for (U j = 0; ok && j + 1 < p.methods; ++j)
+                check(!same(d.name, p.defs[j].name));
             need(';');
         }
         check(p.methods > 0);
@@ -358,12 +389,16 @@ struct Read : Cursor {
             Def &d = p.defs[p.methods + p.searches++];
             need("fn");
             d.name = name();
+            for (U j = 0; ok && j + 1 < p.searches; ++j)
+                check(!same(d.name, p.defs[p.methods+j].name));
+            if (ok) check(!same(d.name, p.constant));
             need('(');
             d.arg = name();
             need(':');
             need("char");
             need(',');
             d.other = name();
+            if (ok) check(!same(d.arg, d.other));
             need(':');
             d.width = slice();
             need(')');
@@ -408,8 +443,12 @@ struct Read : Cursor {
         }
         need('}');
         check(pos == end && p.tables && p.wrappers && p.searches);
+        if (!ok) return;
         for (U j = 0; j < p.tables; j++)
             p.defs[w + p.wrappers + j] = p.defs[w + 4 + j];
+        for (U j = 0; j < p.wrappers + p.tables; ++j)
+            for (U k = 0; ok && k < j; ++k)
+                check(!same(p.defs[w+j].name, p.defs[w+k].name));
         p.count = w + p.wrappers + 2 * p.tables + 2 * p.searches;
         check(p.count <= MaxItems);
     }
@@ -426,5 +465,6 @@ __global__ void resolve_modules(const char *s, Token *t, Catalog *p, Status *err
     r.pos = f.start;
     r.end = f.end;
     r.module(*p);
+    if (!r.ok) p->count = 0;
 }
 } // namespace bundle

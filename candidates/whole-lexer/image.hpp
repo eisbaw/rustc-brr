@@ -219,6 +219,26 @@ __host__ __device__ inline size_t validate(Image x) {
             if (large_copy)
                 dst.d &= ~65535u;
             operand(dst);
+            if (s.op == Copy) {
+                // Validate the unmasked byte count, including bulk copies.
+                // Indirect and dynamic-index extents still rely on rustc.
+                U width = bytes(s.args[2]);
+                if (width && !scalar(width) && s.args[0].tag != 1 && s.args[0].tag != 2 &&
+                    width != bytes(s.args[0]))
+                    fail("wide copy width");
+                auto extent = [&](Arg a) {
+                    Wide end = Wide(a.b) + bytes(a);
+                    if (a.tag == 8 && end > size_of(local_type(x, f, a.a)))
+                        fail("wide local copy extent");
+                    if (a.tag == 3) {
+                        auto &data = x.item(key(a.a));
+                        if (data.kind != 2 || end > data.count)
+                            fail("wide constant copy extent");
+                    }
+                };
+                extent(s.args[0]);
+                extent(s.args[2]);
+            }
             if (s.op == Address || s.op == Drop || s.op == Discriminant)
                 place(s.args[0]);
             bool copy_statement = s.op == MoveBytes && s.aux == ~0u;
@@ -295,8 +315,12 @@ __host__ __device__ inline size_t validate(Image x) {
                     fields(s.args[1].tag, s.width, false, true);
                     for (U k = 0; k < s.width; k++) {
                         auto v = part(x, s.args[1].tag, k);
-                        if (!k && s.op == Invoke && s.other == ~0u && s.args[1].a && v.offset != 8)
-                            fail("virtual receiver ABI");
+                        if (!k && s.op == Invoke && s.other == ~0u && s.args[1].a) {
+                            auto a = s.args[0], b = v.value;
+                            if (v.offset != 8 || a.tag != b.tag || a.a != b.a || a.b != b.b ||
+                                a.c != b.c || a.d != b.d)
+                                fail("virtual receiver ABI");
+                        }
                         if (v.offset == Indirect &&
                             (s.op == Check ||
                              (v.value.tag != 3 && v.value.tag != 8 && v.value.tag != 9)))

@@ -60,6 +60,8 @@ a clean build.
    select becomes a branch, so the matched LLVM inventory includes five
    select and drop helpers with no separate device counterpart. The
    template has explicit bounds checks before applying the closure.
+   An intersection over incoming CFG edges checks definite assignment
+   of named operands through loops and conditional branches.
 4. The shared optimizer, register allocator, AArch64 selector and ELF
    writer execute on device. The single final reply contains native
    code, data, relocations and an API4 declaration record in the string

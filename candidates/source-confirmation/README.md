@@ -58,9 +58,11 @@ service records only for dirty selected units and checks the complete
 service logs after shutdown. The no-op and both frozen edits use primed
 release targets, with independent clean rebuilds and a pristine control.
 The worker receipt uses a local fingerprint for accidental mismatches.
-It assumes a trusted compiler. The linked instruction audit checks
-nonrelocated bytes. Relocation destinations and per-nonce counter binding
-remain hardening work.
+It assumes a trusted compiler. Each optimizer row must match the request
+fingerprint and physical nonce. The linked GPU7 instruction audit verifies
+unmodified bytes and resolved call, address and local-exec TLS patches
+in `.text`. It masks `.data.rel.ro` relocation slots when matching
+constant bytes. Those data pointers remain outside the audit.
 
 ## Measurement
 

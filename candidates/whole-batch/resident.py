@@ -29,6 +29,38 @@ def fields(line):
     return dict(x.split("=", 1) for x in line.split()[1:])
 
 
+def verified_counter(row, request):
+    """Keep pass values comparable to the single-shot worker diagnostics."""
+    data = dict(row)
+    data.pop("extra_bytes", None)
+    require(data.pop("nonce") == str(request.get("nonce", 0)) and
+            data.pop("request") == request["request"], "counter nonce mismatch")
+    return data
+
+
+def counter_rows(log, mode, requests=None):
+    """Bind the entire SSA row to a physical request before comparing runs."""
+    rows = []
+    expected = None
+    if requests is not None:
+        native = [r for r in requests if "elf" in r]
+        expected = {r["nonce"]: r["request"] for r in native}
+        require(len(expected) == len(native), "duplicate counter nonce")
+    for line in log.splitlines():
+        if not line.startswith(mode.upper() + " ssa "):
+            continue
+        row = fields(line[4:])
+        nonce = int(row.pop("nonce"))
+        fingerprint = row.pop("request")
+        if expected is None:
+            require(nonce == 0, "missing resident counter witnesses")
+        else:
+            require(expected.pop(nonce, None) == fingerprint, "counter nonce mismatch")
+        rows.append(dict(request=int(fingerprint, 16), **{k: int(v) for k, v in row.items()}))
+    require(not expected, "missing resident counter rows")
+    return rows
+
+
 class Service:
     """Start timing before Popen. Cold builds may submit during CUDA setup."""
 

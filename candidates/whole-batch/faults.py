@@ -62,6 +62,22 @@ def oversized_switch(data):
     return w.tobytes()
 
 
+def wide_arguments(root):
+    """Capture a real six-[u64;16] prologue that exhausts the fragment budget."""
+    root.mkdir()
+    src = root / "lib.rs"
+    parameters = ",".join(f"_a{i}:[u64;16]" for i in range(6))
+    src.write_text(f"pub fn f({parameters}){{}}")
+    env = check.env_for(root, "indirect", check.capture(root))
+    env.update(RUSTC_GPU_INSTANCES="1", RUSTC_GPU_WIDE="indirect")
+    check.run(root, [check.RUSTC, "-O", "--edition=2021", "--crate-name=indirect",
+              "-Cembed-bitcode=no", "--crate-type=lib", "--out-dir", root, src],
+              env=env, reject="native fragment capacity")
+    require(not list(root.glob("*.rlib")) and not (root/"reply").exists(),
+            "partial publication from oversized prologue")
+    return (root/"request").read_bytes()
+
+
 def exercise(root, captures):
     root.mkdir()
     raw = request(b"pub fn run(n:u64)->u64 {n + 9}")
@@ -79,6 +95,7 @@ def exercise(root, captures):
     require(altered != controls[-1],"flags had no effect")
     duplicate = duplicate_roots(root / "duplicate")
     too_wide = oversized_switch(requests[-1])
+    indirect = wide_arguments(root / "indirect")
     result={}
     for name in ("poison","restart","memcheck","racecheck","synccheck"):
         sanitizer = name if name.endswith("check") else None
@@ -91,8 +108,17 @@ def exercise(root, captures):
                 peer.sendall(struct.pack("<68sIQQII", server.version.encode(), len(raw), 1, 0,
                                          0, 0) + raw[:-4])
             send(duplicate, server, failed=True)
-            send(too_wide, server, failed=True)
             with ThreadPoolExecutor(4) as pool:
+                # Fail two real GPU7 requests alongside healthy clients.
+                for malformed in (too_wide, indirect):
+                    gate = threading.Barrier(2)
+                    def simultaneous(data, failed):
+                        gate.wait(timeout=10)
+                        return send(data, server, failed=failed)
+                    bad = pool.submit(simultaneous, malformed, True)
+                    peer = pool.submit(simultaneous, requests[-1], False)
+                    bad.result()
+                    require(peer.result() == controls[-1], "capacity exhausted peer")
                 tasks = [pool.submit(send,d,server) for d in requests]
                 bad = pool.submit(send,stale,server,failed=True)
                 bad.result()
@@ -102,8 +128,8 @@ def exercise(root, captures):
             require(send(requests[-1],server)==controls[-1],"worker options leaked")
             require(send(raw,server)==controls[0],"stale result")
         log = (server.path/"stderr").read_text()
-        require(len(server.rows()) == 7 and "source framing" in log and
-                "incomplete resident request" in log and "native fragment capacity" in log and
+        require(len(server.rows()) == 9 and "source framing" in log and
+                "incomplete resident request" in log and log.count("native fragment capacity") == 2 and
                 "instance specialization rejected symbol=1 code=8" in log,
                 "incorrect rejection accounting")
         result[name]=server.rows()

@@ -263,7 +263,7 @@ __global__ void index_items(const U *request, const Token *tok, Program *p, Limi
     const char *scope = (const char *)(request + 6);
     Reader c{{scope + 32, tok, 0, cap.bytes}, *p};
     c.collect();
-    if (c.error || p->nkeys > cap.items)
+    if (c.error || p->ndefs > cap.items)
         reject(status, 0, c.pos, c.error ? c.error : U(Limit));
 }
 } // namespace types

@@ -35,7 +35,10 @@ ELF with its interface, or one diagnostic. All of these stages run on device.
    are 1, 2, 4 and 8. Pointers are eight bytes. The device computes each
    field's offset, trailing padding, discriminant bits and whether two ABI
    registers are required. Nominal IDs remain distinct from storage layouts.
-2. The [specializer](instantiate.hpp) assigns one lane per reachable
+2. The [specializer](instantiate.hpp) checks every declaration, including
+   dead functions, with symbolic generic parameters. It tracks enum uses
+   and moves separately, so a discriminant test leaves its input usable.
+   The next pass assigns one lane per reachable
    instance in the current frontier. It parses each specialized body into
    postorder HIR, infers the type argument from concrete operands, checks
    every use and records nested calls. A single lane interns the next
@@ -95,8 +98,9 @@ may precede the tail expression of a nongeneric function and capture up
 to two scalar arguments. Closures require explicit argument and return
 types. No general trait solving, macro expansion, drop semantics or public
 generic metadata is implemented. Unsupported programs are outside the
-validation contract. Only reachable specializations are checked. The compiler does not yet verify that the generic signatures permit all body operations. Unreachable template bodies undergo only brace matching and some
-invalid Rust can pass. Always retain an independent stock validation run.
+validation contract. Only reachable specializations undergo MIR lowering
+and arithmetic checking. Lint parity is incomplete and some invalid Rust
+can pass. Always retain an independent stock validation run.
 
 The source, HIR and per-function limits from
 [the original source mode](../whole-source/README.md#residency-and-bounds)

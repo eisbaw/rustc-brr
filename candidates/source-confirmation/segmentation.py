@@ -89,7 +89,8 @@ def segment(root, name, measured, selected):
     savings["selected_units"] = marginal(units, chosen)
     # The reused profile routine knows only the historical lexer pair.
     measured.update(
-        selected_units_us=savings["selected_units"], selected_backend_us=savings["selected_backend"]
+        selected_ids=sorted(chosen), selected_units_us=savings["selected_units"],
+        selected_backend_us=savings["selected_backend"]
     )
 
     def occupied(stages):

@@ -128,7 +128,7 @@ struct Body : Parser {
             return a.fields[0] == inferred[n.b] && a.fields[1] == inferred[n.c] ? n.a : 0;
         }
         case Project: {
-            if (x < AdtBase) return 0;
+            if (x < AdtBase || x == Param) return 0;
             const auto &a = p.types[x - AdtBase];
             if (a.count) return 0;
             n.c = n.b ? second_offset(a.layout) : 0;
@@ -141,7 +141,7 @@ struct Body : Parser {
             for (U j = 0; j < d.argc; ++j) {
                 U t = inferred[n.arg(j)];
                 if (d.args[j] == Param && !callee.subst) {
-                    if (t >= AdtBase && p.types[t - AdtBase].count) return 0;
+                    if (t >= AdtBase && t != Param && p.types[t - AdtBase].count) return 0;
                     callee.subst = t;
                 }
                 if (t != apply(d.args[j], callee)) return 0;
@@ -153,7 +153,48 @@ struct Body : Parser {
         default: return 0;
         }
     }
-    __device__ void run() {
+    // Bits 0..2 are uses, bits 3..5 are moves. Only enums are non-Copy.
+    // Discriminant inspection uses a place without consuming it. Alternative
+    // arms may each move it, while operands execute from left to right.
+    __device__ void ownership() {
+        unsigned char effect[Nodes + 1]{};
+        for (U i = 1; i <= f.count; ++i) {
+            auto &n = nodes[i - 1];
+            U e = 0;
+            auto append = [&](U next) {
+                if ((e >> 3) & next) {
+                    pos = n.span;
+                    fail_at(Moved);
+                }
+                e |= next;
+            };
+            switch (n.kind) {
+            case Read: {
+                U t = inferred[i];
+                if (t >= AdtBase && t != Param && p.types[t - AdtBase].count)
+                    e = 9u << n.a;
+                break;
+            }
+            case IsVariant: e = effect[n.a] & 7; break;
+            case Project: e = effect[n.a]; break;
+            case Sequence: e = effect[n.b]; break;
+            case Invoke:
+                for (U j = 0; j < p.defs[n.a].argc; ++j) append(effect[n.arg(j)]);
+                break;
+            case If:
+                e = effect[n.a];
+                append(effect[n.b] | effect[n.c]);
+                break;
+            case Binary: case Construct:
+                e = effect[n.b];
+                append(effect[n.c]);
+                break;
+            }
+            if (err) return;
+            effect[i] = e;
+        }
+    }
+    __device__ void run(bool validate = false) {
         auto &d = p.defs[key.def];
         f.argc = d.argc;
         for (U j = 0; j < d.argc; ++j) {
@@ -174,6 +215,7 @@ struct Body : Parser {
             }
         }
         if (f.result != inferred[f.count]) fail_at(Mismatch);
+        else if (validate) ownership();
     }
 };
 
@@ -234,6 +276,23 @@ __global__ void instantiate_source(const U *request, const Token *tok, Program *
     U lane = threadIdx.x;
     const char *scope = (const char *)(request + 6);
     auto *funcs = reinterpret_cast<Function *>(tree + 6);
+    // Check *all* declarations with a symbolic Copy parameter. A concrete
+    // integer substitution must not give an unconstrained T arithmetic.
+    // Reuse temporary body storage, without interning validation-only keys.
+    if (*status != ~0ull) return;
+    __syncthreads();
+    for (U id = lane; id < p->ndefs; id += blockDim.x) {
+        const Def &d = p->defs[id];
+        Function f{};
+        U offset = prefix(cap.items) + id * FunctionWords + NameWords + MetaWords;
+        Cursor cursor{scope + 32, tok, d.body, d.end};
+        Edges edges{};
+        Body b{{cursor, 0, nullptr, f, (Node *)(tree + offset), stack + id * Depth},
+               *p, {id, d.param == No ? U(Infer) : Param}, edges};
+        b.run(true);
+        if (b.err) reject(status, id, b.pos, b.err);
+    }
+    __syncthreads();
     U begin = 0;
     while (true) {
         U stop = p->nkeys;
