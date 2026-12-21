@@ -4,7 +4,7 @@ title: Harden source compilation, metadata and concurrent native publication
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:41:00Z'
-updated_date: '2026-12-21T15:48:00Z'
+updated_date: '2026-12-21T16:01:00Z'
 labels:
   - wave4
   - whole-crate
@@ -38,4 +38,6 @@ TASK-050 decoder hardening. Exercise more than 128 keys, no public roots, imposs
 SRC3 does not check unspecialized body semantics. Reject fn f<T: Copy>(a:T,b:T)->T { a+b } pub fn g(a:u32,b:u32)->u32 { f(a,b) } which specializes successfully although Copy alone does not permit +. Validate unreachable templates as Rust before emitting usable artifacts.
 
 TASK-051 SRC4 followup. Restrict cfg_attr payloads to known disabled forms and test inactive modules, added/removed siblings. Prove trusted template variables definitely assigned on every path before admitting new templates. Check truncated root before module lookup under CUDA initcheck, malformed header names, duplicate methods/tables, bad globals and module-name collisions. Include metadata target mismatch and -Zmetadata-crate-hash=no rejection. Probe 24-item capacity and 96-operation limits. Preserve the active API4 mask separately from conservative sibling dep-info.
+
+TASK-052 precommit review. Extend source-cargo stale interface test with immediately preceding private-only object and same stable crate ID, in addition to original typed reply. Reconcile all per-build physical rows against aggregate service records after shutdown, including last request and no-ops. Keep exact dirty set and nonce checks.
 <!-- SECTION:NOTES:END -->

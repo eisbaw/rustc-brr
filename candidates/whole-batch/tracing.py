@@ -10,8 +10,12 @@ PREFIX = {
     "GPU6": ["discover", "specialize", "check_typed", "optimize", "lower_memory"],
     "GPU7": ["simplify", "lower_wide"],
     "HIR1": ["compile", "optimize", "lower_memory"],
+    "SRC4": ["frame", "lex_files", "resolve_modules", "lower_bundle", "optimize", "lower_memory"],
     "SRC1": ["lex_lines", "catalog", "parse_bodies", "seal", "compile", "optimize", "lower_memory"],
 }
+
+
+PREFIX["SRC2"] = PREFIX["SRC1"]
 
 
 def inspect(service, wall_ns):

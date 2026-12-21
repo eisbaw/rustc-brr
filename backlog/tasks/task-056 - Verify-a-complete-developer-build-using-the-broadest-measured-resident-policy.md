@@ -4,7 +4,7 @@ title: Verify a complete developer build using the broadest measured resident po
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:41:00Z'
-updated_date: '2026-12-21T10:43:00Z'
+updated_date: '2026-12-21T16:05:00Z'
 labels:
   - wave4
   - whole-crate
@@ -31,3 +31,9 @@ Use candidates/source-confirmation. Freeze the strongest supported policy and de
 - [ ] #2 For clean and dirty selected units require fresh physical receipts, real native ownership and no answer cache. For fresh units and no-ops require zero submissions even when Cargo replays stderr. Count metadata-only requests separately. Missing dispatch or duplicated GPU and CPU bodies must invalidate a sample.
 - [ ] #3 Hold the 2× and 1.05 gates fixed across cold and warm runs with the same preregistered contender. Count full service lifetime for the primary ratio. Report configuration comparisons when no equivalent flat CPU is available. Keep raw source throughput and burst diagnostics separate.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+TASK-052 handoff. Refer to candidates/source-cargo/source_graph.py and journey.py for mixed graph activation, fresh vs dirty physical nonces, server identity, library ownership and Unicode + lexer traps. Include actual CPU stages and service lifetime. Current selector requires O3 release; dev runs remain CPU unless separately ported. Recheck source membership against any new units and pass masks. E-50801f5c and E-1c3d2d02.
+<!-- SECTION:NOTES:END -->

@@ -33,19 +33,24 @@ class Service:
     """Start timing before Popen. Cold builds may submit during CUDA setup."""
 
     def __init__(self, path, *, slots=2, mode="live", large=False, warm=False,
-                 trace=False, poison=False, sanitizer=None):
+                 trace=False, poison=False, sanitizer=None, executable=check.WORKER):
         self.path = Path(path)
         self.path.mkdir()
-        self.version = identity()["native"]
+        artifacts = identity()
+        self.version = artifacts["native"]
+        self.executable = Path(executable).resolve()
+        self.digest = (artifacts["service"] if self.executable == check.WORKER
+                       else sha(self.executable.read_bytes()))
         self.socket = tempfile.TemporaryDirectory(prefix="rust-gpu-", dir="/tmp")
         self.env = {"GPU_WHOLE_SOCKET": self.socket.name + "/compiler"}
         self.settings = dict(self.env)
+        self.env.update(GPU_WHOLE_SERVER=str(self.executable), GPU_WHOLE_DIGEST=self.digest)
         if large:
             self.settings["GPU_WHOLE_LARGE"] = "1"
         if poison:
             self.settings["GPU_WHOLE_POISON"] = "1"
         self.warm, self.slots, self.trace = warm, slots, trace
-        self.command = [check.WORKER, "--serve", str(slots), mode]
+        self.command = [self.executable, "--serve", str(slots), mode]
         if trace:
             self.command[:0] = ["nsys", "profile", "--trace=cuda", "--sample=none",
                                 "--cpuctxsw=none", "--export=sqlite", "-o", "device"]
@@ -74,9 +79,9 @@ class Service:
             row = self.wait_line("listening")
             self.pid = int(row["pid"])
             self.fd = os.pidfd_open(self.pid)
-            require(Path(f"/proc/{self.pid}/exe").samefile(check.WORKER)
-                    and row["version"] == self.version,
+            require(row["version"] == self.version,
                     "wrong compiler process")
+            self.check_identity()
             self.stats["listen_ns"] = time.monotonic_ns() - self.start
             if self.warm:
                 self.wait_line("ready")
@@ -85,6 +90,13 @@ class Service:
         except BaseException:
             self.abort()
             raise
+
+    def check_identity(self):
+        # Also call immediately before reusing a target. Cargo may launch no
+        # rustc on a no-op, so the socket client alone cannot detect this.
+        actual = Path(f"/proc/{self.pid}/exe")
+        require(actual.samefile(self.executable) and sha(actual.read_bytes()) == self.digest,
+                "resident compiler replaced")
 
     def abort(self):
         if self.proc.poll() is None:

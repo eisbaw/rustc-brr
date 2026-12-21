@@ -296,3 +296,8 @@ source-types: whole-worker
 [group('benchmarks')]
 source-unicode: whole-worker
     python3 candidates/source-unicode/check_unicode.py
+
+# Verify raw-source Cargo builds, dirty-unit identity and resident concurrency on GX10.
+[group('benchmarks')]
+source-cargo: whole-worker
+    python3 candidates/source-cargo/measure_source.py

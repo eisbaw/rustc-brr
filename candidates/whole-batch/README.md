@@ -45,9 +45,11 @@ for frontend and metadata and handles concrete lexer MIR on CPU. The
 Only [direct source](../whole-source/README.md) bypasses host compiler
 sessions, for its limited object-only language. Linking and native clients
 are CPU work. This experimental service trusts the local worker and driver.
-Use private socket directories and clean targets. Cargo tracks the selected
-client executable. It cannot infer a changed worker behind that executable.
-The build binds both ends to the same native source digest.
+Use private socket directories and clean targets. Cargo tracks the
+selected client, server executable and server identity
+supplied by the [trusted launcher](../source-cargo/README.md). Check
+service identity before reusing a target, including on no-ops. The build
+binds both ends to the same native source digest.
 
 ## Request ownership
 
