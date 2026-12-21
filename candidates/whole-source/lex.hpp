@@ -214,6 +214,15 @@ __device__ inline void reject(Status *error, U fn, U offset, U code) {
 // token on one lane. No nested fn, visibility modifiers or macros are allowed.
 constexpr U Threads = 256;
 template <class Predicate> __device__ U compact(U n, U *positions, U limit, Predicate select) {
+#ifdef FLAT_SOURCE_CPU
+    U count = 0;
+    for (U i = 0; i < n; ++i) {
+        if (!select(i)) continue;
+        if (count == limit) return limit + 1;
+        positions[count++] = i;
+    }
+    return count;
+#else
     __shared__ U warps[Threads / 32];
     U lane = threadIdx.x % 32, warp = threadIdx.x / 32, count = 0;
     for (U first = 0; first < n; first += Threads) {
@@ -236,13 +245,14 @@ template <class Predicate> __device__ U compact(U n, U *positions, U limit, Pred
             break;
     }
     return count;
+#endif
 }
 __global__ void catalog(const U *request, const Token *tokens, Entry *entries, U *tree, Limits cap,
                         Status *status) {
     __shared__ U marks[4096], starts[2048];
     const char *crate = (const char *)(request + 6);
     U len = request[3];
-    for (U i = threadIdx.x; i < len; i += Threads)
+    for (U i = threadIdx.x; i < len; i += blockDim.x)
         if (!alpha(crate[i]) && !digit(crate[i]))
             reject(status, 0, 0, Syntax);
     U total = compact(cap.bytes, marks, 4096, [&](U i) {
@@ -251,13 +261,13 @@ __global__ void catalog(const U *request, const Token *tokens, Entry *entries, U
     });
     if (!total || total > 4096) {
         if (!threadIdx.x)
-            reject(status, 0, 0, total ? Limit : Syntax);
+            reject(status, 0, 0, total ? U(Limit) : U(Syntax));
         return;
     }
     U count = compact(total, starts, cap.items, [&](U i) { return tokens[marks[i]].kind == Fn; });
     if (!count || count > cap.items) {
         if (!threadIdx.x)
-            reject(status, 0, 0, count ? Limit : Syntax);
+            reject(status, 0, 0, count ? U(Limit) : U(Syntax));
         return;
     }
     auto public_at = [&](U j) { return j && tokens[marks[j - 1]].kind == Public; };
@@ -266,7 +276,7 @@ __global__ void catalog(const U *request, const Token *tokens, Entry *entries, U
         return marks[j - public_at(j)];
     };
     bool bad = false;
-    for (U i = threadIdx.x; i < count; i += Threads) {
+    for (U i = threadIdx.x; i < count; i += blockDim.x) {
         U begin = start(i), end = i + 1 < count ? start(i + 1) : cap.bytes;
         Cursor c{crate + len, tokens, i ? begin : 0, end};
         c.skip();

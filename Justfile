@@ -306,3 +306,13 @@ source-cargo: whole-worker
 [group('benchmarks')]
 device-ssa: whole-worker
     python3 candidates/device-ssa/measure_ssa.py
+
+# Build the independent host schedule for source, typed and wide MIR inputs.
+[group('compiler')]
+source-flat-worker:
+    bash candidates/source-flat-cpu/build.sh
+
+# Measure clean Cargo on GX10 with identical CPU and GPU compiler algorithms.
+[group('benchmarks')]
+source-flat-cpu: whole-worker source-flat-worker
+    python3 candidates/source-flat-cpu/compare_flat.py

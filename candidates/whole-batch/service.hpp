@@ -67,7 +67,7 @@ struct Service {
     }
 
     void worker(Arena &arena, int slot) {
-        CUDA(cudaSetDevice(0));
+        arena.activate();
         for (;;) {
             pollfd fds[] = {{listener, POLLIN, 0}, {wake, POLLIN, 0}};
             int rc = poll(fds, 2, -1);
@@ -90,7 +90,7 @@ struct Service {
                 run(fd, arena, slot);
             } catch (const std::runtime_error &e) {
                 // Invalid input is local. CUDA errors instead terminate the service.
-                CUDA(cudaStreamSynchronize(arena.stream));
+                arena.drain();
                 fprintf(stderr, "resident rejected slot=%d: %s\n", slot, e.what());
             }
             close(fd);
@@ -125,14 +125,10 @@ int serve(const char *slots, const char *mode) {
     for (int i = 0; i < n; ++i) {
         arenas.emplace_back(new Arena(bytes));
         if (getenv("GPU_WHOLE_POISON")) {
-            Arena &a = *arenas.back();
-            CUDA(cudaMemsetAsync(a.base, 0xa5, bytes, a.stream));
-            CUDA(cudaStreamSynchronize(a.stream));
-            memset(a.reply, 0x55, ipc::Limit + 256);
+            arenas.back()->poison();
         }
     }
-    printf("ready slots=%d mode=%s device=%zu pinned=%zu\n", n, mode, n * bytes,
-           size_t(n) * (2 * ipc::Limit + 256));
+    Arena::ready(n, mode, bytes);
     fflush(stdout);
     for (int i = 0; i < n; ++i)
         pool.emplace_back([&, i] { s.worker(*arenas[i], i); });

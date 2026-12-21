@@ -4,7 +4,7 @@ title: Verify a complete developer build using the broadest measured resident po
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:41:00Z'
-updated_date: '2026-12-21T16:05:00Z'
+updated_date: '2026-12-21T16:41:00Z'
 labels:
   - wave4
   - whole-crate
@@ -36,4 +36,6 @@ Use candidates/source-confirmation. Freeze the strongest supported policy and de
 
 <!-- SECTION:NOTES:BEGIN -->
 TASK-052 handoff. Refer to candidates/source-cargo/source_graph.py and journey.py for mixed graph activation, fresh vs dirty physical nonces, server identity, library ownership and Unicode + lexer traps. Include actual CPU stages and service lifetime. Current selector requires O3 release; dev runs remain CPU unless separately ported. Recheck source membership against any new units and pass masks. E-50801f5c and E-1c3d2d02.
+
+TASK-054. Build just source-flat-worker after native changes. Reuse candidates/source-flat-cpu/compare_flat.py FLAT and verify_service, Service(..., executable=FLAT) with identical client, mask and server-digest tracking. Classify by verified binary, never the common GPU-prefixed driver logs. CPU control supports SRC1–4, GPU4 typed and GPU7 wide in the scope tested, one host thread per active crate (4 independent or 2 dependent slots), no CUDA. Revalidate identical selected request, native objects, counters and executable against the actual frozen candidate. New input formats, future executable boundaries and any differing inline policy remain ineligible for GPU-specific attribution unless independently checked. Report full configuration comparisons instead.
 <!-- SECTION:NOTES:END -->

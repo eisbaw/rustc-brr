@@ -22,6 +22,17 @@ struct Arena {
         }
     }
     Arena(const Arena &) = delete;
+    static void ready(int n, const char *mode, size_t bytes) {
+        printf("ready slots=%d mode=%s device=%zu pinned=%zu\n", n, mode, n * bytes,
+               size_t(n) * (2 * ipc::Limit + 256));
+    }
+    void activate() { CUDA(cudaSetDevice(0)); }
+    void drain() { CUDA(cudaStreamSynchronize(stream)); }
+    void poison() {
+        CUDA(cudaMemsetAsync(base, 0xa5, limit, stream));
+        drain();
+        memset(reply, 0x55, ipc::Limit + 256);
+    }
 
     void map(size_t bytes) {
         CUDA(cudaHostAlloc(&reply, bytes, cudaHostAllocMapped));

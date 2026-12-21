@@ -4,7 +4,7 @@ title: Harden source compilation, metadata and concurrent native publication
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:41:00Z'
-updated_date: '2026-12-21T16:25:00Z'
+updated_date: '2026-12-21T16:41:00Z'
 labels:
   - wave4
   - whole-crate
@@ -42,4 +42,6 @@ TASK-051 SRC4 followup. Restrict cfg_attr payloads to known disabled forms and t
 TASK-052 precommit review. Extend source-cargo stale interface test with immediately preceding private-only object and same stable crate ID, in addition to original typed reply. Reconcile all per-build physical rows against aggregate service records after shutdown, including last request and no-ops. Keep exact dirty set and nonce checks.
 
 TASK-053 hardening handoff. Require a typed CFG register-pressure test combining call substitution on a loop edge with live values across a second surviving call. Feed escaped aggregate fields plus overlapping projections through scalarization, and assert both preservation of memory effects and refusal to promote unsafe fields. For pass ablations, additionally require at least one normalized .text change per group against all-on, alongside changed-op counters, with identical mode-independent exports. Raw namespaces incorporate the literal mask, so distinguish symbol spelling changes and disassembly from opcode changes. Source and typed entry paths should refuse invalid or incompatible masks before publication.
+
+TASK-054 review. Bind the complete transformation-counter row to its physical nonce for concurrent submissions so an exchange between two active requests fails independently of object identity. The current gate compares sorted counter multisets per clean Cargo run. Also test simultaneous malformed bundle errors on CPU and GPU to determine whether the earliest diagnostic is stable across schedules.
 <!-- SECTION:NOTES:END -->

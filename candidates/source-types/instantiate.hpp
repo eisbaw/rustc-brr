@@ -231,7 +231,7 @@ __device__ void symbol(Function &f, U *tree, const char *scope, const Token *tok
 // frontier in source caller / postorder edge order for deterministic ELF.
 __global__ void instantiate_source(const U *request, const Token *tok, Program *p,
                                   U *tree, Context *stack, Limits cap, Status *status) {
-    U id = threadIdx.x;
+    U lane = threadIdx.x;
     const char *scope = (const char *)(request + 6);
     auto *funcs = reinterpret_cast<Function *>(tree + 6);
     U begin = 0;
@@ -239,7 +239,8 @@ __global__ void instantiate_source(const U *request, const Token *tok, Program *
         U stop = p->nkeys;
         if (*status != ~0ull || begin == stop) break;
         __syncthreads();
-        if (id >= begin && id < stop) {
+        for (U id = lane; id < stop; id += blockDim.x) {
+            if (id < begin) continue;
             Key key = p->keys[id];
             const Def &d = p->defs[key.def];
             Function f{};
@@ -257,7 +258,7 @@ __global__ void instantiate_source(const U *request, const Token *tok, Program *
             }
         }
         __syncthreads();
-        if (!id && *status == ~0ull) {
+        if (!lane && *status == ~0ull) {
             for (U i = begin; i < stop; ++i) {
                 auto &out = p->edges[i];
                 auto *nodes = (Node *)(tree + funcs[i].nodes);
@@ -280,6 +281,6 @@ __global__ void instantiate_source(const U *request, const Token *tok, Program *
         begin = stop;
         __syncthreads();
     }
-    if (!id) *reinterpret_cast<Header *>(tree) = {hir::Magic, cap.tree_words, p->nkeys, 0, 0, 0};
+    if (!lane) *reinterpret_cast<Header *>(tree) = {hir::Magic, cap.tree_words, p->nkeys, 0, 0, 0};
 }
 } // namespace types

@@ -36,13 +36,13 @@ def must_reject(test, reason):
     raise RuntimeError(f"mutation passed: {reason}")
 
 
-def frozen(root):
+def frozen(root, *, worker=check.WORKER):
     root.mkdir()
     out = {}
     for case, dirty in (("leaf", {FROZEN}), ("public", {FROZEN, "bench_input"})):
         group = root/case
         work, target = graph.workspace(group)
-        with Service(group/"service", warm=True) as server:
+        with Service(group/"service", warm=True, executable=worker) as server:
             prime = build(group,"prime",work,target,FROZEN,0,server,probes=True)
             noop = build(group,"noop",work,target,FROZEN,0,server,dirty=set())
             delta = corpus.edit(work,FROZEN,case)
@@ -118,8 +118,8 @@ sys.stdout.buffer.write(obj+b''.join(int(resident.graph.fingerprint(blob),16).to
     return dict(exit=p.returncode, request=sha((root/"request").read_bytes()), elf=sha(old_obj))
 
 
-def stock_client(root, work, values, *, broken):
-    """Compile the real generated client with pristine rustc and a GPU library.
+def stock_client(root, work, values, *, broken, worker):
+    """Compile the real generated client with pristine rustc and the selected library.
 
     Cargo uses fork metadata throughout its mixed graph. Target the stock sysroot
     separately so this check cannot accidentally accept a fork-specific interface.
@@ -128,7 +128,7 @@ def stock_client(root, work, values, *, broken):
     folder.mkdir()
     name = CRATES[0]
     env = check.env_for(folder)
-    env.update(RUSTC_GPU_BACKEND=str(check.WORKER), RUSTC_GPU_SOURCE_RLIB=name,
+    env.update(RUSTC_GPU_BACKEND=str(worker), RUSTC_GPU_SOURCE_RLIB=name,
                RUSTC_GPU_REQUIRE_SOURCE_RLIB="1", RUSTC_GPU_SOURCE_ABI=control.PIN[:9])
     cmd = [check.RUSTC,work/name/"lib.rs","--edition=2021",f"--crate-name={name}",
            "--crate-type=rlib","-O","-Ccodegen-units=1","-Cembed-bitcode=no",
@@ -154,7 +154,7 @@ def stock_client(root, work, values, *, broken):
     return dict(exit=result.returncode,object=sha(obj))
 
 
-def generated(root):
+def generated(root, *, worker=check.WORKER):
     root.mkdir()
     work, target = root/"workspace", root/"target"
     values = graphs.extra(work,"hir")
@@ -164,7 +164,7 @@ def generated(root):
     body = lib.read_text().replace("\n    x\n}", "\n    adjust(x)\n}", 1)
     lib.write_text("fn adjust(x:u64)->u64 { x ^ 0 }\n" + body)
     out = {}
-    with Service(root/"service", slots=4, large=True, warm=True) as s:
+    with Service(root/"service", slots=4, large=True, warm=True, executable=worker) as s:
         def run(key, dirty, **kwargs):
             out[key] = build(root,key,work,target,GENERATED,values,s,dirty=dirty,**kwargs)
         def clean(key, broken=False):
@@ -195,13 +195,13 @@ def generated(root):
                                                "model_1(mut x:u64, mut n:u32)"))
         run("broken",{name},fail=True)
         clean("broken",True)
-        out["stock-rejection"] = stock_client(root,work,values,broken=True)
+        out["stock-rejection"] = stock_client(root,work,values,broken=True,worker=worker)
         out["stale"] = stale(root/"stale",work,root/"bad-target",original)
         driver.write_text(driver.read_text().replace("model00::model_1,",
             "(|x,n| model00::model_1(x,n as u32)) as fn(u64,usize)->u64,"))
         run("repair",{GENERATED})
         clean("repair")
-        out["stock-repair"] = stock_client(root,work,values,broken=False)
+        out["stock-repair"] = stock_client(root,work,values,broken=False,worker=worker)
         require(out["stock-rejection"]["object"] == out["stock-repair"]["object"],
                 "stock repair changed library")
         run("last",set())
