@@ -13,6 +13,20 @@ A [shared worker](candidates/whole-batch/README.md) runs independent requests in
 
 ## Performance candidates
 
+The [resolved HIR experiment](candidates/query-input/README.md) exports all
+74 body roots of the frozen `rustc_lexer` before local type checking.
+Preparing the 493,691-byte image took a median 6.022 ms in the development
+fork. A warm upload took 10.080 µs. Neither measurement includes GPU
+semantic analysis.
+
+The [five-package release repeat](hyp/evidence/E-61bdd16b-8353-49d2-adea-d5881286d856.md)
+used the existing source and optimized MIR paths. On GX10 it measured
+0.637× stock build speed with a cold worker and 1.099× with a persistent
+worker. The `generic` executable ran 18.6× slower in the persistent
+comparison. Separate development activity overlapped some samples.
+Excluding affected pairs and repeating the two missing comparisons gave
+0.638× and 1.094×. Both build and program quality fell short of the gates.
+
 The [source query compiler](candidates/source-queries/README.md) resolves
 forward calls and evaluates chains of private Rust constants on the GPU.
 On eight generated libraries, clean release builds with a warm worker

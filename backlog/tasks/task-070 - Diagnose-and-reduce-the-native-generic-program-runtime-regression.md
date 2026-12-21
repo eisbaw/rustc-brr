@@ -4,7 +4,7 @@ title: Diagnose and reduce the native generic program runtime regression
 status: To Do
 assignee: []
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-21T22:14:00Z'
+updated_date: '2026-12-21T22:53:00Z'
 labels:
   - wave5
   - research
@@ -33,4 +33,6 @@ Use candidates/native-quality. E-66008582 reports a 17× execution penalty on ge
 
 <!-- SECTION:NOTES:BEGIN -->
 GX10 E-7869b21c and E-bd242ebe. Eight frontend jobs plus GPU7 on both generic and itertools built in 611 ms vs 1063 ms pristine but execution took 12.76 ms vs 0.72. Keeping GPU7 for itertools and returning the generic executable to CPU LLVM in a second comparison restored execution to ~0.73 ms with build wall 649 ms vs 652 ms matched LLVM. Focus analysis on caller-owned specializations. Full raw timing rows and reproduction commands attached in Hyp.
+
+H-9b590130 and pre-intervention E-f38aa06e. Process CPU time sampling of actual archived executable, input 550. Filter closure and iterator next methods dominate. Among 2,042 samples, 516 point to STUR in the top five functions. Inspect pinning of incoming scalars, stack traffic from checked arithmetic and redundant address formation. Inspect generated frames and allocation stats. Compare from a fresh build before drawing conclusions. Sampling script available from Hyp D-5f730c3c. No perf privilege required.
 <!-- SECTION:NOTES:END -->

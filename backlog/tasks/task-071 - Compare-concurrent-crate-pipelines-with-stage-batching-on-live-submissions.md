@@ -4,7 +4,7 @@ title: Compare concurrent crate pipelines with stage batching on live submission
 status: To Do
 assignee: []
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-21T21:01:00Z'
+updated_date: '2026-12-21T22:58:00Z'
 labels:
   - wave5
   - research
@@ -33,4 +33,6 @@ Use candidates/stage-service. Extend the native GPU7 burst experiment to real su
 
 <!-- SECTION:NOTES:BEGIN -->
 TASK-063 observed no overlap in 24 natural requests, with tens to hundreds of milliseconds between them. Default to dispatching a lone ready unit immediately. Compare per-unit streams, compact and padded stage grids on actual concurrent arrivals without delaying the critical path. Use a short dense-burst screen to estimate a crossover by ready item count and padding. Include new key construction, time to first useful publication, and total wall. Five mixed units and 20 repeated inputs are backend throughput diagnostics only.
+
+H-943d6531. Prior E-7869b21c physical generic arrivals were separated by 146–177 ms (excluding warmup). Use a real independent Cargo graph as a separate test. Separate artificial burst claims from real arrivals.
 <!-- SECTION:NOTES:END -->

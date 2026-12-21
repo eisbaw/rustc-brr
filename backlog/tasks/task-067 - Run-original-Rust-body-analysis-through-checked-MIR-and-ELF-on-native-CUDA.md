@@ -1,10 +1,11 @@
 ---
 id: TASK-067
 title: Run original Rust body analysis through checked MIR and ELF on native CUDA
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-21T22:47:00Z'
+updated_date: '2026-12-21T23:11:00Z'
 labels:
   - wave5
   - research
@@ -29,10 +30,18 @@ Use candidates/resident-analysis for the primary port. Take the whole resolved i
 - [ ] #2 Trace one source-to-object journey with CPU stages named. Show per-root and within-body GPU work, one device-resident compilation region and no hidden callbacks. Time the entire region against pristine and an equivalent indexed CPU schedule with matched flags and report misses.
 <!-- AC:END -->
 
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+H-e0af221b. Take checked resolved HIR from the dev compiler, port analysis into indexed on-device structures and compare against stock. Drive the real lexer first. Check diagnostics, real native work and usable artifacts. Reject incomplete semantics and preserve the earliest disagreement.
+<!-- SECTION:PLAN:END -->
+
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
 Use the TASK-065 dense layout as the first native analysis control and compare reusable device pointers. E-a5b8e09c is a dependency replay only. E-50adcb4d shows the importance of moving typeck and well-formedness before MIR_checking. The two measured graphs already forced 1033 and 2499 typeck roots by that point.
 
 TASK-066 E-b350ea6b. Extend QIN1 projection for missing payloads and operand edges before using as semantic input. Include constant owner links, implicit vs explicit lifetimes and independent crate identity. No reconstruction from stock answers. Retain the earliest unsupported case, report which local providers remain unported and refuse partial artifacts.
+
+H-e0af221b falsified by E-87080ff9. Native QIN2 candidate implemented and tested on GX10. Eight inference roots accepted of 67 in rustc_lexer, 291 primitive facts matched. Full library blocked first at Cursor::new. Unsupported impl/owner shapes (44), signatures (11), explicit generic arguments (3), type (1). No importable rlib, no host fallback. Four successful reductions emitted AArch64 and executed against stock. Both controls faster. Rejected missing imports, bad type and loan plus explicit generic mismatch. ACs remain open for complete semantics, metadata and real journey.
 <!-- SECTION:NOTES:END -->

@@ -1,10 +1,11 @@
 ---
 id: TASK-068
 title: Compare a typed HIR entry through native borrow checking and code generation
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-21T21:00:00Z'
+updated_date: '2026-12-21T23:11:00Z'
 labels:
   - wave5
   - research
@@ -27,3 +28,17 @@ Use candidates/typed-analysis for an independent boundary. Keep host inference e
 - [ ] #1 Use the same lexer, downstream client and invalid lifetime example. Reject prebuilt local MIR and loan answers. Compare diagnostics, native execution and active definitions.
 - [ ] #2 Include upstream host type checking and all crossing costs. Use the same jobs and CPU controls defined in TESTING.md and record time, memory, queues, output quality and remaining coverage.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+H-a476bd97. Use the same caller and invalid lifetime test as 067. Permit stock host type checking only before the guarded MIR boundary. Check whether substitutions, adjustment and ownership information improve actual coverage. Measure what still fails.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+H-a476bd97. Run the existing typed-HIR path against the same whole crate and the reduced lifetime diagnostic from TASK-067. Observe any inference dependencies on local MIR or loans before handoff.
+
+E-625f8dc0 measured the pinned lexer in the frozen compiler package with pristine and disabled rustc. 67 typeck_root, 73 mir_built, 66 mir_borrowck providers, 0 typeck to MIR or loan dependencies observed in either contracted graph. Verify with a provider guard at runtime, since 82857 cache hits lacked a producer in the stock diagnostic.
+<!-- SECTION:NOTES:END -->

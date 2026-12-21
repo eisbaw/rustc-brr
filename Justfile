@@ -394,3 +394,8 @@ source-queries: whole-worker source-flat-worker
 [group('benchmarks')]
 query-input:
     python3 candidates/query-input/run.py
+
+# Compare native analysis, loan checks and object emission on the resolved HIR fixtures.
+[group('benchmarks')]
+resident-analysis:
+    python3 candidates/resident-analysis/run.py
