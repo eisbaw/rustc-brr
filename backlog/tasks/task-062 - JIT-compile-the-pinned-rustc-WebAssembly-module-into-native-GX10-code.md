@@ -2,8 +2,10 @@
 id: TASK-062
 title: JIT compile the pinned rustc WebAssembly module into native GX10 code
 status: To Do
-assignee: []
+assignee:
+  - '@codex'
 created_date: '2026-12-21T19:22:00Z'
+updated_date: '2026-12-21T19:39:00Z'
 labels:
   - wave4
   - rustc
@@ -28,3 +30,15 @@ Use candidates/native-rustc-jit to replace interpreter dispatch for the complete
 - [ ] #2 Cover the complete pinned rustc guest using independently counted functions, imports, tables and code. Execute real metadata compilation plus a dependent program through GPU7 with pristine CPU import and native comparison. Check erroneous source and a changed program. No host handoff between compiler phases.
 - [ ] #3 On GX10 separate JIT generation and load cost from subsequent native compiler launches, record size and memory and contrast the direct CPU timing and historical evidence. Preserve negative results and hard limits in Hyp. For a genuine link or load blocker retain the executable repro and file the measured prerequisites with the native port still open.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Generate PTX from validated compiler at launch. Check all definitions, native device execution and cache identity. Measure GX10 size, JIT setup, launch and native output.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+PAUSED by user. No follow-on JIT or interpreter work. Archived in cruft/native-rustc-jit. H-720059cf. Full PTX emit and assembly succeeded for e635ed00. Small diagnostic slice linked only after disabling optimizer constants. No proof of compiler execution or native speed. Active Justfile and compiler unchanged. Abandoned the single-image link and stopped a multi-image attempt before application testing. All three acceptance criteria remain open.
+<!-- SECTION:NOTES:END -->
