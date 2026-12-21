@@ -1,10 +1,11 @@
 ---
 id: TASK-071
 title: Compare concurrent crate pipelines with stage batching on live submissions
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-21T23:18:00Z'
+updated_date: '2026-12-21T23:47:00Z'
 labels:
   - wave5
   - research
@@ -28,6 +29,12 @@ Use candidates/stage-service. Extend the native GPU7 burst experiment to real su
 - [ ] #1 Measure one independent library batch and one dependency chain. Show the observed batch sizes, queue time, first and last completion and kernel overlap, including the serial control. Require correct crate-specific native output. Detect a switched reply.
 - [ ] #2 Never wait for units blocked on the current metadata release. Include a bounded flush and one failed peer. Record build wall, per-unit tail delay and throughput. Report when there was no grouping opportunity.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+H-943d6531. Use real GPU7 requests from Cargo on daebd531d. Compare immediate independent pipelines, serialized work and stage grids with measured ready widths, bounded waiting, first/last publish and actual kernel overlap. Require per-crate ownership through execution, a failed peer and stale reply rejection. Measure the dependent generic chain separately.
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 

@@ -409,3 +409,9 @@ typed-analysis:
 [group('benchmarks')]
 analysis-journey:
     python3 candidates/analysis-journey/run.py
+
+# Compare GPU7 register placement and frame access on the frozen generic package.
+[group('benchmarks')]
+native-quality: whole-worker source-flat-worker
+    bash candidates/native-quality/build.sh
+    python3 candidates/native-quality/run.py

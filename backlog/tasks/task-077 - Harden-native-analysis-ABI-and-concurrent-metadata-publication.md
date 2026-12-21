@@ -4,7 +4,7 @@ title: Harden native analysis, ABI and concurrent metadata publication
 status: To Do
 assignee: []
 created_date: '2026-12-21T20:55:00Z'
-updated_date: '2026-12-21T23:33:00Z'
+updated_date: '2026-12-21T23:46:00Z'
 labels:
   - wave5
   - research
@@ -43,4 +43,8 @@ H-6d2b20f4 now supported for 5ad67ef59 with worker 6ffe7a395fba. E-53745722 cove
 TASK-067 explicit generic call bug found by review and corrected in the candidate with a negative checked for no replacement. Remaining limits documented in candidates/resident-analysis/README.md. Recheck external method identity, lossy substitutions, autoref and the narrow loan paths before broadening.
 
 Early re-plan route per TASK-078. Both analysis paths failed the release Cargo journey in E-0dbf5144. Harden the boundaries actually delivered. Retain unpublished metadata and ABI gaps explicitly, with a stale release probe on the existing metadata implementation. TASK-076 deferred until a usable pre-MIR entry exists.
+
+GX10 E-12124500 is a correctness blocker. Stock E0382 at byte 68 of runs/semantic77/move/lib.rs. Both QIN2/3 emitted the same ELF on CPU and CUDA. Bindings track moves for generic Param but fieldless enums are treated like Copy. H-34090dd5 requires fixing per-binding ownership with branch state joins, preserving non-consuming discriminant matches. Exercise double move, branch-exclusive transfer, conditional use after move and valid controls. Check the existing Mode and direct loan cases. Negative witness and command in Hyp D-2658dc4e.
+
+E-712ce9ca fixed SRC1 code 13 on daebd531d and verified same cycle rejected before and after with correct line and column on the fixed release. E-54535cf8 identified the respected release overflow policy in rustc_codegen_ssa was absent from GPU7. Matched release repeat now checks wrapping, explicit checked_mul, mandatory division panic and unsupported checked mode. The shared driver message alone does not distinguish every flag that can reject a checked session.
 <!-- SECTION:NOTES:END -->

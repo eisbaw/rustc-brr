@@ -4,6 +4,12 @@
 
 namespace wide {
 
+#ifdef GPU7_NATIVE_QUALITY
+constexpr bool native_quality = true;
+#else
+constexpr bool native_quality = false;
+#endif
+
 // Per-function parallel propagation. A full-size local with one constant
 // definition and no aliases is safe to replace wherever rustc permits a read.
 __device__ void simplify_block(U id, Image x, U *words, Counts *stats) {
@@ -127,7 +133,7 @@ __global__ void simplify(Image x, U *words, Counts *stats) {
 }
 
 // Select the most frequently referenced scalar locals for dedicated
-// callee-saved registers. Address-taken, packed and aggregate locals stay
+// callee-saved registers. Address-taken and indirectly passed locals stay
 // in memory. x8 is reserved for the indirect-result ABI.
 __device__ void allocate(Image x, const Item &f, alloc::Registers &regs, bool enabled) {
     __shared__ U weight[1024];
@@ -140,13 +146,25 @@ __device__ void allocate(Image x, const Item &f, alloc::Registers &regs, bool en
     auto touch = [&](Arg a, bool pin = false) {
         if (a.tag != 8 && a.tag != 9)
             return;
-        if (a.tag == 8 && (pin || a.b || a.c || bytes(a) != size_of(local_type(x, f, a.a))))
-            atomicOr(weight + a.a, 0x80000000);
-        else
-            atomicAdd(weight + a.a, 1u);
+        if (a.tag == 8) {
+            U width = size_of(local_type(x, f, a.a));
+            // Only a full X-register home supports partial updates. Narrow
+            // scalar homes must keep the upper bits zero for scalar_emit.
+            bool field = native_quality && width == 8 && scalar(bytes(a)) &&
+                         a.b <= 8 - bytes(a);
+            if (pin || a.c || (!field && (a.b || bytes(a) != width))) {
+                atomicOr(weight + a.a, 0x80000000);
+                return;
+            }
+        }
+        atomicAdd(weight + a.a, 1u);
     };
-    for (U i = lane; i < f.argc; i += blockDim.x)
-        touch(part(x, x.layouts(f)[f.locals + 1], i).value, true);
+    for (U i = lane; i < f.argc; i += blockDim.x) {
+        auto v = part(x, x.layouts(f)[f.locals + 1], i);
+        // A single, full ABI component goes through put() in the prologue.
+        touch(v.value, !native_quality || v.offset == Indirect || (v.offset & 0xf00) ||
+                           (v.offset & 255) != bytes(v.value));
+    }
     for (U pc = lane; pc < f.count; pc += blockDim.x) {
         auto &s = x.ins(f, pc);
         if (s.op == Dead)
@@ -154,8 +172,11 @@ __device__ void allocate(Image x, const Item &f, alloc::Registers &regs, bool en
         touch(s.args[0], s.op == Address || s.op == Drop || s.op == Discriminant);
         if (s.op != Check && s.op != Invoke && s.op != Drop)
             touch(s.args[1]);
-        touch(s.args[2], s.op == Aggregate || s.op == CheckedAdd || s.op == CheckedMul ||
-                             s.op == Zero || s.op == Invoke);
+        bool checked = s.op == CheckedAdd || s.op == CheckedMul;
+        auto d = s.args[2];
+        bool packed = native_quality && bytes(d) == 8 && bytes(s.args[0]) == 4 &&
+                      s.other == 4;
+        touch(d, s.op == Aggregate || (checked && !packed) || s.op == Zero || s.op == Invoke);
         if (s.op == Aggregate || s.op == Invoke || s.op == Check || intrinsic(s.op)) {
             U at = s.op == Aggregate ? s.aux : intrinsic(s.op) ? s.other : s.args[1].tag;
             for (U j = 0; j < s.width; j++) {
@@ -204,6 +225,32 @@ struct Lower : Selector {
         } else
             address(a);
     }
+    // AArch64 unsigned scaled displacement. Keep the existing address path
+    // for dynamic indices, unaligned offsets and values beyond imm12.
+    __device__ bool direct(bool load, Arg a, U reg, U n, U off) {
+        if (!native_quality || (a.tag != 8 && a.tag != 9) || a.c || !scalar(n))
+            return false;
+        U shift = n == 8 ? 3 : n == 4 ? 2 : n == 2 ? 1 : 0;
+        Wide delta = Wide(a.b) + off;
+        if (a.tag == 8)
+            delta += slots[a.a];
+        if ((delta & (n - 1)) || (delta >> shift) >= 4096)
+            return false;
+        U base = 31; // sp
+        if (a.tag == 9) {
+            base = regs.reg[a.a];
+            if (!base) {
+                U slot = slots[a.a];
+                if ((slot & 7) || slot >= 32768)
+                    return false;
+                out.emit(0xf94003ef | ((slot >> 3) << 10)); // ldr x15,[sp,#slot]
+                base = 15;
+            }
+        }
+        out.emit(0x39000000 | (shift << 30) | (U(load) << 22) |
+                 (U(delta >> shift) << 10) | (base << 5) | reg);
+        return true;
+    }
     __device__ void get(Arg a, U reg, U n, U off = 0) {
         if (!n)
             return;
@@ -226,8 +273,14 @@ struct Lower : Selector {
             out.relocate(id, R_AARCH64_TLSLE_ADD_TPREL_LO12_NC);
             out.emit(0x91000000 | reg << 5 | reg);
         } else if (a.tag == 8 && regs.reg[a.a]) {
-            out.move(reg, regs.reg[a.a]);
-        } else {
+            U src = regs.reg[a.a];
+            if (native_quality && n < 8 && size_of(local_type(x, f, a.a)) == 8) {
+                U bit = (a.b + off) * 8;
+                out.emit(0xd3400000 | (bit << 16) | ((bit + n * 8 - 1) << 10) |
+                         (src << 5) | reg); // ubfx
+            } else
+                out.move(reg, src);
+        } else if (!direct(true, a, reg, n, off)) {
             addr(a);
             access(true, reg, 15, n, off);
         }
@@ -236,9 +289,16 @@ struct Lower : Selector {
         if (!n)
             return;
         if (d.tag == 8 && regs.reg[d.a]) {
-            out.narrow(reg, n * 8);
-            out.move(regs.reg[d.a], reg);
-        } else {
+            U dst = regs.reg[d.a];
+            if (native_quality && n < 8 && size_of(local_type(x, f, d.a)) == 8) {
+                U rotate = (64 - (d.b + off) * 8) & 63;
+                out.emit(0xb3400000 | (rotate << 16) | ((n * 8 - 1) << 10) |
+                         (reg << 5) | dst); // bfi preserves adjacent fields
+            } else {
+                out.narrow(reg, n * 8);
+                out.move(dst, reg);
+            }
+        } else if (!direct(false, d, reg, n, off)) {
             addr(d);
             access(false, reg, 15, n, off);
         }
@@ -292,6 +352,11 @@ struct Lower : Selector {
             return;
         if (scalar(n)) {
             U w = min(n, bytes(a));
+            // LDR[B/H] and LDR W already zero-extend a full destination.
+            if (native_quality && w == n && d.tag == 8 && regs.reg[d.a] &&
+                n == size_of(local_type(x, f, d.a)) && (a.tag != 8 || !regs.reg[a.a]) &&
+                direct(true, a, regs.reg[d.a], n, 0))
+                return;
             get(a, 9, w);
             if (sign && n > w)
                 extend(9, w);
@@ -408,13 +473,17 @@ struct Lower : Selector {
     }
     __device__ void aggregate(const Ins &s, Arg dst) {
         // Evaluate all fields before modifying potentially aliased storage.
+        bool small = native_quality && s.width <= 4;
+        for (U i = 0; small && i < s.width; i++)
+            small = scalar(bytes(part(x, s.aux, i).value));
         U scratch = 0;
         for (U i = 0; i < s.width; i++) {
             auto a = part(x, s.aux, i).value;
             for (U j = 0; j < bytes(a);) {
                 U n = chunk(bytes(a) - j);
-                get(a, 9, n, j);
-                access(false, 9, 31, n, 48 + scratch);
+                get(a, small ? 9 + i : 9, n, j);
+                if (!small)
+                    access(false, 9, 31, n, 48 + scratch);
                 j += n;
                 scratch += n;
             }
@@ -425,8 +494,9 @@ struct Lower : Selector {
             auto &v = part(x, s.aux, i);
             for (U j = 0; j < bytes(v.value);) {
                 U n = chunk(bytes(v.value) - j);
-                access(true, 9, 31, n, 48 + scratch);
-                access(false, 9, 15, n, v.offset + j);
+                if (!small)
+                    access(true, 9, 31, n, 48 + scratch);
+                access(false, small ? 9 + i : 9, 15, n, v.offset + j);
                 j += n;
                 scratch += n;
             }
