@@ -4,14 +4,17 @@ title: Harden native analysis, ABI and concurrent metadata publication
 status: To Do
 assignee: []
 created_date: '2026-12-21T20:55:00Z'
-updated_date: '2026-12-21T23:11:00Z'
+updated_date: '2026-12-21T23:33:00Z'
 labels:
   - wave5
   - research
   - hardening
   - review
 dependencies:
-  - TASK-076
+  - TASK-066
+  - TASK-070
+  - TASK-071
+  - TASK-072
 priority: high
 ordinal: 80000
 ---
@@ -38,4 +41,6 @@ TASK-066 review. Projected path-argument check normalizes elided lifetime tag 5 
 H-6d2b20f4 now supported for 5ad67ef59 with worker 6ffe7a395fba. E-53745722 covered stale native reply, SRC2 and SRC3, fragment capacity, healthy peers and three CUDA sanitizers with same release identities as E-61bdd16b. No repeated broad run required for the existing prototype. The new analysis boundaries still need their own fault probes.
 
 TASK-067 explicit generic call bug found by review and corrected in the candidate with a negative checked for no replacement. Remaining limits documented in candidates/resident-analysis/README.md. Recheck external method identity, lossy substitutions, autoref and the narrow loan paths before broadening.
+
+Early re-plan route per TASK-078. Both analysis paths failed the release Cargo journey in E-0dbf5144. Harden the boundaries actually delivered. Retain unpublished metadata and ABI gaps explicitly, with a stale release probe on the existing metadata implementation. TASK-076 deferred until a usable pre-MIR entry exists.
 <!-- SECTION:NOTES:END -->

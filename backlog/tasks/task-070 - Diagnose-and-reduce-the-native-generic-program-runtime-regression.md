@@ -1,10 +1,11 @@
 ---
 id: TASK-070
 title: Diagnose and reduce the native generic program runtime regression
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-21T23:20:00Z'
+updated_date: '2026-12-21T23:33:00Z'
 labels:
   - wave5
   - research
@@ -28,6 +29,12 @@ Use candidates/native-quality. E-66008582 reports a 17× execution penalty on ge
 - [ ] #1 Identify a measured cause of lost performance with disassembly and allocation data. Compare a change to register placement or loop scheduling on two inputs. A deliberate bad result must fail.
 - [ ] #2 Compare pristine, materialized LLVM, same indexed CPU and GPU before and after the change on generic. Record loop time, launch time, code size and compile cost. Keep the 1.05 quality gate fixed.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+H-9b590130. Use the paired release compilers and full generic graph. Improve GPU7 register placement and frame access with shared CPU/CUDA lowering. Time checked programs at two sizes, retain cold compile and allocation data. Preserve 1.05 quality ceiling and report any failure.
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 

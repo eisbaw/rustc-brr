@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-21T23:25:00Z'
+updated_date: '2026-12-21T23:33:00Z'
 labels:
   - wave5
   - research
@@ -27,7 +27,7 @@ Use candidates/analysis-journey. Follow the documented Nix and Just setup in a c
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 Build from fresh targets, run the stock client and frozen executable, make one API edit and rebuild. Verify ownership, changed outputs, fresh no-op and compiler identity.
-- [ ] #2 Trace one broken delivery with a swapped response or hidden CPU query. Require rejection and recovery. Report both policies and select the next one by matched correctness, time including packing and code quality. Record infeasibility if neither qualifies.
+- [x] #2 Trace one broken delivery with a swapped response or hidden CPU query. Require rejection and recovery. Report both policies and select the next one by matched correctness, time including packing and code quality. Record infeasibility if neither qualifies.
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -50,4 +50,6 @@ H-b41ed67c and F-f320f34d preregistered. Use stock, disabled and both candidates
 E-cec501d7 stock caller E0514 even on disabled fork, using a disposable frozen path copy. See D-2685639e/run.sh for working fresh Cargo edit, no-op, host-analysis GPU6/7 receipts and stock import control. The query boundary must use the existing explicit RUSTC_GPU_SOURCE_ABI plus stock --sysroot protocol for actual stock dependencies. Test a mismatched sysroot.
 
 Both candidates measured and unsupported at whole-lexer scope. E-87080ff9 and E-bbcbe053. E-28bd659a validates the explicit pinned query session using stock unicode_xid. Run the stated failure and recovery journey now before expansion.
+
+E-0dbf5144 H-b41ed67c falsified on 66c55a2a7. True Cargo attempts and edit each stopped with no library. Stock and disabled graph outputs and invalidation passed, pristine import of disabled correctly refused. Restoring the sysroot and query policy after injected faults reproduced the normal refusal. No pre-MIR winner, AC1 still open for successful native output. E-d61477b9 only 114/2190 expressions under accepted roots.
 <!-- SECTION:NOTES:END -->

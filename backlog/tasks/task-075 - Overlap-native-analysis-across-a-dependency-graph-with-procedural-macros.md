@@ -4,12 +4,13 @@ title: Overlap native analysis across a dependency graph with procedural macros
 status: To Do
 assignee: []
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-21T21:01:00Z'
+updated_date: '2026-12-21T23:33:00Z'
 labels:
   - wave5
   - research
   - parallel
   - cargo
+  - deferred
 dependencies:
   - TASK-074
 priority: high
@@ -32,4 +33,6 @@ Use candidates/analysis-graph. Expand beyond the previous selection into derive-
 
 <!-- SECTION:NOTES:BEGIN -->
 If Cargo dependency edges prevent concurrent work, report zero overlap and the blocking edges as the result. Do not fabricate simultaneous submissions. Require both serde_core and syn on the native selection list and real receipts for each.
+
+Deferred through TASK-073 under the explicit TASK-069 and TASK-078 correctness branch. E-0dbf5144 neither pre-MIR policy produced a usable lexer. Resume only after the native library prerequisite succeeds.
 <!-- SECTION:NOTES:END -->

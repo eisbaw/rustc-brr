@@ -6,15 +6,17 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-21T21:00:00Z'
+updated_date: '2026-12-21T23:33:00Z'
 labels:
   - wave5
   - research
   - rustc
   - generics
+  - deferred
 dependencies:
   - TASK-069
   - TASK-070
+  - TASK-078
 priority: high
 ordinal: 76000
 ---
@@ -30,3 +32,9 @@ Use candidates/resident-generics. Move original inference and query dependencies
 - [ ] #1 Use unchanged itertools and generic. Match pinned stock instantiations and closures, type and MIR facts, cleanup and native outputs. Reject a skipped root and a stale dependency.
 - [ ] #2 Measure the full unit against pristine and same-algorithm CPU including all hidden setup. Report CPU stages, device memory and ready work, plus native runtime and size. Test independent roots and serialized execution on GX10.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Deferred by the explicit TASK-069 and TASK-078 correctness branch. E-0dbf5144 neither native pre-MIR policy delivered even the smaller lexer. Require the revised approach to pass TASK-069 before attempting whole itertools.
+<!-- SECTION:NOTES:END -->

@@ -4,7 +4,7 @@ title: Re-plan native rustc acceleration from verified query and Cargo evidence
 status: To Do
 assignee: []
 created_date: '2026-12-21T20:55:00Z'
-updated_date: '2026-12-21T23:06:00Z'
+updated_date: '2026-12-21T23:33:00Z'
 labels:
   - wave5
   - research
@@ -32,4 +32,6 @@ Planning only. Re-invoke phase2-backlog-snowball with PRD.md, TESTING.md, Hyp re
 If neither analysis path yields a correct usable result, re-plan early from the concrete blocking evidence. Explicitly defer the conditional expansion tasks and update the dependency graph via CLI before taking that route. A timing miss alone leaves coverage research optional.
 
 E-61bdd16b remeasured five clean Cargo packages on commit 1d1772a, 484 builds. 0.637× cold and 1.099× persistent, both miss 2× and 1.05 quality. Development builds overlapped some samples. A sensitivity screen excluding observed interference and replacing two empty strata with fresh paired repeats yielded 0.638× and 1.094×. No real unit overlap observed in the four device traces, kernel fraction 0.12–4.25%. H-6d2b20f4 now has a completed pinned negative probe series. User reconfirmed TASK-061 and TASK-062 paused.
+
+Take early re-plan branch. E-0dbf5144 release Cargo journey failed on both pre-MIR paths. TASK-073 to TASK-076 deferred via TASK-073 dependencies. E-d61477b9 only 114/2190 expressions fall under accepted roots. Cursor mutation and nth, match/loop, derived and generic methods, closures, checked metadata, dependency identity all need a coherent design. Use results from independent TASK-070 to TASK-072 and current-coverage hardening TASK-077.
 <!-- SECTION:NOTES:END -->

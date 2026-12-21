@@ -404,3 +404,8 @@ resident-analysis:
 [group('benchmarks')]
 typed-analysis:
     python3 candidates/typed-analysis/run.py
+
+# Test both native analysis entry points on a Cargo consumer and public API edit.
+[group('benchmarks')]
+analysis-journey:
+    python3 candidates/analysis-journey/run.py
