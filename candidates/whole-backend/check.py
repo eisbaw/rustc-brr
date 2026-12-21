@@ -224,12 +224,15 @@ def execute(rlib, client):
     return output
 
 
-def profile(record, info, *, early=False, memory=False, hir=False, instances=False, wide=False, source=False, templates=False, bundle=False):
+def profile(record, info, *, early=False, memory=False, hir=False, instances=False, wide=False, source=False, templates=False, bundle=False, mask=None):
     report = record / "profile"
     report.mkdir()
+    env = env_for(report)
+    if mask is not None:
+        env['GPU_SSA_MASK'] = str(mask)
     run(report, ["nsys", "profile", "--trace=cuda", "--sample=none", "--cpuctxsw=none",
                  "--export=sqlite", "-o", "device", "/bin/bash", "-c",
-                 'exec "$0" <../request >replay', WORKER], cwd=report, env=env_for(report))
+                 'exec "$0" <../request >replay', WORKER], cwd=report, env=env)
     require((report / "replay").read_bytes() == (record / "reply").read_bytes(),
             "worker replay diverged")
     with sqlite3.connect(report / "device.sqlite") as db:
@@ -263,9 +266,11 @@ def profile(record, info, *, early=False, memory=False, hir=False, instances=Fal
         kernels[:0] = ["lex_lines", "catalog", "parse_bodies", "seal", "compile"]
         grid = (int(info["items"]) + 63) // 64
         require([row[1:3] for row in ops[1:5]] == [(1, 256), (grid, 64), (1, 1), (grid, 64)], ops)
+    if mask and (mask & 22 or (mask & 1 and not wide)):
+        kernels[-4:-4] = (["summaries"] if mask & 1 and not wide else []) + ["transform"]
     require([row[0] for row in ops] == kernels, ops)
     for kernel, grid, threads, _ in ops:
-        if kernel in ("optimize", "simplify", "lower", "lower_memory", "lower_wide", "write_object"):
+        if kernel in ("optimize", "simplify", "transform", "lower", "lower_memory", "lower_wide", "write_object"):
             require((grid, threads) == (int(info["items"]), 128), ops)
         if kernel == "plan":
             require((grid, threads) == (1, 128), ops)

@@ -32,7 +32,7 @@ def raw(src, template, scope):
 
 
 def build(root, label, src, template=TEMPLATE, *, native=False, metadata=False,
-          record=True, stale=None, trace=False, rejection=None):
+          record=True, stale=None, trace=False, rejection=None, mask=None):
     out = root/label
     out.mkdir()
     target = out/"libunicode_xid.rlib"
@@ -45,6 +45,8 @@ def build(root, label, src, template=TEMPLATE, *, native=False, metadata=False,
     env = check.env_for(out)
     env.update(RUSTC_GPU_SOURCE_RLIB="unicode_xid", RUSTC_GPU_REQUIRE_SOURCE_RLIB="1",
                RUSTC_GPU_SOURCE_BUNDLE=str(template), RUSTC_GPU_BACKEND=str(worker))
+    if mask is not None:
+        env['GPU_SSA_MASK'] = str(mask)
     if not native:
         env["RUSTC_GPU_SOURCE_ABI"] = control.PIN[:9]
         cmd.extend(["--sysroot", control.SYSROOT])

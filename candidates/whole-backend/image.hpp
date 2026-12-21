@@ -1,4 +1,5 @@
 #pragma once
+#include "../device-ssa/policy.hpp"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -54,6 +55,8 @@ struct Image {
     const U *p;
     const unsigned long long *error = nullptr;
     U *fragment_overflow = nullptr;
+    U policy = 0;
+    ssa::Counts *stats = nullptr;
     __device__ bool rejected() const { return error && *error != ~0ull; }
     __host__ __device__ const Header &h() const { return *(const Header *)p; }
     __host__ __device__ const Item &item(U id) const { return ((const Item *)(p + 6))[id]; }

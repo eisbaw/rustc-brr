@@ -301,3 +301,8 @@ source-unicode: whole-worker
 [group('benchmarks')]
 source-cargo: whole-worker
     python3 candidates/source-cargo/measure_source.py
+
+# Compare device optimizer groups and generated-program quality on GX10.
+[group('benchmarks')]
+device-ssa: whole-worker
+    python3 candidates/device-ssa/measure_ssa.py

@@ -181,6 +181,9 @@ __global__ void write_object(Image x, const SectionPiece *pieces, const F *code,
         const auto &ins = x.ins(d, pc);
         U branches = ins.op == Branch ? 2 : U(ins.op == Goto || ins.op == Call ||
                                               (ins.op == Assert && memory_mode(x.h().magic)));
+        if ((x.policy & ssa::Loops) && ins.op==Branch &&
+            (x.p[d.blocks+ins.aux]==pc+1 || x.p[d.blocks+ins.other]==pc+1))
+            branches=1;
         for (U j = 0; j < f.n; j++) {
             U word = f.words[j];
             // Wide SwitchInt fragments carry any number of branch fixups.

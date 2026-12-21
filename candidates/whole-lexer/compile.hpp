@@ -158,13 +158,16 @@ __device__ void allocate(Image x, const Item &f, alloc::Registers &regs, bool en
         while (enabled && n < 10) {
             U best = 0;
             for (U j = 1; j < f.locals; j++)
-                if (!(weight[j] >> 31) && weight[j] >= 3 && (!best || weight[j] > weight[best]))
+                if (!(weight[j] >> 31) && weight[j] >= ((x.policy & ssa::Registers) ? 2 : 3) && (!best || weight[j] > weight[best]))
                     best = j;
             if (!best)
                 break;
             regs.reg[best] = 19 + n++;
             weight[best] = 0;
         }
+        if (x.stats)
+            for (U j=1;j<f.locals;++j)
+                if (weight[j] && !(weight[j]>>31)) atomicAdd(&x.stats->spills,1u);
         regs.saved = (n + 1) / 2;
     }
     __syncthreads();
@@ -422,6 +425,7 @@ struct Lower : Selector {
             arguments(x.p[f.types + f.locals + 1], f.argc, false);
         }
         out.entry = out.n;
+        if (scalar_emit(*this,s,true)) return;
         switch (s.op) {
         case Dead:
             return;
@@ -580,12 +584,17 @@ __global__ void lower_wide(Image x, MemoryFragment *code, SectionPiece *layout, 
         }
         U cursor = 32 + scratch;
         for (U j = 0; j < f.locals; j++) {
+            if (regs.reg[j] && (x.policy & ssa::Registers)) continue;
             U t = local_type(x, f, j);
             cursor = align_up(cursor, alignment_of(t));
             slots[j] = cursor;
             cursor += size_of(t);
         }
         frame = align_up(cursor, 16);
+        if (x.stats) {
+            atomicAdd(&x.stats->frame,frame);
+            atomicMax(&x.stats->largest,frame);
+        }
     }
     __syncthreads();
     auto fragments = code + f.first;

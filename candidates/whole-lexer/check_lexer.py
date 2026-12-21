@@ -39,7 +39,7 @@ def cases():
     return dict(seed=seed, count=len(values), sha=sha(data)), data
 
 
-def compile_lexer(root, mode, xid, source):
+def compile_lexer(root, mode, xid, source, *, mask=None):
     folder = root / mode
     folder.mkdir()
     rustc = control.RUSTC if mode.startswith("pristine") else check.RUSTC
@@ -56,6 +56,8 @@ def compile_lexer(root, mode, xid, source):
     if mode == "oracle":
         cmd.extend(["-Cno-prepopulate-passes", "-Zinline-llvm=no"])
     env = check.env_for(folder, NAME, backend)
+    if mask is not None:
+        env['GPU_SSA_MASK'] = str(mask)
     if backend:
         env.update(RUSTC_GPU_INSTANCES="1", RUSTC_GPU_WIDE=NAME)
     (folder / "command.json").write_text(json.dumps(list(map(str, cmd))))

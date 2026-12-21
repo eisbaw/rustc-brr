@@ -21,7 +21,7 @@ FLAGS = ["--edition=2021", "-O", "-Ccodegen-units=1", "-Zcross-crate-inline-thre
 TRANSFORMS = ("folded", "copies", "branches", "proved", "reductions", "fallthrough")
 
 
-def build(root, name, source, mode, reject=None):
+def build(root, name, source, mode, reject=None, *, mask=None):
     folder = root / mode
     folder.mkdir()
     rustc = control.RUSTC if mode == "control" else RUSTC
@@ -32,6 +32,8 @@ def build(root, name, source, mode, reject=None):
     env = check.env_for(folder, name, backend, early=True)
     if backend:
         env["RUSTC_GPU_TYPED"] = "1"
+    if mask is not None:
+        env['GPU_SSA_MASK'] = str(mask)
     if mode == "unoptimized":
         env["GPU_TYPED_NO_OPT"] = "1"
     cmd = [rustc, *FLAGS, "--crate-name", name, "-Cembed-bitcode=no", "--crate-type=rlib", "--out-dir", folder, source]

@@ -19,6 +19,22 @@ inline int64_t now() {
 }
 constexpr uint32_t Limit = 1024 * 1024;
 enum Flag : uint32_t { Stack = 1, SerialPlan = 2, NoOpt = 4 };
+constexpr unsigned PassShift = 3;
+constexpr unsigned Probe = 256; // instrumented baseline with no new passes
+constexpr unsigned PassBits = 31u << PassShift;
+inline unsigned passes() {
+    const char *s = getenv("GPU_SSA_MASK");
+    if (!s) return 0;
+    if (*s == '+') ++s;
+    unsigned mask = 0;
+    if (*s) {
+        while (*s >= '0' && *s <= '9' && mask <= 31)
+            mask = 10*mask + unsigned(*s++ - '0');
+        if (!*s && mask <= 31) return mask ? mask << PassShift : Probe;
+    }
+    fprintf(stderr, "expected GPU_SSA_MASK from 0 to 31\n");
+    exit(1);
+}
 struct Frame {
     char version[65] = WHOLE_VERSION;
     unsigned char reserved[3]{};

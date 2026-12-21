@@ -43,6 +43,10 @@ def inspect(service, wall_ns):
     for row in rows:
         key = bytes.fromhex(row["magic"])[::-1].decode()
         names = PREFIX[key]+["plan", "write_object", "publish"]
+        mask = (row["flags"] >> 3) & 31
+        summary = mask & 1 and key != "GPU7"
+        if summary or (mask & 22):
+            names[-4:-4] = (["summaries"] if summary else []) + ["transform"]
         group = launches[row["tid"]][:len(names)]
         del launches[row["tid"]][:len(names)]
         require([r[3] for r in group] == names, group)

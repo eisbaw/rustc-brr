@@ -6,6 +6,7 @@
 #include "../whole-instances/specialize.hpp"
 #include "../source-types/instantiate.hpp"
 #include "../whole-lexer/compile.hpp"
+#include "../device-ssa/optimize.hpp"
 #include "../source-unicode/lower.hpp"
 
 #define CUDA(expr)                                                                                 \
@@ -18,7 +19,10 @@
 // Final publication only. The output size stays on device until the ELF is complete.
 // On GB10 these mapped host pages support direct coalesced writes.
 __global__ void publish(const Object *obj, unsigned char *dest, const Counts *counts,
-                        size_t capacity, const hir::Status *error, const U *num_ops, U num_sizes) {
+                        size_t capacity, const hir::Status *error, const U *num_ops, U num_sizes,
+                        const ssa::Counts *stats, size_t counters) {
+    if (stats && !blockIdx.x && !threadIdx.x)
+        *reinterpret_cast<ssa::Counts *>(dest + capacity + counters) = *stats;
     if (counts && !blockIdx.x && !threadIdx.x) {
         *reinterpret_cast<Counts *>(dest + capacity) = *counts;
         if (error && num_ops)
@@ -127,6 +131,10 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
         words[1] += scratch;
     }
     bool regalloc = !(flags & ipc::Stack);
+    auto policy = (flags & ipc::PassBits) >> ipc::PassShift;
+    bool observe = policy || (flags & ipc::Probe);
+    if (observe && ((h.magic != Typed && !wide_mir) || (flags & (ipc::NoOpt|ipc::Stack))))
+        fail("SSA requires typed or wide optimization and register allocation");
     auto *live = regalloc && !wide_mir ? arena.device<alloc::Block>(h.ops) : nullptr;
     auto *pieces = arena.device<SectionPiece>(h.items);
     bool memory = memory_mode(h.magic), typed = h.magic == Typed || wide_mir;
@@ -134,6 +142,10 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
         arena.device<unsigned char>(h.ops * (memory ? sizeof(MemoryFragment) : sizeof(Fragment)));
     auto *output = reinterpret_cast<Object *>(arena.device<unsigned char>(capacity));
     Image image{input, error, &output->fragment_overflow};
+    image.policy = policy;
+    image.stats = observe ? arena.device<ssa::Counts>(1) : nullptr;
+    auto *summaries = !wide_mir && (policy & ssa::Calls) ? arena.device<Ins>(h.items) : nullptr;
+    if (image.stats) CUDA(cudaMemsetAsync(image.stats, 0, sizeof(ssa::Counts), stream));
     bool early = h.magic == Early || typed;
     U plan_threads = (flags & ipc::SerialPlan) ? 1 : LayoutThreads;
     Counts *counts = early ? arena.device<Counts>(1) : nullptr;
@@ -142,6 +154,8 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
     if (early)
         CUDA(cudaMemsetAsync(counts, 0, counters, stream));
     if (from_hir) counters += num_sizes * sizeof(U);
+    size_t base_counters = counters;
+    if (observe) counters += sizeof(ssa::Counts);
     if (!arena.base) arena.map(capacity + counters);
     auto *reply = arena.reply, *mapped = arena.mapped;
     auto &ev = arena.ev;
@@ -214,6 +228,14 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
         optimize<<<h.items, 128, 0, stream>>>(input, space, counts);
         CUDA(cudaGetLastError());
     }
+    if (summaries) {
+        ssa::summaries<<<(h.items+127)/128, 128, 0, stream>>>(image,summaries);
+        CUDA(cudaGetLastError());
+    }
+    if (policy & (ssa::Loops | ssa::Scalars | ssa::Schedule) || summaries) {
+        ssa::transform<<<h.items,128,0,stream>>>(image,input,summaries);
+        CUDA(cudaGetLastError());
+    }
     CUDA(cudaEventRecord(ev[2], stream));
     if (wide_mir)
         wide::lower_wide<<<h.items, 128, 0, stream>>>(image, reinterpret_cast<MemoryFragment *>(code), pieces, regalloc);
@@ -233,7 +255,7 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
         write_object<<<h.items, 128, 0, stream>>>(image, pieces, reinterpret_cast<Fragment *>(code), output);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[5], stream));
-    publish<<<min(h.ops, 1024u), 256, 0, stream>>>(output, mapped, counts, capacity, error, num_ops, num_sizes);
+    publish<<<min(h.ops, 1024u), 256, 0, stream>>>(output, mapped, counts, capacity, error, num_ops, num_sizes, image.stats, base_counters);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[6], stream));
     CUDA(cudaEventSynchronize(ev[6]));
@@ -274,6 +296,16 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
         if (stats.rejected)
             fail("unproven reachable assertion");
     }
+    if (observe) {
+        ssa::Counts s;
+        memcpy(&s,reply+capacity+base_counters,sizeof(s));
+        fprintf(stderr, "GPU ssa mask=%u inlined=%u promoted=%u propagated=%u erased=%u "
+                "threaded=%u reduced=%u fallthrough=%u reordered=%u direct=%u spills=%u "
+                "frames=%u largest=%u extra_bytes=%zu\n",
+                policy,s.inlined,s.promoted,s.propagated,s.erased,s.threaded,s.reduced,
+                s.fallthrough,s.reordered,s.direct,s.spills,s.frame,s.largest,
+                sizeof(s)+(summaries ? h.items*sizeof(Ins):0));
+    }
     Wide receipt[] = {request, digest(&obj->header, obj->size)};
     fprintf(stderr,
             "GPU whole cgus=%u items=%u ops=%u grid=%u threads=128 upload=%zu reserved=%zu "
@@ -306,7 +338,7 @@ int main(int argc, char **argv) try {
         ferror(stdin))
         fail("framing");
     Arena arena;
-    U flags = 0;
+    U flags = ipc::passes();
     if (getenv("GPU_STACK_ONLY")) flags |= ipc::Stack;
     if (getenv("GPU_SERIAL_PLAN")) flags |= ipc::SerialPlan;
     if (getenv("GPU_TYPED_NO_OPT")) flags |= ipc::NoOpt;

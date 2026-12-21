@@ -4,7 +4,7 @@ title: Harden source compilation, metadata and concurrent native publication
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:41:00Z'
-updated_date: '2026-12-21T16:01:00Z'
+updated_date: '2026-12-21T16:25:00Z'
 labels:
   - wave4
   - whole-crate
@@ -40,4 +40,6 @@ SRC3 does not check unspecialized body semantics. Reject fn f<T: Copy>(a:T,b:T)-
 TASK-051 SRC4 followup. Restrict cfg_attr payloads to known disabled forms and test inactive modules, added/removed siblings. Prove trusted template variables definitely assigned on every path before admitting new templates. Check truncated root before module lookup under CUDA initcheck, malformed header names, duplicate methods/tables, bad globals and module-name collisions. Include metadata target mismatch and -Zmetadata-crate-hash=no rejection. Probe 24-item capacity and 96-operation limits. Preserve the active API4 mask separately from conservative sibling dep-info.
 
 TASK-052 precommit review. Extend source-cargo stale interface test with immediately preceding private-only object and same stable crate ID, in addition to original typed reply. Reconcile all per-build physical rows against aggregate service records after shutdown, including last request and no-ops. Keep exact dirty set and nonce checks.
+
+TASK-053 hardening handoff. Require a typed CFG register-pressure test combining call substitution on a loop edge with live values across a second surviving call. Feed escaped aggregate fields plus overlapping projections through scalarization, and assert both preservation of memory effects and refusal to promote unsafe fields. For pass ablations, additionally require at least one normalized .text change per group against all-on, alongside changed-op counters, with identical mode-independent exports. Raw namespaces incorporate the literal mask, so distinguish symbol spelling changes and disassembly from opcode changes. Source and typed entry paths should refuse invalid or incompatible masks before publication.
 <!-- SECTION:NOTES:END -->

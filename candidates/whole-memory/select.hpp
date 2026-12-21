@@ -1,6 +1,7 @@
 #pragma once
 #include "../whole-backend/select.hpp"
 #include "../typed-mir/unwind.hpp"
+#include "../device-ssa/scalar.hpp"
 
 using MemoryFragment = BasicFragment<192, 16>;
 
@@ -170,6 +171,7 @@ struct Selector {
         }
         out.entry = out.n;
         U n = bytes(dst);
+        if (scalar_emit(*this,s,false)) return;
         switch (s.op) {
         case Dead:
             break;
@@ -222,6 +224,13 @@ struct Selector {
             read(a, 9, bytes(a));
             read(b, 10, bytes(b));
             out.emit(0xeb0a013f);
+            if ((x.policy & ssa::Loops) && (x.p[f.blocks+s.aux]==pc+1 || x.p[f.blocks+s.other]==pc+1)) {
+                bool yes=x.p[f.blocks+s.aux]==pc+1;
+                out.emit(yes ? 0x54000040 : 0x54000041);
+                out.emit(yes ? s.other : s.aux);
+                atomicAdd(&x.stats->fallthrough,1u);
+                break;
+            }
             out.emit(0x54000041);
             out.emit(s.aux);
             out.emit(s.other);
@@ -307,17 +316,25 @@ __global__ void lower_memory(Image x, MemoryFragment *code, SectionPiece *layout
     if (f.kind != 1)
         return;
     __shared__ alloc::Registers regs;
-    alloc::allocate(x, f, space, regs, true);
     __shared__ U slots[1024], frame;
+    alloc::allocate(x, f, space, regs, true, slots);
     if (!threadIdx.x) {
         U cursor = 16;
         for (U i = 0; i < f.locals; ++i) {
             U t = local_type(x, f, i), align = alignment_of(t);
+            if (space && (x.policy & ssa::Registers)) {
+                if (slots[i]) cursor=max(cursor,slots[i]+size_of(t));
+                continue;
+            }
             cursor = (cursor + align - 1) & ~(align - 1);
             slots[i] = cursor;
             cursor += size_of(t);
         }
         frame = (cursor + 15) & ~15u;
+        if (x.stats) {
+            atomicAdd(&x.stats->frame,frame);
+            atomicMax(&x.stats->largest,frame);
+        }
     }
     __syncthreads();
     auto *fragments = code + f.first;

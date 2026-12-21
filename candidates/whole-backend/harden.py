@@ -193,10 +193,12 @@ def malformed(root, data, memory):
     return errors
 
 
-def replay(root, data, reply):
+def replay(root, data, reply, *, mask=None):
     logs = {}
     for tool in ("parallel", "serial", "memcheck", "synccheck", "racecheck"):
         env = check.env_for(root)
+        if mask is not None:
+            env['GPU_SSA_MASK'] = str(mask)
         cmd = [WORKER]
         if tool == "serial":
             env["GPU_SERIAL_PLAN"] = "1"

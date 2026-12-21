@@ -12,7 +12,7 @@ struct Block {
 struct Registers {
     U reg[Limit], saved;
 };
-enum : U { Pin = 1, Across = 2, Pair = 4 };
+enum : U { Pin = 1, Across = 2, Pair = 4, AcrossSlot = 8 };
 struct Ranges {
     U first[Limit], last[Limit], flags[Limit];
 
@@ -109,7 +109,7 @@ struct Scan {
 
 __device__ U successors(const Ins &term, Block *blocks, U b, U count, U gen, U w) {
     // Removed fallthrough gotos still carry the next block's live set.
-    if (term.op == Dead && b + 1 < count)
+    if (term.op < Return && b + 1 < count)
         return blocks[b + 1].live[gen][w];
     if (term.op == Branch)
         return blocks[term.aux].live[gen][w] | blocks[term.other].live[gen][w];
@@ -118,7 +118,7 @@ __device__ U successors(const Ins &term, Block *blocks, U b, U count, U gen, U w
     return 0;
 }
 
-__device__ void allocate(Image x, const Item &f, Block *space, Registers &out, bool memory) {
+__device__ void allocate(Image x, const Item &f, Block *space, Registers &out, bool memory, U *slots = nullptr) {
     U lane = threadIdx.x, stride = blockDim.x;
     for (U l = lane; l < f.locals; l += stride)
         out.reg[l] = 0;
@@ -206,6 +206,24 @@ __device__ void allocate(Image x, const Item &f, Block *space, Registers &out, b
 
     // One linear scan per function. Scratch GPRs are x0..x2 (typed x0..x7)
     // and x9..x17. Never allocate x18, x29 or x30.
+    // Largest outgoing transfer fixes the scratch prefix for every point
+    // in the function. Up to six argument components at entry and calls.
+    __shared__ U scratch;
+    if (!lane) scratch = 6;
+    __syncthreads();
+    if (x.policy & ssa::Registers) {
+        for (U j = lane; j < f.count; j += stride) {
+            auto &s = x.ins(f, j);
+            if (s.op == Aggregate) {
+                U n = 0;
+                for (U k = 0; k < s.width; ++k)
+                    n += parts(bytes(field(x, f, s.aux + k).value));
+                atomicMax(&scratch, n);
+            }
+            if (s.op == Copy) atomicMax(&scratch, parts(bytes(s.args[2])));
+        }
+    }
+    __syncthreads();
     if (!lane) {
         U free_at[29]{};
         U top = 19;
@@ -213,6 +231,7 @@ __device__ void allocate(Image x, const Item &f, Block *space, Registers &out, b
             U l = order[i] & (Limit - 1);
             U need = (ranges.flags[l] & Pair) ? 2 : 1;
             U first = ranges.flags[l] & Across ? 19 : memory ? 8 : 3;
+            if ((x.policy & ssa::Registers) && first == 8) first = scratch;
             for (U r = first; r + need <= 29; ++r) {
                 if (r + need > 9 && r < 19)
                     continue;
@@ -224,6 +243,46 @@ __device__ void allocate(Image x, const Item &f, Block *space, Registers &out, b
                 for (U j = 0; j < need; ++j)
                     free_at[r + j] = ranges.last[l] + 1;
                 break;
+            }
+        }
+        if (x.stats) {
+            U spilled = 0;
+            for (U j=0; j<count && order[j]!=~0u; ++j)
+                spilled += !out.reg[order[j] & (Limit-1)];
+            atomicAdd(&x.stats->spills,spilled);
+        }
+        if (slots && (x.policy & ssa::Registers)) {
+            // Reserve addressable homes first. Color scalar spills by first
+            // use, recycling equal-width slots only after their last use.
+            U cursor = 16;
+            for (U j = 0; j < f.locals; ++j) {
+                slots[j] = 0;
+                if (ranges.flags[j] & Pin) {
+                    U t = local_type(x, f, j), align = alignment_of(t);
+                    cursor = (cursor + align - 1) & ~(align - 1);
+                    slots[j] = cursor;
+                    cursor += size_of(t);
+                }
+            }
+            for (U k = 0; k < count && order[k] != ~0u; ++k) {
+                U j = order[k] & (Limit - 1);
+                if (out.reg[j]) continue;
+
+                U t = local_type(x, f, j), align = alignment_of(t);
+                for (U i = k; i && k-i<32; --i) {
+                    U prev = order[i-1] & (Limit - 1);
+                    if (slots[prev] && ranges.last[prev] < ranges.first[j] &&
+                        local_type(x,f,prev) == t && !(ranges.flags[prev] & AcrossSlot)) {
+                        slots[j] = slots[prev];
+                        ranges.flags[prev] |= AcrossSlot;
+                        break;
+                    }
+                }
+                if (!slots[j]) {
+                    cursor = (cursor + align - 1) & ~(align - 1);
+                    slots[j] = cursor;
+                    cursor += size_of(t);
+                }
             }
         }
         out.saved = (top - 19 + 1) / 2;

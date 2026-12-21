@@ -51,12 +51,14 @@ def environment(package, target, mode, backend=CLIENT):
 
 
 def invoke(folder, work, target, package, mode, service=None, *, profile=False,
-           backend=CLIENT, failure=None):
+           backend=CLIENT, failure=None, mask=None):
     """Measure Cargo only. For cold service lifetime surround this with Service."""
     folder.mkdir(exist_ok=True)
     env = environment(package, target, mode, backend)
     if service:
         env.update(service.env)
+    if mask is not None:
+        env['GPU_SSA_MASK'] = str(mask)
     if profile:
         env["RUSTFLAGS"] = f"-Zself-profile={folder}"
     cmd = corpus.build_command(package, "release")
@@ -81,7 +83,7 @@ def receipts(stderr, names):
     return {r["crate"]: r for r in rows}
 
 
-def physical(row, requests, stderr, records, dirty):
+def physical(row, requests, stderr, records, dirty, mask=None):
     """Ignore Cargo's replay of prior stderr. Only dirty units get physical requests."""
     wanted = {name: rec for name, rec in records.items() if name in dirty}
     index = {(r["request"], r["object"]): name for name, r in wanted.items()}
@@ -93,7 +95,7 @@ def physical(row, requests, stderr, records, dirty):
         require(name and name not in observed, "missing or duplicate dispatch")
         magic = bytes.fromhex(req["magic"])[::-1]
         expect = {SOURCE: b"SRC4", WIDE: b"GPU7"}.get(name, b"SRC2")
-        require(magic == expect and req["flags"] == 0, "wrong boundary or pass policy")
+        require(magic == expect and req["flags"] == (0 if mask is None else 256 if not mask else mask << 3), "wrong boundary or pass policy")
         require(printed[str(req["nonce"]), str(req["elf"]+16)] == 1, "wrong nonce")
         require(row["start_us"] <= req["sent"] <= req["received"] <= req["begin"] <=
                 req["complete"] <= row["end_us"], "stale service event")
@@ -150,7 +152,7 @@ def library(unit, rec, linked, binary, probes):
 
 
 def inspect(row, folder, target, package, mode, expected, *, requests=(), rebuilt=None,
-            probes=False, failed_client=False):
+            probes=False, failed_client=False, mask=None):
     """Verify outside the timing interval. Fresh artifacts can contain old receipts."""
     dirty = all_units(package) if rebuilt is None else rebuilt
     units = [m for m in map(json.loads, (folder/"cargo.jsonl").read_text().splitlines())
@@ -180,7 +182,7 @@ def inspect(row, folder, target, package, mode, expected, *, requests=(), rebuil
                 require(sum(name in s and "model_" in s for s in linked) == MODELS, name)
         return row
     records = receipts(stderr, selected(package))
-    row["physical"] = physical(row, requests, stderr, records, dirty)
+    row["physical"] = physical(row, requests, stderr, records, dirty, mask)
     if failed_client:
         for name in row["physical"]:
             archive, = [p for p in index[name]["filenames"] if p.endswith(".rlib")]

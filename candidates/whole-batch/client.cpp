@@ -16,6 +16,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     request.bytes = header[1] * 4;
+    request.flags = passes();
     if (getenv("GPU_TYPED_NO_OPT"))
         request.flags |= NoOpt;
     if (getenv("GPU_STACK_ONLY"))
