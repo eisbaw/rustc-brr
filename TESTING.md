@@ -7,6 +7,9 @@ wide graphs and compiler stressors get separate results. Register each
 candidate's prediction, input, comparator, unit of time and failure condition
 in Hyp before collecting the observations used to judge it.
 
+For performance exploration, start with the [short screening protocol](#native-rustc-analysis-and-metadata).
+Use the full gates below when making a suite claim or selecting a default.
+
 ## What can support a speed claim
 
 1. Use the same host, pinned control and verified release fork, job budget,
@@ -191,6 +194,83 @@ Never execute a deliberately memory-unsafe object.
   Separate launch cost from code quality. Record disassembly, frame size,
   dynamic memory operations where measurable and text size. Diagnose
   regressions even for CPU-only graphs before recommending a default.
+
+## Native rustc analysis and metadata
+
+**Screen first.** A new candidate needs a small proof case, a timed
+comparison with its nearest control and one failure that the comparison
+would catch. Use representative real Rust inputs, build only the changed
+tools and keep the artifacts. Save the command, hardware, flags, input
+identity, timing window and results, including slower runs. A short
+screen can rank the next experiment. It cannot certify a release.
+
+For the [native scheduler screen](candidates/performance-screen/README.md)
+use the documented Nix shells, matching fork and release compilers.
+After syncing and pinning, run `just worker batch flat performance-screen`
+on GX10. For repeat measurements on unchanged verified binaries use
+`python3 candidates/performance-screen/run.py`. New candidates should
+expose a focused Just recipe for their own comparisons. Use an opt-in
+instrumented sibling for missing query events and keep the pristine
+control unchanged. Report absent signals and separate tracing overhead.
+
+Reserve `just source-confirmation` and the full comparison protocol above
+for contenders that warrant a suite claim. See the [GX10 setup](candidates/source-confirmation/README.md).
+Keep development smoke and performance runs separate.
+The [native comparison](hyp/evidence/E-66008582-04d3-4479-b0c6-593d618735d8.md)
+on fork `7fbfed3f1` missed both gates. The [stage replay](hyp/evidence/E-c230042b-52bc-406a-a46c-af69d456257b.md)
+estimated 1.152× if LLVM optimization and object emission were free,
+1.324× if the broader backend were free and 1.758× if the selected
+units' semantic and backend stages were free. Those are different
+zero-cost scenarios on one instrumented schedule. On that schedule, the current selection cannot reach 2× through
+elimination of those stages alone.
+
+### Measure the compiler boundary for finalists
+
+1. Freeze the graph, enabled units, compiler revision, host query allowlist,
+   first device input and expected outputs in Hyp. Record how much work ran
+   before the handoff, including analysis forced during expansion, const
+   evaluation or coherence. Capture each provider's key, dependency, wait
+   and cache state during a separate diagnostic pass. Include calls made
+   by workers outside the main compiler thread.
+2. Count root bodies and specializations independently from a stock build.
+   Preserve span identity, parent closures, anonymous constants, generated
+   items, crate identity and substitutions in comparisons. Attribute each
+   required result to a single producer. Permit multiple consumers.
+   Reject a missing root, a cache hit on another revision or a CPU body
+   query after the declared handoff. A provider tripwire must fail on an
+   intentionally injected call.
+3. Build from real inputs with no captured results or precomputed query
+   answers. Compare with pristine rustc, a disabled fork, the same indexed
+   work on CPU and matched LLVM where applicable. Require CPU/GPU agreement
+   on canonical facts, diagnostics, exported metadata and object bytes when
+   the algorithms match. Use an independent stock consumer to exercise
+   generics, drop, reborrows, unwind and edited dependencies. Retain the
+   earliest disagreement and reduce it to a test.
+4. Distinguish readiness from execution. Show simultaneous forward progress
+   on independent crates and independent bodies using device timestamps.
+   Include a serialized control. Record queue depth, blocked dependencies,
+   actual ready work, live memory and host synchronization. Trace lookup,
+   transfers, GPU computation and final artifact publication. Report
+   overlap as a union on the same clock, separately from SM occupancy.
+5. For each profile record wall time with LLVM active, named rustc work
+   active, overlap, other work and unknown time. The LLVM group covers
+   module optimization, LTO and emission. Attribute lowering from MIR to
+   rustc. Do not equate elapsed spans with CPU samples or potential savings.
+   Replay critical-path changes jointly, preserving metadata releases,
+   launcher startup, linking, build scripts and observed dependency order.
+
+### Decide whether to expand
+
+A stage comparison starts before packing and ends after the result is
+usable. Report cold and warm runs with the same production checks and
+compiler options. Claim a GPU advantage only if the paired lower 95%
+bound against the identical CPU schedule exceeds 1. Report stage wins
+apart from total Cargo time. A slower or incorrect candidate remains
+experimental. Require the existing build and runtime gates for any
+recommendation. Keep the 8,192-function SRC1 object experiment separate.
+Its [matched repeat](hyp/evidence/E-5b056ec5-95cb-4e51-aaa9-b307eb495874.md)
+measured 16.47× over materialized rustc and 1.11× over the same compiler
+on CPU. Reproduce the comparison after changing its native algorithms.
 
 ## Research records
 

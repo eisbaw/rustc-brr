@@ -18,9 +18,44 @@ The [research aim](RESEARCH.md) defines the targets. [Backlog](backlog/tasks) ow
 | Developer loop | Report dev builds, no-op rebuilds and both edit scenarios separately. Investigate any median regression over 10% before recommending the candidate as a default. |
 | Coverage | Publish which crates, functions and passes ran on each processor. Include CPU-only dependencies and all link time. A partial corpus result remains a subset result. |
 
-These thresholds are proposed research decisions. Freeze them with the corpus before collecting comparative data. A smaller reproducible speedup still merits follow-up. Debugging and diagnosis runs never enter the timing population.
+These thresholds and the five-package corpus are fixed for confirmation. A smaller reproducible speedup still merits follow-up. Debugging and diagnosis runs never enter the timing population.
 
-## First integrated port
+## Current scope
+
+Tentative-vs-Committed = experimental
+
+The goal is a **native GPU port of rustc**, including its language analysis and
+production of usable library metadata and machine code. A developer should
+eventually be able to run an ordinary Cargo build without changing their crates.
+Trace the source of every compilation decision back to the pinned compiler or
+document where the implementation differs. A complete port must cover the
+compiler's real providers and supported workloads. A replacement for a subset
+of Rust demonstrates only that subset.
+
+Use the original compiler sources to identify dependencies. Move a whole
+region of interacting queries together and keep its work queues, intermediate
+data and results on device. No per-function CPU dispatch or hidden provider
+callbacks. Compare candidates with different entry points explicitly. A
+resolved-HIR input leaves expansion and resolution on CPU. A typed-HIR input
+also leaves type checking there. Neither counts as a full port. Document
+remaining linker, standard library, macro, build script and Cargo work.
+
+Focus active development on native compilation. The WebAssembly interpreter
+demonstrated feasibility on selected inputs. The JIT experiment stopped before
+executing rustc. Neither is part of the current speed experiment.
+
+Favor broad performance experiments. Compare data representation, parallel
+work within one unit, concurrent pipelines across units and one stage
+processing several units at once. Run only a small correctness proof and
+a short timing screen for each variant. Keep longer confirmation for
+evidence of a real win. Use a separate candidate directory and Hyp prediction
+per boundary. Internal formats may change together. Keep experimental
+outputs in isolated targets.
+Treat a persistent format freeze, publishing an external interface or replacing
+a user's artifacts as an irreversible decision requiring separate review.
+No such release is planned in this wave.
+
+## Initial port and its scope
 
 Use a fork of rustc. Replace the middle end and backend **in one integration change per candidate**. Let representations and interfaces change together. Use a small, explicit Rust subset to get the first native executable quickly, then expand coverage. Avoid stabilizing a separate CPU/GPU interface for each pass.
 

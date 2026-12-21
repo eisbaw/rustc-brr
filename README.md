@@ -9,11 +9,66 @@ The rustc fork can produce native AArch64 code on the GX10 GPU. These paths keep
 * **[Source libraries under Cargo](candidates/source-cargo/README.md)** compile the unchanged [unicode-xid](candidates/source-unicode/README.md) crate from source and an unspecialized slice template, alongside an indexed MIR submission for rustc_lexer. A second graph builds 16 libraries from raw Rust through normal Rust imports. Separate [generic fixtures](candidates/source-types/README.md) exercise GPU instance discovery, closures and enum layout.
 * **[Real Cargo dependencies](candidates/whole-cargo/README.md)** use one indexed upload per selected library. The GPU specializes [unicode-xid](candidates/whole-instances/README.md) templates and generates all native items for that dependency and [rustc_lexer](candidates/whole-lexer/README.md). CPU rustc still owns the frontend, host checks, layouts, mono-item inventory, concrete lexer MIR, metadata, other crates and linking. Unsupported selected inputs fail compilation.
 
-A [shared worker](candidates/whole-batch/README.md) can compile independent requests concurrently. In the measured Cargo graph, the lexer depends on unicode-xid. The worker cannot make these dependent submissions simultaneous. Four of the five frozen packages have no GPU-selected dependency.
+A [shared worker](candidates/whole-batch/README.md) runs independent requests in a single CUDA context. The measured lexer depends on unicode-xid. The worker must respect that dependency.
 
-**The 2× clean Cargo goal remains open.** The [GX10 hardening rerun](hyp/evidence/E-f623f2c0-f209-4524-b260-ecf9d1c8a42e.md) on fork `616db92ce` measured **0.934× cold** [0.908, 0.965] and **1.044× persistent** [1.008, 1.076] across the frozen five-package suite. The selected `compiler` package alone measured 0.757× cold and 1.316× persistent. The native runtime quality gate also failed. The [16-library source experiment](hyp/evidence/E-71e4e698-235f-4590-9b4a-b84403419eff.md) reached 16.225× for warm object generation with materialized exports, excluding Cargo, linking and service lifetime.
+## Performance candidates
 
-The [earlier frozen GX10 comparison](hyp/evidence/E-e13a6bf3-a9eb-49cf-9c9f-59f314920d2f.md) measured 0.920× cold and 1.025× with the worker already running. It used parent `2ae9d190` plus the staged harness and fork `03dffe536`. Commit `d98c558` published the results. The [source-only measurements](hyp/evidence/E-d5446cfe-ae0c-4a04-b1f7-791033e1a009.md) use different inputs and a different compiler boundary.
+The [GX10 performance screen](candidates/performance-screen/README.md) crosses
+two ways to address compiler data with four ways to schedule translation units.
+The [pointer variant](candidates/unit-pointers/fixup.cuh) resolves device
+addresses after upload. The indexed version computes them from offsets.
+The [pipeline runner](candidates/unit-pipelines/queue.cuh) uses one serial
+stream or independent streams. The [stage scheduler](candidates/unit-grids/stages.cuh)
+uses a single grid per stage with either padding or a compact work list.
+
+| Ready GPU7 inputs | Serial | Separate streams | Padded grid | Compact grid |
+| --- | ---: | ---: | ---: | ---: |
+| Three independent units | 1.542 ms | 0.901 ms | 0.870 ms | 0.915 ms |
+| Five mixed units | 2.640 ms | 0.955 ms | 1.182 ms | 1.183 ms |
+| Five units repeated four times | 11.383 ms | 2.546 ms | 2.031 ms | 1.905 ms |
+
+These are [warm indexed backend medians on GX10](hyp/evidence/E-da1028cc-5834-44dc-8bd3-07305cf0e65a.md).
+With five mixed units the device-pointer version took 0.971 ms using
+separate streams and 1.203 ms using the compact grid. Each batch
+starts with prepared MIR and returns native objects. CPU rustc still prepares
+the inputs. Some of these units depend on others in the same batch, which
+limits real concurrency. In separate clean Cargo builds the worker saw no overlap across
+24 GPU submissions. Dispatch a lone ready unit promptly. Try stage grouping
+when many units are already waiting.
+
+In the [short Cargo screen](hyp/evidence/E-6b180786-62d7-4926-bfee-faea0ff032ed.md),
+four frontend threads reduced the median clean generic build from 983 to
+800 ms on the CPU fork. With the same four-thread frontend and ranking
+policy on both schedules, the matched CPU backend took 757 ms end to end
+and the GPU took 766 ms. Each estimate uses only two fresh targets and
+excludes worker startup. The forced-batch kernels above have yet to run
+in the live Cargo scheduler.
+
+## What the speedups measure
+
+| Scope on GX10 | Comparison | Result |
+| --- | --- | --- |
+| [Warm source to 16 ELF objects](hyp/evidence/E-21f16b63-fa56-419f-89b1-6688fb7cf38c.md) | 8,192 generated functions, fork `415cc6989` | 16.29× over materialized rustc, 1.11× over the same restricted compiler on CPU |
+| [Clean Cargo release](hyp/evidence/E-66008582-04d3-4479-b0c6-593d618735d8.md) | Five packages on `7fbfed3f1`, including one CPU-only graph | 0.655× cold, 1.078× with a persistent worker |
+| [Earlier two-library policy](hyp/evidence/E-f623f2c0-f209-4524-b260-ecf9d1c8a42e.md) | Five packages on `616db92ce`, four CPU-only graphs | 0.934× cold, 1.044× persistent |
+
+**The 2× clean Cargo goal remains open.** The [broader policy](candidates/source-confirmation/README.md)
+uses the GPU in tiny, args-cli, generic and compiler. Rustc still performs host
+analysis and MIR preparation for the indexed inputs. The same compiler passes
+on CPU matched or beat GPU performance on these builds. With a persistent
+worker the generated generic program took 17× as long to execute as the
+pristine build. Neither full-suite policy passed the runtime quality gate.
+
+The [original rustc profile](hyp/evidence/E-c230042b-52bc-406a-a46c-af69d456257b.md)
+estimated 1.15× across the suite if LLVM optimization and object emission
+took zero time. In the generic graph those phases occupied 60 ms of a 1,454 ms
+Cargo build. Rust type checks, borrow checks, MIR preparation and metadata
+are the focus of the next native experiments.
+
+The [Wasm experiment](candidates/resident-cargo/README.md) ran the real
+rustc driver through a GPU interpreter on selected crates. It was too slow
+for the performance target. The [archived JIT](cruft/native-rustc-jit/README.md)
+only loaded part of the compiled image. Neither was used in the timings above.
 
 Other candidates exercise [resolved HIR](candidates/whole-hir/README.md), [typed MIR and unwinding](candidates/typed-mir/README.md), [register allocation](candidates/whole-regalloc/README.md), [mutable memory](candidates/whole-memory/README.md), the [earlier optimizer](candidates/resident-opt/README.md) and the [whole backend](candidates/whole-backend/README.md).
 
