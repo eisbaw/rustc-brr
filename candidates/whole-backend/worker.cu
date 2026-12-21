@@ -10,13 +10,9 @@
     do {                                                                                           \
         cudaError_t status = (expr);                                                               \
         if (status != cudaSuccess)                                                                 \
-            fail(cudaGetErrorString(status));                                                      \
+            { fprintf(stderr, "CUDA %s: %s\n", #expr, cudaGetErrorString(status)); _Exit(1); }                                                      \
     } while (0)
-template <class T> T *device(size_t count) {
-    T *p = nullptr;
-    CUDA(cudaMalloc(&p, count * sizeof(T)));
-    return p;
-}
+#include "../whole-batch/arena.hpp"
 // Final publication only. The output size stays on device until the ELF is complete.
 // On GB10 these mapped host pages support direct coalesced writes.
 __global__ void publish(const Object *obj, unsigned char *dest, const Counts *counts,
@@ -47,21 +43,17 @@ __global__ void publish(const Object *obj, unsigned char *dest, const Counts *co
 #ifndef WHOLE_VERSION
 #error "Use build.sh so the worker is tied to the native source digest"
 #endif
-int main(int argc, char **argv) {
-    if (argc == 2 && !strcmp(argv[1], "--version")) {
-        puts(WHOLE_VERSION);
-        return 0;
-    }
-    if (argc != 1)
-        fail("expected no arguments");
+
+struct Result {
+    const Object *obj;
+    Wide request, digest;
+};
+Result compile(Arena &arena, std::vector<U> &words, U flags) {
     Header h;
-    if (fread(&h, sizeof(h), 1, stdin) != 1 || h.words < 6 || h.words > 16 * 1024 * 1024)
-        fail("invalid request size");
-    std::vector<U> words(h.words);
-    memcpy(words.data(), &h, sizeof(h));
-    if (fread(words.data() + 6, 4, h.words - 6, stdin) != h.words - 6 || fgetc(stdin) != EOF ||
-        ferror(stdin))
-        fail("framing");
+    memcpy(&h,words.data(),sizeof(h));
+    if (h.words != words.size()) fail("wrong word count");
+    auto stream = arena.stream;
+    arena.cursor = 0;
     size_t bytes = words.size() * 4;
     bool source_mode = h.magic == source::SourceMagic;
     bool from_hir = h.magic == hir::Magic || source_mode;
@@ -72,9 +64,9 @@ int main(int argc, char **argv) {
     if (source_mode) {
         limits = source::Limits(h);
         h = {hir::Magic, limits.tree_words, limits.items, limits.nodes, 0, 0};
-        tokens = device<source::Token>(limits.bytes);
-        entries = device<source::Entry>(h.items);
-        contexts = device<source::Context>(h.items * source::Depth);
+        tokens = arena.device<source::Token>(limits.bytes);
+        entries = arena.device<source::Entry>(h.items);
+        contexts = arena.device<source::Context>(h.items * source::Depth);
     }
     bool instantiate = h.magic == instances::Magic;
     const Wide request = digest(words.data(), bytes);
@@ -84,121 +76,122 @@ int main(int argc, char **argv) {
     size_t capacity = source_mode ? limits.output : wide_mir ? wide::validate({words.data()}) :
                       instantiate ? instances::validate({words.data()}, scratch) :
                       from_hir ? hir::validate({words.data()}) : validate({words.data()}, words.size());
-    auto *input = device<U>(from_hir ? hir::words(h) : h.words + scratch);
+    if (arena.base) capacity = std::min(capacity, size_t(ipc::Limit));
+    auto *input = arena.device<U>(from_hir ? hir::words(h) : h.words + scratch);
     U *upload = from_hir ? input + hir::prefix(h.items) : input;
-    U *raw = source_mode ? device<U>(words.size()) : upload;
+    U *raw = source_mode ? arena.device<U>(words.size()) : upload;
     U num_sizes = source_mode ? 3 : 1;
     hir::Status *error = nullptr;
     hir::Frame *frames = nullptr;
     U *num_ops = nullptr;
     U nodes = h.ops;
     if (from_hir) {
-        error = device<hir::Status>(1);
-        frames = device<hir::Frame>(nodes);
-        num_ops = device<U>(num_sizes);
-        CUDA(cudaMemset(error, 255, sizeof(*error)));
-        CUDA(cudaMemset(num_ops, 0, num_sizes * sizeof(U)));
+        error = arena.device<hir::Status>(1);
+        frames = arena.device<hir::Frame>(nodes);
+        num_ops = arena.device<U>(num_sizes);
         h.ops = hir::capacity(nodes, h.items);
         h.magic = Typed;
         h.cgus = 1;
     }
     if (instantiate) {
-        keys = device<instances::Key>(h.items);
-        error = device<hir::Status>(1);
-        CUDA(cudaMemset(error, 255, sizeof(*error)));
+        keys = arena.device<instances::Key>(h.items);
+        error = arena.device<hir::Status>(1);
         // Reserve disjoint device-only outputs beyond the uploaded template region.
         h.magic = words[0] = Typed;
         words[1] += scratch;
     }
     Image image{input, error};
-    bool regalloc = !getenv("GPU_STACK_ONLY");
-    auto *live = regalloc && !wide_mir ? device<alloc::Block>(h.ops) : nullptr;
-    auto *pieces = device<SectionPiece>(h.items);
+    bool regalloc = !(flags & ipc::Stack);
+    auto *live = regalloc && !wide_mir ? arena.device<alloc::Block>(h.ops) : nullptr;
+    auto *pieces = arena.device<SectionPiece>(h.items);
     bool memory = memory_mode(h.magic), typed = h.magic == Typed || wide_mir;
     auto *code =
-        device<unsigned char>(h.ops * (memory ? sizeof(MemoryFragment) : sizeof(Fragment)));
-    auto *output = reinterpret_cast<Object *>(device<unsigned char>(capacity));
-    unsigned char *reply = nullptr, *mapped = nullptr;
+        arena.device<unsigned char>(h.ops * (memory ? sizeof(MemoryFragment) : sizeof(Fragment)));
+    auto *output = reinterpret_cast<Object *>(arena.device<unsigned char>(capacity));
     bool early = h.magic == Early || typed;
-    U plan_threads = getenv("GPU_SERIAL_PLAN") ? 1 : LayoutThreads;
-    Counts *counts = early ? device<Counts>(1) : nullptr;
-    Flow *space = h.magic == Early ? device<Flow>(h.ops) : nullptr;
+    U plan_threads = (flags & ipc::SerialPlan) ? 1 : LayoutThreads;
+    Counts *counts = early ? arena.device<Counts>(1) : nullptr;
+    Flow *space = h.magic == Early ? arena.device<Flow>(h.ops) : nullptr;
     size_t counters = early ? sizeof(Counts) : 0;
     if (early)
-        CUDA(cudaMemset(counts, 0, counters));
+        CUDA(cudaMemsetAsync(counts, 0, counters, stream));
     if (from_hir) counters += num_sizes * sizeof(U);
-    CUDA(cudaHostAlloc(&reply, capacity + counters, cudaHostAllocMapped));
-    CUDA(cudaHostGetDevicePointer(&mapped, reply, 0));
-    cudaEvent_t ev[7];
-    for (auto &e : ev)
-        CUDA(cudaEventCreate(&e));
-    CUDA(cudaMemset(output, 0, capacity));
+    if (!arena.base) arena.map(capacity + counters);
+    auto *reply = arena.reply, *mapped = arena.mapped;
+    auto &ev = arena.ev;
+    CUDA(cudaMemsetAsync(output, 0, sizeof(Object), stream));
+    if (error) CUDA(cudaMemsetAsync(error, 255, sizeof(*error), stream));
+    if (num_ops) CUDA(cudaMemsetAsync(num_ops, 0, num_sizes * sizeof(U), stream));
     if (source_mode) {
-        CUDA(cudaMemset(upload, 0, sizeof(Header)));
-        CUDA(cudaMemset(tokens, 0, limits.bytes * sizeof(source::Token)));
+        CUDA(cudaMemsetAsync(upload, 0, sizeof(Header), stream));
+        CUDA(cudaMemsetAsync(tokens, 0, limits.bytes * sizeof(source::Token), stream));
     }
-    CUDA(cudaEventRecord(ev[0]));
-    CUDA(cudaMemcpy(raw, words.data(), bytes, cudaMemcpyHostToDevice));
-    CUDA(cudaEventRecord(ev[1]));
+    CUDA(cudaEventRecord(ev[0], stream));
+    auto *staged = words.data();
+    if (arena.base) {
+        staged = arena.staging;
+        memcpy(staged,words.data(),bytes);
+    }
+    CUDA(cudaMemcpyAsync(raw, staged, bytes, cudaMemcpyHostToDevice, stream));
+    CUDA(cudaEventRecord(ev[1], stream));
     if (instantiate) {
-        instances::discover<<<1, 128>>>(image, keys, error);
+        instances::discover<<<1, 128, 0, stream>>>(image, keys, error);
         CUDA(cudaGetLastError());
-        instances::specialize<<<h.items, 128>>>(input, h.words, h.items, keys, error);
+        instances::specialize<<<h.items, 128, 0, stream>>>(input, h.words, h.items, keys, error);
         CUDA(cudaGetLastError());
-        instances::check_typed<<<(h.items+63)/64, 64>>>(input, error);
+        instances::check_typed<<<(h.items+63)/64, 64, 0, stream>>>(input, error);
         CUDA(cudaGetLastError());
     }
     if (source_mode) {
         auto *text = reinterpret_cast<const char *>(raw + 6) + words[3];
-        source::lex_lines<<<(limits.bytes + 255) / 256, 256>>>(text, limits.bytes, tokens);
+        source::lex_lines<<<(limits.bytes + 255) / 256, 256, 0, stream>>>(text, limits.bytes, tokens);
         CUDA(cudaGetLastError());
-        source::catalog<<<1, source::Threads>>>(raw, tokens, entries, upload, limits, error);
+        source::catalog<<<1, source::Threads, 0, stream>>>(raw, tokens, entries, upload, limits, error);
         CUDA(cudaGetLastError());
-        source::parse_bodies<<<(h.items + 63) / 64, 64>>>(raw, tokens, entries, upload, contexts, limits, error);
+        source::parse_bodies<<<(h.items + 63) / 64, 64, 0, stream>>>(raw, tokens, entries, upload, contexts, limits, error);
         CUDA(cudaGetLastError());
-        source::seal<<<1, 1>>>(upload, limits, error, num_ops);
+        source::seal<<<1, 1, 0, stream>>>(upload, limits, error, num_ops);
         CUDA(cudaGetLastError());
     }
-    cudaEvent_t lowered;
+    auto lowered = ev[7];
     if (from_hir) {
-        CUDA(cudaEventCreate(&lowered));
-        hir::compile<<<(h.items + 63) / 64, 64>>>({upload}, input, frames, error, num_ops,
+        hir::compile<<<(h.items + 63) / 64, 64, 0, stream>>>({upload}, input, frames, error, num_ops,
                                                     source_mode ? hir::prefix(h.items) : 0);
         CUDA(cudaGetLastError());
-        CUDA(cudaEventRecord(lowered));
+        CUDA(cudaEventRecord(lowered, stream));
     }
-    if (wide_mir && !getenv("GPU_TYPED_NO_OPT")) {
-        wide::simplify<<<h.items, 128>>>(image, input, counts);
+    if (wide_mir && !(flags & ipc::NoOpt)) {
+        wide::simplify<<<h.items, 128, 0, stream>>>(image, input, counts);
         CUDA(cudaGetLastError());
-    } else if (typed && !getenv("GPU_TYPED_NO_OPT")) {
-        typed::optimize<<<h.items, 128>>>(image, input, counts);
+    } else if (typed && !(flags & ipc::NoOpt)) {
+        typed::optimize<<<h.items, 128, 0, stream>>>(image, input, counts);
         CUDA(cudaGetLastError());
     } else if (h.magic == Early) {
-        optimize<<<h.items, 128>>>(input, space, counts);
+        optimize<<<h.items, 128, 0, stream>>>(input, space, counts);
         CUDA(cudaGetLastError());
     }
-    CUDA(cudaEventRecord(ev[2]));
+    CUDA(cudaEventRecord(ev[2], stream));
     if (wide_mir)
-        wide::lower_wide<<<h.items, 128>>>(image, reinterpret_cast<MemoryFragment *>(code), pieces, regalloc);
+        wide::lower_wide<<<h.items, 128, 0, stream>>>(image, reinterpret_cast<MemoryFragment *>(code), pieces, regalloc);
     else if (memory)
-        lower_memory<<<h.items, 128>>>(image, reinterpret_cast<MemoryFragment *>(code), pieces, live);
+        lower_memory<<<h.items, 128, 0, stream>>>(image, reinterpret_cast<MemoryFragment *>(code), pieces, live);
     else
-        lower<<<h.items, 128>>>(image, reinterpret_cast<Fragment *>(code), pieces, live);
+        lower<<<h.items, 128, 0, stream>>>(image, reinterpret_cast<Fragment *>(code), pieces, live);
     CUDA(cudaGetLastError());
-    CUDA(cudaEventRecord(ev[3]));
-    plan<<<1, plan_threads>>>(image, pieces, output);
+    CUDA(cudaEventRecord(ev[3], stream));
+    plan<<<1, plan_threads, 0, stream>>>(image, pieces, output, capacity);
     CUDA(cudaGetLastError());
-    CUDA(cudaEventRecord(ev[4]));
+    CUDA(cudaEventRecord(ev[4], stream));
     if (memory)
-        write_object<<<h.items, 128>>>(image, pieces, reinterpret_cast<MemoryFragment *>(code),
+        write_object<<<h.items, 128, 0, stream>>>(image, pieces, reinterpret_cast<MemoryFragment *>(code),
                                        output);
     else
-        write_object<<<h.items, 128>>>(image, pieces, reinterpret_cast<Fragment *>(code), output);
+        write_object<<<h.items, 128, 0, stream>>>(image, pieces, reinterpret_cast<Fragment *>(code), output);
     CUDA(cudaGetLastError());
-    CUDA(cudaEventRecord(ev[5]));
-    publish<<<min(h.ops, 1024u), 256>>>(output, mapped, counts, capacity, error, num_ops, num_sizes);
+    CUDA(cudaEventRecord(ev[5], stream));
+    publish<<<min(h.ops, 1024u), 256, 0, stream>>>(output, mapped, counts, capacity, error, num_ops, num_sizes);
     CUDA(cudaGetLastError());
-    CUDA(cudaEventRecord(ev[6]));
+    CUDA(cudaEventRecord(ev[6], stream));
     CUDA(cudaEventSynchronize(ev[6]));
     float ms[6];
     for (int i = 0; i < 6; i++)
@@ -206,42 +199,19 @@ int main(int argc, char **argv) {
     if (from_hir) {
         float check_ms;
         CUDA(cudaEventElapsedTime(&check_ms, ev[1], lowered));
-        CUDA(cudaEventDestroy(lowered));
         U reserved = h.ops;
         memcpy(&h.ops, reply + capacity + sizeof(Counts), sizeof(U));
         if (source_mode) {
             U *sizes = reinterpret_cast<U *>(reply + capacity + sizeof(Counts));
             nodes = sizes[2];
             fprintf(stderr, "GPU source active=%u bytes=%u slots=%u\n", sizes[1], limits.bytes, h.items);
-            CUDA(cudaFree(raw));
-            CUDA(cudaFree(tokens));
-            CUDA(cudaFree(entries));
-            CUDA(cudaFree(contexts));
         }
         fprintf(stderr, "GPU HIR nodes=%u functions=%u grid=%u lanes=64 mir_ops=%u "
                 "reserved_ops=%u check_lower_ms=%.6f\n",
                 nodes, h.items, (h.items + 63) / 64, h.ops, reserved, check_ms);
-        CUDA(cudaFree(error));
-        CUDA(cudaFree(frames));
-        CUDA(cudaFree(num_ops));
     }
-    for (auto &e : ev)
-        CUDA(cudaEventDestroy(e));
-    if (early) {
-        if (space)
-            CUDA(cudaFree(space));
-        CUDA(cudaFree(counts));
-    }
-    if (live)
-        CUDA(cudaFree(live));
-    CUDA(cudaFree(input));
-    CUDA(cudaFree(code));
-    CUDA(cudaFree(pieces));
-    CUDA(cudaFree(output));
     const auto *obj = reinterpret_cast<const Object *>(reply);
     if (instantiate) {
-        CUDA(cudaFree(keys));
-        CUDA(cudaFree(error));
         if (obj->size == 16) {
             U *diagnostic = reinterpret_cast<U *>(reply + 8);
             fprintf(stderr, "instance specialization rejected symbol=%u code=%u\n",
@@ -268,8 +238,38 @@ int main(int argc, char **argv) {
             plan_threads, stats.folded, stats.copies, stats.branches, stats.proved, stats.dead,
             stats.unreachable, stats.fallthrough, stats.locals, stats.packed, stats.blocks,
             typed ? 0u : stats.removed_blocks, typed ? stats.reductions : 0u, unsigned(regalloc), ms[0], ms[1], ms[2], ms[3], ms[4], ms[5]);
+    return {obj, receipt[0], receipt[1]};
+}
+#include "../whole-batch/service.hpp"
+
+int main(int argc, char **argv) try {
+    if (argc == 2 && !strcmp(argv[1], "--version")) {
+        puts(WHOLE_VERSION);
+        return 0;
+    }
+    if (argc == 4 && !strcmp(argv[1], "--serve"))
+        return serve(argv[2], argv[3]);
+    if (argc != 1)
+        fail("expected no arguments");
+    Header h;
+    if (fread(&h, sizeof(h), 1, stdin) != 1 || h.words < 6 || h.words > 16 * 1024 * 1024)
+        fail("invalid request size");
+    std::vector<U> words(h.words);
+    memcpy(words.data(), &h, sizeof(h));
+    if (fread(words.data() + 6, 4, h.words - 6, stdin) != h.words - 6 || fgetc(stdin) != EOF ||
+        ferror(stdin))
+        fail("framing");
+    Arena arena;
+    U flags = 0;
+    if (getenv("GPU_STACK_ONLY")) flags |= ipc::Stack;
+    if (getenv("GPU_SERIAL_PLAN")) flags |= ipc::SerialPlan;
+    if (getenv("GPU_TYPED_NO_OPT")) flags |= ipc::NoOpt;
+    auto [obj, request, hash] = compile(arena, words, flags);
+    Wide receipt[] = {request, hash};
     if (fwrite(&obj->header, 1, obj->size, stdout) != obj->size ||
         fwrite(receipt, sizeof(receipt), 1, stdout) != 1 || fflush(stdout))
         fail("output failed");
-    CUDA(cudaFreeHost(reply));
+} catch (const std::exception& e) {
+    fprintf(stderr, "whole backend: %s\n", e.what());
+    return 1;
 }

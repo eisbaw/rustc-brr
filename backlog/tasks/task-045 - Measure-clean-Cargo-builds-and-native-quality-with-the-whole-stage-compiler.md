@@ -4,7 +4,7 @@ title: Measure clean Cargo builds and native quality with the whole-stage compil
 status: To Do
 assignee: []
 created_date: '2026-12-21T00:25:00Z'
-updated_date: '2026-12-21T09:08:00Z'
+updated_date: '2026-12-21T09:22:00Z'
 labels:
   - wave3
   - whole-crate
@@ -36,4 +36,8 @@ Pre-implementation QA guidance, recheck after TASK-043. Freeze default frontend,
 Use control.preflight + verified_candidate and whole-backend/check.py identity pattern for whole client/server + --version/source digest. corpus.build_env/build_command, baseline.invoke and confirmation.native (11 checked launches after warmup, disclose startup noise E-18950f07, runtime candidate/stock upper CI ≤1.05, sizes, peak single-process RSS plus daemon/device/pinned). Replace historical hardcoded FORK, one-call/one-member, flat, PREP profile checks. Require 2 distinct nonce, crate, object hash receipts inside each measured compiler Cargo window (22 incl warmup for warm service), verify archives and linked executable, Greek input separately, no inline CPU bypass. Mutate missing second receipt and stale same-target switch. Time cold before spawn through successful wait/flush with nested Cargo; for warm report startup, teardown, service totals separately. Use separate pristine/matched profiles and report.schedule/replay FILTERED to selected rustc_lexer + unicode_xid PIDs, zero savings elsewhere, preserve dependencies and early metadata. Default report.schedule removes all crates and overstates selected ceiling. Report compiler ratio contribution to suite as fifth root.
 
 Use whole-cargo/graph.py for compiler activation and archive byte verification. Three uninstrumented trials in E-55117ba4 are diagnostic only. Nsight plus -Zself-profile creates an extra target query ___ in some installations. Keep raw trace, check that only drop_compiler ran there before excluding.
+
+Reuse candidates/whole-batch/resident.py Service(path,slots=2,mode='live',warm=False). With Service(...) as s: env=graph.env(target,'gpu',resident.CLIENT), env.update(s.env), trial=baseline.invoke(...). On exit use s.stats['elapsed_ns'], s.rows(), resident.verify(rows, stderr, receipts). No timing or imports before start included beyond actual process lifetime in cold. Use fresh target each time. Warm persistent collect slices by len(s.rows()). Include startup and teardown separately. Check fresh archives against captured direct references; do not interpose capture on timing. Logs from fresh Cargo units can be replayed. Require actual physical nonces.
+
+Mandatory baseline.check_cargo_config(root) before timed runs. For warm service logs written after send, allow bounded flush validation or compare all warm rows after shutdown. Exclude all timing and archive inspection not part of the revision's build. Control and server startup/shutdown costs included as specified.
 <!-- SECTION:NOTES:END -->

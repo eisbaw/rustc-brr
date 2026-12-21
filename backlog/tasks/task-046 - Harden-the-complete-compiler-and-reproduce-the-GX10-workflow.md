@@ -4,7 +4,7 @@ title: Harden the complete compiler and reproduce the GX10 workflow
 status: To Do
 assignee: []
 created_date: '2026-12-21T00:25:00Z'
-updated_date: '2026-12-21T09:06:00Z'
+updated_date: '2026-12-21T09:22:00Z'
 labels:
   - wave3
   - whole-crate
@@ -53,4 +53,6 @@ TASK-043.01 nested review. Bound source.rs reads with .take(LIMIT+1) before allo
 TASK-043.01 parent. Test nested constant expressions e.g. (1u64-1)-1, direct and indirect lint parity, precise diagnostic offsets, catalog cap and line-boundary negatives. Retain distinction between standalone worker replay, driver tripwire + byte capture and end-to-end process tree trace. Distinguish padded and active grids.
 
 TASK-042 review. Verify actual same-path worker replacement invalidation separately from backend selection change and stale reply. Validate launch shapes incl all remaining kernels in profile_cargo. Distinguish duplicate detection of three witnessed roots from CPU-owned downstream generic instantiations and Cargo cached stderr.
+
+TASK-043 QA. Add baseline.check_cargo_config(root) to service gate to detect ambient Cargo configurations and synchronize shared service log reads with completed requests (replies sent before server logs fflush can rarely undercount).
 <!-- SECTION:NOTES:END -->

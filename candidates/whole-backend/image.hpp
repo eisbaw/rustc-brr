@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#include <stdexcept>
 
 using U = uint32_t;
 using Wide = uint64_t;
@@ -60,8 +61,7 @@ struct Image {
     }
 };
 [[noreturn]] inline void fail(const char *reason) {
-    fprintf(stderr, "whole backend: %s\n", reason);
-    exit(1);
+    throw std::runtime_error(reason);
 }
 inline bool width(U w) { return w == 1 || w == 8 || w == 16 || w == 32 || w == 64 || w == 128; }
 inline void validate_call(Image x, const Item &caller, const Ins &s) {

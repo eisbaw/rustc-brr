@@ -18,13 +18,11 @@ __device__ U align_up(U n, U a) { return (n + a - 1) & ~(a - 1); }
 
 // Only section offsets depend on every function. Compute this compact scan
 // once per crate, then construct the actual object in parallel.
-__global__ void plan(Image x, SectionPiece *pieces, Object *out) {
+__global__ void plan(Image x, SectionPiece *pieces, Object *out, size_t capacity) {
     if (x.rejected()) return;
     U text = 0, data = 0, align = 1, rels = 0, str = 1;
     if (blockDim.x > 1) {
         Span total = parallel_layout(x, pieces);
-        if (threadIdx.x)
-            return;
         text = total.text;
         data = total.data();
         align = total.alignment;
@@ -49,80 +47,92 @@ __global__ void plan(Image x, SectionPiece *pieces, Object *out) {
             str += d.length;
         }
     auto &e = out->header;
-    e.e_ident[0] = 127;
-    e.e_ident[1] = 'E';
-    e.e_ident[2] = 'L';
-    e.e_ident[3] = 'F';
-    e.e_ident[EI_CLASS] = ELFCLASS64;
-    e.e_ident[EI_DATA] = ELFDATA2LSB;
-    e.e_ident[EI_VERSION] = 1;
-    e.e_type = ET_REL;
-    e.e_machine = EM_AARCH64;
-    e.e_version = 1;
-    e.e_ehsize = e.e_shoff = sizeof(e);
-    e.e_shentsize = sizeof(Elf64_Shdr);
     bool memory = memory_mode(x.h().magic);
     bool typed = (x.h().magic == Typed || x.h().magic == WideMir);
-    e.e_shnum = typed ? N : memory ? Frame : DataRel;
-    e.e_shstrndx = Names;
     const char names[] = "\0.text\0.rodata\0.rela.text\0.symtab\0.strtab\0.shstrtab\0.rela.data.rel.ro\0.rela.eh_frame";
     constexpr U frame_name = sizeof(names) - sizeof(".rela.eh_frame");
     U names_size = typed ? sizeof(names) : memory ? frame_name : 52;
-    U cursor = sizeof(e) + e.e_shnum * sizeof(Elf64_Shdr);
-    auto add = [&](U id, U name, U type, U flags, U bytes, U alignment, U entsize = 0, U link = 0,
-                   U info = 0) {
-        auto &h = out->sections[id];
-        h.sh_name = name;
-        h.sh_type = type;
-        h.sh_flags = flags;
-        h.sh_offset = align_up(cursor, alignment);
-        h.sh_size = bytes;
-        h.sh_link = link;
-        h.sh_info = info;
-        h.sh_addralign = alignment;
-        h.sh_entsize = entsize;
-        cursor = h.sh_offset + bytes;
-    };
-    add(Text, 1, SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, text, 4);
-    add(Data, memory ? 57 : 7, SHT_PROGBITS, memory ? SHF_ALLOC | SHF_WRITE : SHF_ALLOC, data, align);
-    add(Rel, 15, SHT_RELA, SHF_INFO_LINK, rels * sizeof(Elf64_Rela), 8, sizeof(Elf64_Rela), Sym,
-        Text);
-    add(Sym, 26, SHT_SYMTAB, 0, (x.h().items + 1) * sizeof(Elf64_Sym), 8, sizeof(Elf64_Sym), Str,
-        x.h().globals + 1);
-    add(Str, 34, SHT_STRTAB, 0, str, 1);
-    add(Names, 42, SHT_STRTAB, 0, names_size, 1);
-    if (memory) {
-        U count = 0;
-        for (U i = 0; i < x.h().items; ++i)
-            if (x.item(i).kind == 2 && x.item(i).locals) {
-                pieces[i].reloc = count;
-                count += x.h().magic == WideMir ? x.item(i).locals : 1;
-            }
-        add(DataRel, 52, SHT_RELA, SHF_INFO_LINK, count * sizeof(Elf64_Rela), 8,
-            sizeof(Elf64_Rela), Sym, Data);
+    if (!threadIdx.x) {
+        e.e_ident[0] = 127;
+        e.e_ident[1] = 'E';
+        e.e_ident[2] = 'L';
+        e.e_ident[3] = 'F';
+        e.e_ident[EI_CLASS] = ELFCLASS64;
+        e.e_ident[EI_DATA] = ELFDATA2LSB;
+        e.e_ident[EI_VERSION] = 1;
+        e.e_type = ET_REL;
+        e.e_machine = EM_AARCH64;
+        e.e_version = 1;
+        e.e_ehsize = e.e_shoff = sizeof(e);
+        e.e_shentsize = sizeof(Elf64_Shdr);
+        e.e_shnum = typed ? N : memory ? Frame : DataRel;
+        e.e_shstrndx = Names;
+        U cursor = sizeof(e) + e.e_shnum * sizeof(Elf64_Shdr);
+        auto add = [&](U id, U name, U type, U flags, U bytes, U alignment, U entsize = 0, U link = 0,
+                       U info = 0) {
+            auto &h = out->sections[id];
+            h.sh_name = name;
+            h.sh_type = type;
+            h.sh_flags = flags;
+            h.sh_offset = align_up(cursor, alignment);
+            h.sh_size = bytes;
+            h.sh_link = link;
+            h.sh_info = info;
+            h.sh_addralign = alignment;
+            h.sh_entsize = entsize;
+            cursor = h.sh_offset + bytes;
+        };
+        add(Text, 1, SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, text, 4);
+        add(Data, memory ? 57 : 7, SHT_PROGBITS, memory ? SHF_ALLOC | SHF_WRITE : SHF_ALLOC, data, align);
+        add(Rel, 15, SHT_RELA, SHF_INFO_LINK, rels * sizeof(Elf64_Rela), 8, sizeof(Elf64_Rela), Sym,
+            Text);
+        add(Sym, 26, SHT_SYMTAB, 0, (x.h().items + 1) * sizeof(Elf64_Sym), 8, sizeof(Elf64_Sym), Str,
+            x.h().globals + 1);
+        add(Str, 34, SHT_STRTAB, 0, str, 1);
+        add(Names, 42, SHT_STRTAB, 0, names_size, 1);
+        if (memory) {
+            U count = 0;
+            for (U i = 0; i < x.h().items; ++i)
+                if (x.item(i).kind == 2 && x.item(i).locals) {
+                    pieces[i].reloc = count;
+                    count += x.h().magic == WideMir ? x.item(i).locals : 1;
+                }
+            add(DataRel, 52, SHT_RELA, SHF_INFO_LINK, count * sizeof(Elf64_Rela), 8,
+                sizeof(Elf64_Rela), Sym, Data);
+        }
+        if (typed) {
+            U size = cfi::CieSize, count = 0;
+            for (U i = 0; i < x.h().items; ++i)
+                if (x.item(i).kind == 1) {
+                    pieces[i].fde = size;
+                    pieces[i].fde_reloc = count++;
+                    size += pieces[i].fde_size;
+                }
+            add(Frame, frame_name + 5, SHT_PROGBITS, SHF_ALLOC, size, 8);
+            add(FrameRel, frame_name, SHT_RELA, SHF_INFO_LINK, count * sizeof(Elf64_Rela), 8,
+                sizeof(Elf64_Rela), Sym, Frame);
+        }
+        out->size = cursor <= capacity - 8 ? cursor : 0;
     }
-    if (typed) {
-        U size = cfi::CieSize, count = 0;
-        for (U i = 0; i < x.h().items; ++i)
-            if (x.item(i).kind == 1) {
-                pieces[i].fde = size;
-                pieces[i].fde_reloc = count++;
-                size += pieces[i].fde_size;
-            }
-        add(Frame, frame_name + 5, SHT_PROGBITS, SHF_ALLOC, size, 8);
-        add(FrameRel, frame_name, SHT_RELA, SHF_INFO_LINK, count * sizeof(Elf64_Rela), 8,
-            sizeof(Elf64_Rela), Sym, Frame);
+    // Clear only the planned ELF, including padding and relocation addends.
+    // The full reserved capacity may be hundreds of MB for large source files.
+    __syncthreads();
+    if (!out->size) return;
+    auto data_bytes = reinterpret_cast<unsigned char *>(&e);
+    for (U j = sizeof(e) + e.e_shnum * sizeof(Elf64_Shdr) + threadIdx.x; j < out->size; j += blockDim.x)
+        data_bytes[j] = 0;
+    __syncthreads();
+    if (threadIdx.x) return;
+    if (typed)
         cfi::cie(out->address(Frame));
-    }
     for (U j = 0; j < names_size; j++)
         out->address(Names)[j] = names[j];
-    out->size = cursor;
 }
 
 template <class F>
 __global__ void write_object(Image x, const SectionPiece *pieces, const F *code,
                              Object *out) {
-    if (x.rejected() || blockIdx.x >= x.h().items) return;
+    if (x.rejected() || !out->size || blockIdx.x >= x.h().items) return;
     U id = blockIdx.x;
     auto &d = x.item(id);
     const auto &s = pieces[id];

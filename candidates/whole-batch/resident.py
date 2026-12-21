@@ -1,0 +1,139 @@
+"""One resident compiler lifecycle. No result or target cache."""
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from collections import Counter
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE.parent / n) for n in ("whole-cargo", "unit-streams")]
+import graph
+from graph import check, control, require, sha
+
+CLIENT = check.WORKER.with_name("whole-client")
+
+
+def identity():
+    digest = control.worker_sources()
+    for binary in (CLIENT, check.WORKER):
+        require(control.output(binary, "--version") == digest, f"stale {binary}")
+    return dict(native=digest, service=sha(check.WORKER.read_bytes()), client=sha(CLIENT.read_bytes()))
+
+
+def fields(line):
+    return dict(x.split("=", 1) for x in line.split()[1:])
+
+
+class Service:
+    """Start timing before Popen. Cold builds may submit during CUDA setup."""
+
+    def __init__(self, path, *, slots=2, mode="live", large=False, warm=False,
+                 trace=False, poison=False, sanitizer=None):
+        self.path = Path(path)
+        self.path.mkdir()
+        self.version = identity()["native"]
+        self.socket = tempfile.TemporaryDirectory(prefix="rust-gpu-", dir="/tmp")
+        self.env = {"GPU_WHOLE_SOCKET": self.socket.name + "/compiler"}
+        self.settings = dict(self.env)
+        if large:
+            self.settings["GPU_WHOLE_LARGE"] = "1"
+        if poison:
+            self.settings["GPU_WHOLE_POISON"] = "1"
+        self.warm, self.slots, self.trace = warm, slots, trace
+        self.command = [check.WORKER, "--serve", str(slots), mode]
+        if trace:
+            self.command[:0] = ["nsys", "profile", "--trace=cuda", "--sample=none",
+                                "--cpuctxsw=none", "--export=sqlite", "-o", "device"]
+        if sanitizer:
+            self.command[:0] = ["compute-sanitizer", "--tool", sanitizer, "--error-exitcode",
+                                "42", "--log-file", self.path / "sanitizer.log"]
+        self.log = self.path / "service.log"
+        self.stats = {}
+
+    def wait_line(self, kind):
+        end = time.monotonic() + 90
+        while self.proc.poll() is None and time.monotonic() < end:
+            for line in self.log.read_text().splitlines():
+                if line.startswith(kind + " "):
+                    return fields(line)
+            time.sleep(.001)
+        raise RuntimeError(f"no {kind} from {self.path}")
+
+    def __enter__(self):
+        env = dict(check.env_for(self.path), **self.settings)
+        with self.log.open("xb") as out, (self.path / "stderr").open("xb") as err:
+            self.start = time.monotonic_ns()
+            self.proc = subprocess.Popen(self.command, cwd=self.path, env=env, stdout=out,
+                                         stderr=err, start_new_session=True)
+        try:
+            row = self.wait_line("listening")
+            self.pid = int(row["pid"])
+            self.fd = os.pidfd_open(self.pid)
+            require(Path(f"/proc/{self.pid}/exe").samefile(check.WORKER)
+                    and row["version"] == self.version,
+                    "wrong compiler process")
+            self.stats["listen_ns"] = time.monotonic_ns() - self.start
+            if self.warm:
+                self.wait_line("ready")
+                self.stats["startup_ns"] = time.monotonic_ns() - self.start
+            return self
+        except BaseException:
+            self.abort()
+            raise
+
+    def abort(self):
+        if self.proc.poll() is None:
+            os.killpg(self.proc.pid, signal.SIGKILL)
+            self.proc.wait()
+        if hasattr(self,"fd"):
+            os.close(self.fd)
+        self.socket.cleanup()
+
+    def __exit__(self, exc_type, *_):
+        begin = time.monotonic_ns()
+        try:
+            require(self.proc.poll() is None,
+                    "resident compiler exited prematurely")
+            signal.pidfd_send_signal(self.fd, signal.SIGTERM)
+            _, status, usage = os.wait4(self.proc.pid, 0)
+            end = time.monotonic_ns()
+            self.proc.returncode = os.waitstatus_to_exitcode(status)
+            require(self.proc.returncode == 0, f"bad shutdown {self.proc.returncode} in {self.path}")
+            require(not Path(self.env["GPU_WHOLE_SOCKET"]).exists(), "socket not unlinked")
+            ready, = [fields(line) for line in self.log.read_text().splitlines()
+                      if line.startswith("ready ")]
+            self.stats.update(ready, elapsed_ns=end - self.start, shutdown_ns=end - begin,
+                              maxrss_kib=usage.ru_maxrss, user_s=usage.ru_utime,
+                              system_s=usage.ru_stime, pid=self.pid)
+            (self.path / "stats.json").write_text(json.dumps(self.stats))
+            if exc_type is None:
+                rows = self.rows()
+                require(len(set(r["nonce"] for r in rows)) == len(rows), "repeated nonce")
+        finally:
+            self.abort()
+
+    def rows(self):
+        lines = [fields(x) for x in self.log.read_text().splitlines() if x.startswith("request ")]
+        for row in lines:
+            for k, v in row.items():
+                if k not in ("magic", "request", "object"):
+                    row[k] = int(v)
+            require(row["ok"] and 0 <= row["slot"] < self.slots, row)
+            row["queue_us"] = row["accepted"] - row["sent"] + row["begin"] - row["received"]
+        return lines
+
+
+def verify(rows, stderr, receipts):
+    """Match physical requests to fresh compiler invocations and archive receipts."""
+    nonces = re.findall(r"^GPU resident nonce=(\d+) bytes=(\d+)$", stderr, re.M)
+    require(len(nonces) == len(receipts) == len(rows) and
+            sorted((int(n), int(s)) for n, s in nonces) ==
+            sorted((r["nonce"], r["elf"]+16) for r in rows), "physical request mismatch")
+    require(Counter((r["request"], r["object"]) for r in receipts) ==
+            Counter((r["request"], r["object"]) for r in rows), "resident object mismatch")
+    require(not any(r["flags"] for r in rows), "unexpected worker settings")

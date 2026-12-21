@@ -261,3 +261,8 @@ whole-source: whole-worker
 [group('test')]
 whole-cargo: whole-worker
     python3 candidates/whole-cargo/check_cargo.py
+
+# Measure concurrent whole-crate Rust compilation, including direct source and Cargo.
+[group('benchmarks')]
+whole-batch: whole-worker
+    python3 candidates/whole-batch/measure_batch.py

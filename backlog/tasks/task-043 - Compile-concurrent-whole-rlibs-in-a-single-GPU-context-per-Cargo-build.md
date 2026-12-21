@@ -1,10 +1,11 @@
 ---
 id: TASK-043
 title: Compile concurrent whole rlibs in a single GPU context per Cargo build
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@codex'
 created_date: '2026-12-21T00:25:00Z'
-updated_date: '2026-12-21T09:08:00Z'
+updated_date: '2026-12-21T09:28:00Z'
 labels:
   - wave3
   - whole-crate
@@ -24,10 +25,16 @@ E-83f57a17 records a 360 ms cold rustc compile and 0.184 ms of kernels in a sepa
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Run independent actual crates concurrently and serialized, plus a dependent graph. Match native outputs and stable object bytes, preserve request identity with failed neighbors and verify cold restarts. Demonstrate overlap using correlated device timestamps or report its absence.
-- [ ] #2 Measure natural Cargo overlap, per-grid sizes, batch fill, queue wait, memory and elapsed cost including startup and shutdown against one process per library. Record warm results separately in Hyp.
-- [ ] #3 The frozen pair is dependency-ordered. Use an additional Cargo graph with independent pinned unicode-ident and adler2 libraries for simultaneous submissions, with comparable panic and optimization settings. Keep it outside suite timing. Compare to deliberately serialized execution and report natural overlap separately.
+- [x] #1 Run independent actual crates concurrently and serialized, plus a dependent graph. Match native outputs and stable object bytes, preserve request identity with failed neighbors and verify cold restarts. Demonstrate overlap using correlated device timestamps or report its absence.
+- [x] #2 Measure natural Cargo overlap, per-grid sizes, batch fill, queue wait, memory and elapsed cost including startup and shutdown against one process per library. Record warm results separately in Hyp.
+- [x] #3 The frozen pair is dependency-ordered. Use an additional Cargo graph with independent pinned unicode-ident and adler2 libraries for simultaneous submissions, with comparable panic and optimization settings. Keep it outside suite timing. Compare to deliberately serialized execution and report natural overlap separately.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Refactor one-shot pipeline into stream-owned compiler arenas and authenticated local transport. Compare the frozen graph, actual independent registry pair, wide Cargo HIR graph and direct source stress. Validate against native controls, sanitizer replay, profile correlations and mutation tests.
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
@@ -47,4 +54,12 @@ SRC1 candidate bound 8192 + 1024*items + 256*nodes (<19 MB vs 442 MB), verify ag
 Also consider overlaying disjoint scratch epochs. raw/tokens/entries/contexts end after parse/seal, hir::Frame or instance Keys end before lower, alloc::Block live space (173 MB max SRC1) ends after lower. Use one scratch base max(frontend scratch, live, output). Move output clear AFTER lower on same stream. Keep input including tree/names, counters/status/sizes, pieces and code disjoint until writer/publish. check.py assumes exact kernel list. Can clear actual tail using plan lanes after parallel_layout, thread 0 computes size/header, barrier, CTA clears tail, barrier then thread 0 writes names/CIE. No early per-thread return before barriers.
 
 Reuse candidates/whole-cargo/graph.py settings(), env(), build(), inspect() and archives() for the four-unit graph. check_cargo.activation captures per-crate objects once for byte comparison. See E-55117ba4. Fresh Cargo units replay old stderr including PIDs and request receipts. Verify physical daemon counts independently. Use active nonce/service windows for cold/warm timing. Whole mode tracks RUSTC_GPU_BACKEND path and the direct executable file. Ensure worker changes behind client invalidate bindings or require unique workers/targets.
+
+Implemented whole-batch on fork 03dffe536. GPU worker --serve with per-slot stream and bounded arenas, mapped completed objects, direct compiler reused. Nonce and receipt association, poisoned state, cold restart, wrong peer reply, malformed input, three CUDA sanitizers, deterministic archive/direct objects and native execution probes passed. GX10 runs/whole-batch-61_3rlif E-d5446cfe A-cacc90d3. One natural trace per graph. Frozen 916 ms direct to 563 ms incl service, independent unicode-ident and adler2 868 to 444 ms. No overlap for natural pairs. Simultaneous capture burst 813 µs overlap. 16 libraries × 512 generated functions overlap in one GPU context on four streams. Ten balanced cold HIR Cargo pairs 2.200× stock [2.136,2.265] but 1.009× [0.986,1.031] vs matched LLVM. 1.365× runtime regression. Separate direct source 16.208× [15.820,16.613] warm materialized object throughput without linking. Distinct from five-package suite. HIR trace kernel union 7.384 ms including 1.492 concurrent, source 12.033 ms including 7.334 concurrent. Serialized negatives zero. Initial mixed-header build failed (Frame ambiguity, missing cerrno) fixed. Nsight wraps a child process group, switched shutdown to verified PID descriptors. First timing pilot suffered CPython timeout polling, final direct samples use blocking process waits.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+All criteria verified with native parity, rejection and overlap probes. GX10 just worker batch flat whole-batch and whole-check typed-mir whole-hir whole-instances whole-lexer whole-source whole-cargo all exited 0. QA and architecture GO, local Nix e2e and test green. E-d5446cfe A-cacc90d3. No frozen suite speedup or general quality claim. Follow-up hardening in TASK-046.
+<!-- SECTION:FINAL_SUMMARY:END -->

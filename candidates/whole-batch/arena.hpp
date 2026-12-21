@@ -1,0 +1,57 @@
+#pragma once
+#include "ipc.hpp"
+
+// Nonblocking stream per slot. Never resize while the service is live.
+// A direct one-off invocation instead owns exact-sized allocations.
+struct Arena {
+    cudaStream_t stream{};
+    cudaEvent_t ev[8]{};
+    unsigned char *base = nullptr, *reply = nullptr, *mapped = nullptr;
+    U *staging = nullptr;
+    size_t cursor = 0, limit = 0;
+    std::vector<void *> owned;
+
+    explicit Arena(size_t bytes = 0) : limit(bytes) {
+        CUDA(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking));
+        for (auto &e : ev)
+            CUDA(cudaEventCreate(&e));
+        if (bytes) {
+            CUDA(cudaMalloc(&base, bytes));
+            CUDA(cudaMallocHost(&staging, ipc::Limit));
+            map(ipc::Limit + 256);
+        }
+    }
+    Arena(const Arena &) = delete;
+
+    void map(size_t bytes) {
+        CUDA(cudaHostAlloc(&reply, bytes, cudaHostAllocMapped));
+        CUDA(cudaHostGetDevicePointer(&mapped, reply, 0));
+    }
+    template <class T> T *device(size_t count) {
+        size_t bytes = count * sizeof(T);
+        if (!base) {
+            T *p;
+            CUDA(cudaMalloc(&p, bytes));
+            owned.push_back(p);
+            return p;
+        }
+        size_t offset = (cursor + 255) & ~size_t(255);
+        if (offset > limit || bytes > limit - offset)
+            fail("whole service arena exhausted");
+        cursor = offset + bytes;
+        return reinterpret_cast<T *>(base + offset);
+    }
+    ~Arena() {
+        for (auto p : owned)
+            CUDA(cudaFree(p));
+        if (base)
+            CUDA(cudaFree(base));
+        if (staging)
+            CUDA(cudaFreeHost(staging));
+        if (reply)
+            CUDA(cudaFreeHost(reply));
+        for (auto e : ev)
+            CUDA(cudaEventDestroy(e));
+        CUDA(cudaStreamDestroy(stream));
+    }
+};
