@@ -1,5 +1,6 @@
 #include <cuda_runtime.h>
 #include "native.cuh"
+#include "../typed-analysis/flow.cuh"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -29,8 +30,11 @@ __device__ unsigned long long stamp() {
     return t;
 }
 
-__global__ void infer(Image q, U *types) {
-    infer_owner(q, blockIdx.x, types, threadIdx.x, blockDim.x);
+__global__ void infer(Image q, U *types, Point *points) {
+    if (Typed)
+        flow(q, points, types, blockIdx.x, threadIdx.x, blockDim.x);
+    else
+        infer_owner(q, blockIdx.x, types, threadIdx.x, blockDim.x);
 }
 
 __global__ void lower(Image q, Result *r, Binding *locals, Interval *time) {
@@ -71,9 +75,9 @@ __global__ void publish(Output *object, Output *reply) {
 // Trusted fork output. Bound reads even on accidental truncation or bad indices.
 bool valid(Image q, size_t len) {
     auto h = q.p;
-    if (len < 44 || h[0] != 0x324e4951 || !h[1] || !h[2] || !h[3] || !h[4] || h[4] > 256 || h[10] > 256 ||
+    if (len < 44 || h[0] != (Typed ? 0x334e4951 : 0x324e4951) || !h[1] || !h[2] || !h[3] || !h[4] || h[4] > 256 || h[10] > 256 ||
         !h[7] || len > 16 * 1024 * 1024 ||
-        len != 44 + 28ull * h[10] + 20ull * (uint64_t(h[1]) + h[2]) + 84ull * h[3] + 28ull * h[4] +
+        len != 44 + 28ull * h[10] + 20ull * (uint64_t(h[1]) + h[2]) + (84ull + (Typed ? sizeof(HostType) : 0)) * h[3] + 28ull * h[4] +
                    12ull * (uint64_t(h[5]) + h[6]) + 16ull * h[8] + 4ull * h[9] + h[7])
         return false;
     if (*q.text(h[7] - 1))
@@ -103,6 +107,12 @@ bool valid(Image q, size_t len) {
     for (U i = 0; i < h[3]; ++i) {
         auto n = q.node(i);
         auto s = q.syntax(i);
+        if (Typed && n.kind < h[7]) {
+            auto t = q.typed()[i];
+            if ((q.eq(n.kind, "Field") && s.tag >= h[7]) || t.before >= h[7] || t.after >= h[7] || t.adjustments >= h[7] ||
+                t.path >= h[7] || t.args >= h[7] || t.scalar > U64)
+                return false;
+        }
         if (n.parent >= h[3] || n.name >= h[7] || n.op >= h[7] || n.kind >= h[7] || s.offset > h[9] ||
             s.count > h[9] - s.offset || (n.target == 2 && n.index >= h[3]))
             return false;
@@ -110,6 +120,17 @@ bool valid(Image q, size_t len) {
             if (q.edges(i)[j] >= h[3])
                 return false;
     }
+    if (Typed)
+        for (U j = 0; j < h[2]; ++j) {
+            U bindings = 0;
+            auto range = owners + j * 5;
+            for (U i = range[2]; i < range[2] + range[3]; ++i) {
+                if (q.op(i, "Binding") && ++bindings > 64) {
+                    fprintf(stderr, "too many CFG places in owner %u\n", range[0]);
+                    return false;
+                }
+            }
+        }
     return true;
 }
 
@@ -129,7 +150,7 @@ int main(int argc, char **argv) {
     std::ifstream in(argv[2], std::ios::binary | std::ios::ate);
     auto len = in.tellg();
     if (len < 44 || len > 16 * 1024 * 1024) {
-        fprintf(stderr, "bad QIN2 size\n");
+        fprintf(stderr, "bad query input size\n");
         return 2;
     }
     std::vector<U> bytes((size_t(len) + 3) / 4);
@@ -137,12 +158,15 @@ int main(int argc, char **argv) {
         return 2;
     Image q{bytes.data(), nullptr};
     if (!valid(q, len)) {
-        fprintf(stderr, "bad QIN2 framing\n");
+        fprintf(stderr, "bad query input framing\n");
         return 2;
     }
     U n = q.count();
     std::vector<U> types(q.p[3] * 2);
     U *device_types = nullptr;
+    std::vector<Point> points(Typed ? q.p[3] : 0);
+    size_t graph_bytes = points.size() * sizeof(Point);
+    Point *graph = nullptr;
     q.types = types.data();
     size_t rbytes = n * sizeof(Result),
            ob = sizeof(Output) +
@@ -159,10 +183,15 @@ int main(int argc, char **argv) {
     Output *object = nullptr, *mapped = nullptr;
     Interval *device_times = nullptr;
     std::vector<Interval> times(n);
+    if (Typed)
+        printf("arena_bytes %zu\n", size_t(len) + graph_bytes + types.size() * sizeof(U) + rbytes +
+            ob + locals.size() * sizeof(Binding) + conflicts.size() * sizeof(U));
     auto setup = Clock::now();
     if (gpu) {
         CUDA(cudaDeviceSetLimit(cudaLimitStackSize, 64 * 1024));
         CUDA(cudaMalloc(&input, len));
+        if (Typed)
+            CUDA(cudaMalloc(&graph, graph_bytes));
         CUDA(cudaMalloc(&device_types, types.size() * sizeof(U)));
         CUDA(cudaMalloc(&bindings, locals.size() * sizeof(Binding)));
         CUDA(cudaMalloc(&errors, conflicts.size() * sizeof(U)));
@@ -185,7 +214,7 @@ int main(int argc, char **argv) {
             CUDA(cudaMemsetAsync(results, 0, rbytes));
             CUDA(cudaMemsetAsync(object, 0, sizeof(Output)));
             CUDA(cudaMemsetAsync(device_types, 0, q.p[3] * sizeof(U)));
-            infer<<<q.p[2], 128>>>(device, device_types);
+            infer<<<q.p[2], 128>>>(device, device_types, graph);
             lower<<<n, 32>>>(device, results, bindings, rep == samples ? device_times : nullptr);
             check<<<n, 128>>>(results, errors);
             layout<<<1, 1>>>(device, results, errors, object);
@@ -199,7 +228,10 @@ int main(int argc, char **argv) {
             memset(out, 0, sizeof(Output));
             memset(types.data(), 0, q.p[3] * sizeof(U));
             for (U j = 0; j < q.p[2]; ++j)
-                infer_owner(q, j, types.data(), 0, 1);
+                if (Typed)
+                    flow(q, points.data(), types.data(), j, 0, 1);
+                else
+                    infer_owner(q, j, types.data(), 0, 1);
             for (U j = 0; j < n; ++j)
                 analyze(q, j, r[j], locals.data() + j * MaxBindings);
             for (U j = 0; j < n; ++j)
@@ -222,6 +254,8 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (gpu) {
+        if (Typed)
+            CUDA(cudaMemcpy(points.data(), graph, graph_bytes, cudaMemcpyDeviceToHost));
         CUDA(cudaMemcpy(types.data(), device_types, q.p[3] * sizeof(U), cudaMemcpyDeviceToHost));
         CUDA(cudaMemcpy(r.data(), results, rbytes, cudaMemcpyDeviceToHost));
         CUDA(cudaMemcpy(times.data(), device_times, n * sizeof(Interval), cudaMemcpyDeviceToHost));
@@ -258,6 +292,25 @@ int main(int argc, char **argv) {
         auto d = q.imports()[j];
         printf("external %u %u %u %u %u %u %u %s\n", j, d.trait_crate, d.method, d.receiver, d.result,
                d.impl_crate, d.definition, q.text(d.symbol));
+    }
+    if (Typed) {
+        save_file((std::string(argv[3]) + ".cfg").c_str(), points.data(), graph_bytes);
+        U scopes = 0, built = 0, adjustments = 0, methods = 0, args = 0, forks = 0, live = 0;
+        for (U i = 0; i < q.p[3]; ++i) {
+            auto t = q.typed()[i];
+            auto p = points[i];
+            if (t.before && q.eq(q.node(i).kind, "Expr")) {
+                ++scopes;
+                built += bool(p.body);
+                adjustments += bool(t.adjustments);
+                methods += bool(t.method);
+                args += bool(t.args);
+            }
+            forks += bool(p.other);
+            live += bool(p.live);
+        }
+        printf("flow scopes=%u built=%u adjustments=%u methods=%u args=%u forks=%u live=%u\n",
+               scopes, built, adjustments, methods, args, forks, live);
     }
     save_file(argv[3], r.data(), rbytes);
     if (!out->size) {

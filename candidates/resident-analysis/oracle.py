@@ -69,11 +69,11 @@ def substitutions(folder, lines):
     check(sum(" Borrow " in line for line in lines.splitlines()) == 2, "candidate loans")
 
 
-def inspect(folder):
+def inspect(folder, *, check_types=True):
     lines = (folder / "gpu.out").read_text()
     rows = [line for line in lines.splitlines() if line.startswith("body ")]
     reasons = Counter(int(re.search(r"error=(\d+)", line)[1]) for line in rows if " Closure " not in line)
-    stats = types(folder, lines)
+    stats = types(folder, lines) if check_types else {}
     stats.update(bodies=len(rows), errors=dict(reasons))
     if folder.name == "overlap":
         borrow(folder, lines)

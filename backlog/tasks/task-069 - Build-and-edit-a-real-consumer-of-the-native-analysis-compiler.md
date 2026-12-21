@@ -1,10 +1,11 @@
 ---
 id: TASK-069
 title: Build and edit a real consumer of the native analysis compiler
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-21T23:11:00Z'
+updated_date: '2026-12-21T23:25:00Z'
 labels:
   - wave5
   - research
@@ -29,6 +30,12 @@ Use candidates/analysis-journey. Follow the documented Nix and Just setup in a c
 - [ ] #2 Trace one broken delivery with a swapped response or hidden CPU query. Require rejection and recovery. Report both policies and select the next one by matched correctness, time including packing and code quality. Record infeasibility if neither qualifies.
 <!-- AC:END -->
 
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Measure the actual Cargo boundary with pristine dependencies and no fallbacks. Attempt both handoffs on clean and edited inputs. Verify stock import on the control, diagnostic failures on the candidates, physical delivery, tripwire rejection and subsequent recovery.
+<!-- SECTION:PLAN:END -->
+
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
@@ -37,4 +44,10 @@ If neither approach improves elapsed time, keep correct designs available for ex
 For the edit use a disposable path copy of rustc_lexer with the pinned initial bytes. Edit its public API and adjust its caller. Check dirty physical receipts and a fresh no-op. The default public bench_input edit misses this selected library. Keep this proof outside the frozen comparison. If both designs fail correctness, stop expansion and revisit the architecture before the conditional coverage work.
 
 Resolved candidate E-87080ff9 currently refuses the real lexer after partial analysis. Exercise this refusal against the real stock consumer, public edit and recovery. No valid rlib yet. Do not treat successful reduction objects as a full library.
+
+H-b41ed67c and F-f320f34d preregistered. Use stock, disabled and both candidates on pristine source path copy and API edit. Keep failed imports and missing metadata explicit.
+
+E-cec501d7 stock caller E0514 even on disabled fork, using a disposable frozen path copy. See D-2685639e/run.sh for working fresh Cargo edit, no-op, host-analysis GPU6/7 receipts and stock import control. The query boundary must use the existing explicit RUSTC_GPU_SOURCE_ABI plus stock --sysroot protocol for actual stock dependencies. Test a mismatched sysroot.
+
+Both candidates measured and unsupported at whole-lexer scope. E-87080ff9 and E-bbcbe053. E-28bd659a validates the explicit pinned query session using stock unicode_xid. Run the stated failure and recovery journey now before expansion.
 <!-- SECTION:NOTES:END -->

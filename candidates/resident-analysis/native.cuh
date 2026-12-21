@@ -22,7 +22,20 @@ struct Output {
 
 HD bool native(Image q, U j) {
     auto b = q.body(j);
-    return (q.eq(b.kind, "Fn") || q.eq(b.kind, "AssocFn")) && !q.syntax(b.decl).low;
+    if (!q.eq(b.kind, "Fn") && !q.eq(b.kind, "AssocFn"))
+        return false;
+    auto s = q.syntax(b.decl);
+    if (!Typed || !s.low)
+        return !s.low;
+    if (s.low > s.count)
+        return false;
+    // Lifetime parameters do not require a separate machine instantiation.
+    for (U i = s.count - s.low; i < s.count; ++i) {
+        U param = q.edges(b.decl)[i];
+        if (!q.op(param, "Elided") && !q.op(param, "Lifetime"))
+            return false;
+    }
+    return true;
 }
 
 HD void plan(Image q, Result *r, const U *conflicts, Output &out) {
@@ -188,6 +201,16 @@ HD void select_op(Image q, U j, const Result &f, U k, Output &out) {
     case Borrow:
         p[0] = 0x910003e9 | (a << 13);
         p[1] = save(9, k);
+        break;
+    case FieldLoad:
+        p[0] = load(9, a);
+        p[1] = 0xf9400129 | (b << 10);
+        p[2] = save(9, k);
+        break;
+    case FieldStore:
+        p[0] = load(9, a);
+        p[1] = load(10, b & 65535);
+        p[2] = 0xf900012a | ((b >> 16) << 10);
         break;
     case Load:
         p[0] = load(9, a);

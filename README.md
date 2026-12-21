@@ -11,13 +11,25 @@ The rustc fork can produce native AArch64 code on the GX10 GPU. These paths keep
 
 A [shared worker](candidates/whole-batch/README.md) runs independent requests in a single CUDA context. The measured lexer depends on unicode-xid. The worker must respect that dependency.
 
+On eight independent generated libraries, [GX10 kernel traces](hyp/evidence/E-5b9e298b-b55e-47ab-8e36-9d314792790b.md)
+showed work from eight crates running concurrently at peak on the first
+build and three on each of two subsequent builds. Serial execution peaked
+at one. Kernel intervals covered only 0.25% of total Cargo time in the
+concurrent runs. CPU rustc supplied optimized MIR for these libraries.
+
 ## Performance candidates
 
 The [resolved HIR experiment](candidates/query-input/README.md) exports all
-74 body roots of the frozen `rustc_lexer` before local type checking.
+74 bodies of the frozen `rustc_lexer` before local type checking.
 Preparing the 493,691-byte image took a median 6.022 ms in the development
 fork. A warm upload took 10.080 µs. Neither measurement includes GPU
 semantic analysis.
+
+The [resolved](candidates/resident-analysis/README.md) and
+[typed](candidates/typed-analysis/README.md) paths attempt native analysis
+before rustc builds local MIR. Only the typed path takes host type-check
+results. Both can emit native objects for reduced programs. Both still
+reject the full lexer before producing a Rust library.
 
 The [five-package release repeat](hyp/evidence/E-61bdd16b-8353-49d2-adea-d5881286d856.md)
 used the existing source and optimized MIR paths. On GX10 it measured

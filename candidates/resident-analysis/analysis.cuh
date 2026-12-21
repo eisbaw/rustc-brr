@@ -18,6 +18,14 @@ struct Syntax {
 struct Import {
     U trait_crate, method, receiver, result, impl_crate, definition, symbol;
 };
+struct HostType {
+    U before, after, scalar, adjustments, crate, method, path, args, field, root, record, reference;
+};
+#ifdef TYPED_HIR
+constexpr bool Typed = true;
+#else
+constexpr bool Typed = false;
+#endif
 struct Image {
     const U *p, *types;
     HD U count() const { return p[4]; }
@@ -32,7 +40,10 @@ struct Image {
     HD const Import *imports() const {
         return reinterpret_cast<const Import *>(reinterpret_cast<const U *>(&syntax(0) + p[3]) + p[9]);
     }
-    HD const char *text(U offset) const { return reinterpret_cast<const char *>(imports() + p[10]) + offset; }
+    HD const HostType *typed() const { return reinterpret_cast<const HostType *>(imports() + p[10]); }
+    HD const char *text(U offset) const {
+        return reinterpret_cast<const char *>(typed() + (Typed ? p[3] : 0)) + offset;
+    }
     HD bool eq(U offset, const char *s) const {
         const char *a = text(offset);
         while (*a && *a == *s) {
@@ -85,6 +96,8 @@ enum Op : U {
     Join,
     Drop,
     Invoke,
+    FieldLoad,
+    FieldStore,
     Return
 };
 enum Error : U {
@@ -305,9 +318,9 @@ HD U Compiler::function(U index, U *args, U argc, U depth, U site) {
         return fail(UnsupportedOwner, i);
     if (!s.tag || s.high || s.low > 1 || b.params > 8 || s.count != 2 * b.params + 1 + s.low)
         return fail(Signature, i);
-    // Substitutions here are inferred from argument types. An explicit
+    // In QIN2 substitutions here are inferred from argument types. An explicit
     // path argument anywhere in this owner needs its own obligation checks.
-    for (U j = 0; j < q.p[5]; ++j) {
+    for (U j = 0; !Typed && j < q.p[5]; ++j) {
         auto arg = q.arguments() + 3 * j;
         if (arg[2] != 5 && q.node(arg[0]).owner == b.def)
             return fail(ExplicitArgument, arg[1]);
@@ -319,6 +332,12 @@ HD U Compiler::function(U index, U *args, U argc, U depth, U site) {
         if (!q.syntax(param).tag)
             return fail(Signature, param);
         template_def = q.node(param).aux;
+        if (Typed && args) {
+            U sub = q.typed()[q.edges(site)[0]].args;
+            actual = q.eq(sub, "[u32]") ? U32 : q.eq(sub, "[u64]") ? U64 : Unknown;
+            if (!actual)
+                return fail(Type, site);
+        }
     }
     U base = bound;
     for (U j = 0; j < b.params; ++j) {
@@ -365,6 +384,8 @@ HD U Compiler::call(U i, U expected, U depth) {
         U target = q.count();
         for (U j = 0; j < q.count(); ++j) {
             auto b = q.body(j);
+            if (Typed && (q.typed()[i].crate || q.typed()[i].method != b.def))
+                continue;
             if (q.eq(b.kind, "AssocFn") && q.node(b.decl).name == fn.name &&
                 impl_type(b.parent) == ty(args[0])) {
                 if (target != q.count())
@@ -561,11 +582,18 @@ HD U Compiler::expr(U i, U expected, U depth) {
     return expect(i, slot, expected);
 }
 
+#include "../typed-analysis/views.cuh"
+
 HD void analyze(Image q, U index, Result &out, Binding *locals) {
     Body b = q.body(index);
     if (q.eq(b.kind, "Closure"))
         return;
     Compiler c{q, out, locals, 0, b.def};
+    if (Typed && q.eq(b.kind, "AssocFn") && !c.impl_type(b.parent) && b.params == 1 &&
+        q.syntax(b.decl).count >= 2 && q.syntax(b.decl).tag) {
+        Views{c, q, q.edges(b.decl)[0]}.lower(b);
+        return;
+    }
     U result = c.function(index, nullptr, 0, 0, b.decl);
     U children = 0;
     for (U j = 0; j < q.count(); ++j)
@@ -581,6 +609,23 @@ HD void analyze(Image q, U index, Result &out, Binding *locals) {
 HD U check_loan(const Result &r, U j) {
     if (r.error || j > r.count || r.mir[j].op != Borrow)
         return 0;
+    if (Typed) {
+        // This IR has forward-only branches. A reverse pass per unique loan
+        // solves live-in exactly on its CFG, including joins and nested ifs.
+        U live[(MaxOps + 31) / 32]{};
+        U conflict = 0;
+        for (U k = r.count; k > j; --k) {
+            auto x = r.mir[k];
+            auto needed = [&](U at) { return at <= r.count && (live[at / 32] & (1u << (at % 32))); };
+            bool after = (x.op != Jump && needed(k + 1)) ||
+                         ((x.op == Jump || x.op == JumpFalse) && needed(x.b));
+            if (after && x.a == r.mir[j].a && (x.op == Borrow || x.op == Read))
+                conflict = k * 256 + (x.op == Borrow ? Overlap : BorrowedRead);
+            if (after || ((x.op == Load || x.op == Store) && x.a == j))
+                live[k / 32] |= 1u << (k % 32);
+        }
+        return conflict;
+    }
     U end = j;
     for (U k = j + 1; k <= r.count; ++k)
         if ((r.mir[k].op == Load || r.mir[k].op == Store) && r.mir[k].a == j)

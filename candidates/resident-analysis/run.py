@@ -63,7 +63,7 @@ def check_imports(folder, dev):
             "call accepted without imported declarations")
 
 
-def inputs(root):
+def inputs(root, *, typed=False, additional=()):
     lexer = query.unicode_source("rustc_lexer", "0.1.0")
     src = lexer.read_text()
     start = src.index("pub fn is_whitespace(")
@@ -94,7 +94,7 @@ def inputs(root):
                          ("identifier", identifier),
                          ("scalar", HERE / "scalar.rs"), ("overlap", HERE / "overlap.rs"),
                          ("mismatch", wrong), ("explicit", HERE / "explicit.rs"),
-                         ("generic", HERE.parent / "query-input/generic.rs")]:
+                         ("generic", HERE.parent / "query-input/generic.rs"), *additional]:
         folder = root / name
         folder.mkdir()
         common = [*FLAGS, "--crate-name", name, "--crate-type=rlib", source]
@@ -102,12 +102,14 @@ def inputs(root):
                       for rustc, dep in zip([STOCK, DEV], deps, strict=True))
         forbidden = folder / "forbidden.rlib"
         raw = folder / "input.qin"
-        _, wall = invoke(folder, "cut", [*dev, "-o", forbidden],
-                         RUSTC_GPU_QUERY_INPUT=raw, RUSTC_GPU_QUERY_SYNTAX="1", **external(folder))
+        extra = {"RUSTC_GPU_QUERY_TYPED": "1"} if typed else {}
+        invalid = typed and name in ("mismatch", "explicit")
+        _, wall = invoke(folder, "cut", [*dev, "-o", forbidden], fail="E0308" if invalid else None,
+                         RUSTC_GPU_QUERY_INPUT=raw, RUSTC_GPU_QUERY_SYNTAX="1", **extra, **external(folder))
         require(not forbidden.exists(), "host object or metadata produced")
-        if name in ("rustc_lexer", "scalar"):
+        if not typed and name in ("rustc_lexer", "scalar"):
             provider_trace(folder, dev, forbidden)
-        if name == "scalar":
+        if not typed and name == "scalar":
             fault = folder / "forbidden.qin"
             invoke(folder, "fault", [*dev, "-o", forbidden], fail="forbidden host query typeck_root",
                    RUSTC_GPU_QUERY_INPUT=fault, RUSTC_GPU_QUERY_SYNTAX="1", RUSTC_GPU_QUERY_FAULT="host")
@@ -115,6 +117,10 @@ def inputs(root):
         expected = {"overlap": "E0499", "mismatch": "E0308", "explicit": "E0308"}.get(name)
         _, control = invoke(folder, "pristine", [*stock, "-o", folder / f"lib{name}.rlib",
                             "--error-format=json"], fail=expected)
+        if invalid:
+            require(not raw.exists(), "image after typeck failure")
+            print(name, "E0308 before handoff", flush=True)
+            continue
         if not expected:
             invoke(folder, "object", [*stock, "--emit=obj", "-o", folder / "pristine.o"])
             invoke(folder, "thir", [*stock, "-Zunpretty=thir-tree"])
@@ -124,41 +130,35 @@ def inputs(root):
         yield name, dev
 
 
-if __name__ == "__main__":
-    root = Path(tempfile.mkdtemp(prefix="resident-analysis-", dir=query.ROOT / "runs"))
-    print(root, flush=True)
-    invoke(root, "build", ["/usr/local/cuda/bin/nvcc", "-ccbin", "/usr/bin/g++", "-arch=sm_121",
-        "-O3", "-std=c++17", HERE / "worker.cu", "-o", root / "worker"],
-        PATH="/usr/local/cuda/bin:/usr/bin:/bin")
-    report = {}
-    for name, dev in inputs(root):
-        folder = root / name
-        success = name in ("whitespace", "mode", "identifier", "scalar")
-        cold = {}
-        for mode in ["cpu", "gpu"]:
-            first = folder / f"{mode}-cold.o"
-            fresh = folder / f"{mode}-cold.qin"
-            forbidden = folder / "forbidden.rlib"
-            before = time.monotonic_ns()
-            invoke(folder, mode + "-pack", [*dev, "-o", forbidden],
-                   RUSTC_GPU_QUERY_INPUT=fresh, RUSTC_GPU_QUERY_SYNTAX="1", **external(folder))
-            invoke(folder, mode + "-cold", [root / "worker", mode, fresh, first],
-                   fail=None if success else "no object")
-            cold[mode + "_total_us"] = (time.monotonic_ns() - before) // 1000
-            require(not forbidden.exists() and first.exists() == success, "cold publication status")
-            require(fresh.read_bytes() == (folder / "input.qin").read_bytes(), "stale input")
-            obj = folder / f"{mode}.o"
-            invoke(folder, mode, [root / "worker", mode, folder / "input.qin",
-                                  folder / f"{mode}.facts", obj], fail=None if success else "no object")
-            require(obj.exists() == success, "wrong publication status")
-            if success:
-                require(obj.read_bytes() == first.read_bytes(), "diagnostics changed object")
-        for ext in (["facts", "o"] if success else ["facts"]):
-            require((folder / f"cpu.{ext}").read_bytes() == (folder / f"gpu.{ext}").read_bytes(), ext)
-        if name == "identifier":
-            check_imports(folder, dev)
-        report[name] = {**cold, **oracle.inspect(folder)}
-        print(name, report[name], flush=True)
+def measure(folder, cmd, success, *, typed=False):
+    root = folder.parent
+    pack = dict(RUSTC_GPU_QUERY_SYNTAX="1", **external(folder))
+    if typed:
+        pack["RUSTC_GPU_QUERY_TYPED"] = "1"
+    cold = {}
+    for mode in ["cpu", "gpu"]:
+        first = folder / f"{mode}-cold.o"
+        fresh = folder / f"{mode}-cold.qin"
+        forbidden = folder / "forbidden.rlib"
+        before = time.monotonic_ns()
+        invoke(folder, mode + "-pack", [*cmd, "-o", forbidden], **pack, RUSTC_GPU_QUERY_INPUT=fresh)
+        invoke(folder, mode + "-cold", [root / "worker", mode, fresh, first],
+               fail=None if success else "no object")
+        cold[mode + "_total_us"] = (time.monotonic_ns() - before) // 1000
+        require(not forbidden.exists() and first.exists() == success, "cold publication status")
+        require(fresh.read_bytes() == (folder / "input.qin").read_bytes(), "stale input")
+        obj = folder / f"{mode}.o"
+        invoke(folder, mode, [root / "worker", mode, fresh, folder / f"{mode}.facts", obj],
+               fail=None if success else "no object")
+        require(obj.exists() == success, "wrong publication status")
+        if success:
+            require(obj.read_bytes() == first.read_bytes(), "diagnostics changed object")
+    for ext in (["facts", "facts.cfg"] if typed else ["facts"]) + (["o"] if success else []):
+        require((folder / f"cpu.{ext}").read_bytes() == (folder / f"gpu.{ext}").read_bytes(), ext)
+    return cold
+
+
+def consumer(root):
     for mode in ["stock", "device"]:
         libs = []
         for name in ("whitespace", "mode", "identifier", "scalar"):
@@ -177,4 +177,22 @@ if __name__ == "__main__":
     require(len(flags) == 1_112_064 and flags == (root / "device.flags").read_bytes(), "identifier flags")
     require((root / "run-stock.out").read_bytes() == (root / "run-device.out").read_bytes(), "execution")
     print((root / "run-device.out").read_text())
+
+
+if __name__ == "__main__":
+    root = Path(tempfile.mkdtemp(prefix="resident-analysis-", dir=query.ROOT / "runs"))
+    print(root, flush=True)
+    invoke(root, "build", ["/usr/local/cuda/bin/nvcc", "-ccbin", "/usr/bin/g++", "-arch=sm_121",
+        "-O3", "-std=c++17", HERE / "worker.cu", "-o", root / "worker"],
+        PATH="/usr/local/cuda/bin:/usr/bin:/bin")
+    report = {}
+    for name, dev in inputs(root):
+        folder = root / name
+        success = name in ("whitespace", "mode", "identifier", "scalar")
+        cold = measure(folder, dev, success)
+        if name == "identifier":
+            check_imports(folder, dev)
+        report[name] = {**cold, **oracle.inspect(folder)}
+        print(name, report[name], flush=True)
+    consumer(root)
     (root / "results.json").write_text(json.dumps(report, indent=2))

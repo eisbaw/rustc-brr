@@ -399,3 +399,8 @@ query-input:
 [group('benchmarks')]
 resident-analysis:
     python3 candidates/resident-analysis/run.py
+
+# Measure the typed HIR handoff before local MIR construction on GX10.
+[group('benchmarks')]
+typed-analysis:
+    python3 candidates/typed-analysis/run.py
