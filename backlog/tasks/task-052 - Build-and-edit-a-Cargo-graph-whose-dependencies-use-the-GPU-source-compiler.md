@@ -1,0 +1,30 @@
+---
+id: TASK-052
+title: Build and edit a Cargo graph whose dependencies use the GPU source compiler
+status: To Do
+assignee: []
+created_date: '2026-12-21T10:40:00Z'
+updated_date: '2026-12-21T10:43:00Z'
+labels:
+  - wave4
+  - whole-crate
+  - journey
+  - cargo
+dependencies:
+  - TASK-051
+priority: high
+ordinal: 53000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Exercise candidates/source-cargo from a fresh restore. Move the frozen compiler graph’s Unicode dependency to the source entry while retaining whole GPU compilation of rustc_lexer. Use a second 16-library source graph for concurrency.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 One unchanged Cargo build must compile the registry pair, verify both physical submissions and run ASCII and Unicode probes. On the separate graph, run all 8192 functions with genuine Rust imports. Keep a single context and compare object bytes with serialized execution. Show every CPU metadata operation.
+- [ ] #2 Verify clean restore, no-op, leaf and public API edits against clean controls. Include a same-path worker replacement and a deliberate stale interface. Time cold startup through shutdown, warm service, queue and generated program quality on GX10. Preserve all failures in Hyp.
+- [ ] #3 The frozen patches leave registry crates fresh. In the generated graph edit a selected source library privately, then break its public signature and require an unchanged stock client to reject it. Repair the client and match clean controls. Reconcile nonces only for dirty selected units and require none for fresh units. Replace the server behind an unchanged client, track identity or refuse stale reuse. Record bundle, sysroot and worker digests.
+<!-- AC:END -->
