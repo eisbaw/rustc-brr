@@ -276,3 +276,8 @@ whole-batch: whole-worker
 [group('benchmarks')]
 whole-confirmation: whole-worker
     python3 candidates/whole-confirmation/confirm.py
+
+# Map frozen Cargo critical paths and measure native quality and CPU controls on GX10.
+[group('benchmarks')]
+coverage-model: whole-worker
+    python3 candidates/coverage-model/measure_coverage.py
