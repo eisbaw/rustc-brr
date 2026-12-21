@@ -389,3 +389,8 @@ analysis-layout *source:
 [group('benchmarks')]
 source-queries: whole-worker source-flat-worker
     python3 candidates/source-queries/screen.py
+
+# Export pre-analysis rustc HIR, compare with stock and validate the GPU upload on GX10.
+[group('benchmarks')]
+query-input:
+    python3 candidates/query-input/run.py

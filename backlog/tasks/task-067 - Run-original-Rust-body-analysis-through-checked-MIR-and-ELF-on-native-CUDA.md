@@ -4,7 +4,7 @@ title: Run original Rust body analysis through checked MIR and ELF on native CUD
 status: To Do
 assignee: []
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-21T22:14:00Z'
+updated_date: '2026-12-21T22:47:00Z'
 labels:
   - wave5
   - research
@@ -33,4 +33,6 @@ Use candidates/resident-analysis for the primary port. Take the whole resolved i
 
 <!-- SECTION:NOTES:BEGIN -->
 Use the TASK-065 dense layout as the first native analysis control and compare reusable device pointers. E-a5b8e09c is a dependency replay only. E-50adcb4d shows the importance of moving typeck and well-formedness before MIR_checking. The two measured graphs already forced 1033 and 2499 typeck roots by that point.
+
+TASK-066 E-b350ea6b. Extend QIN1 projection for missing payloads and operand edges before using as semantic input. Include constant owner links, implicit vs explicit lifetimes and independent crate identity. No reconstruction from stock answers. Retain the earliest unsupported case, report which local providers remain unported and refuse partial artifacts.
 <!-- SECTION:NOTES:END -->

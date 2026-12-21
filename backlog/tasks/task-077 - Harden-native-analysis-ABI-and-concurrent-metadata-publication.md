@@ -4,7 +4,7 @@ title: Harden native analysis, ABI and concurrent metadata publication
 status: To Do
 assignee: []
 created_date: '2026-12-21T20:55:00Z'
-updated_date: '2026-12-21T22:07:00Z'
+updated_date: '2026-12-21T22:48:00Z'
 labels:
   - wave5
   - research
@@ -32,4 +32,6 @@ Review the leading native compiler design and any deferred findings from TASK-05
 
 <!-- SECTION:NOTES:BEGIN -->
 TASK-079 focused follow-up for next rustc fork build. In compiler/rustc_driver_impl/src/gpu/whole/source.rs add a distinct explanation for diagnostic 13 from the new source constant resolver and exercise an SRC1 cycle. The old direct object wrapper rejects with an unknown diagnostic. SRC2 correctly reports code 13. Recheck user-readable errors, memory limits and invalid paths. TASK-064 recorded profile-local keys and incomplete cross-thread ancestry. Do not equate projected widths with live dispatch.
+
+TASK-066 review. Projected path-argument check normalizes elided lifetime tag 5 to 1. Mutate its elision, a constant owner and the externally supplied crate identity independently. Trusted transport probe is not a verifier for arbitrary files.
 <!-- SECTION:NOTES:END -->
