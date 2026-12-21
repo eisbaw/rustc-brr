@@ -3,6 +3,7 @@
 #include "../typed-mir/optimize.hpp"
 #include <cuda_runtime.h>
 #include "../whole-hir/compile.hpp"
+#include "../whole-instances/specialize.hpp"
 
 #define CUDA(expr)                                                                                 \
     do {                                                                                           \
@@ -21,7 +22,7 @@ __global__ void publish(const Object *obj, unsigned char *dest, const Counts *co
                         size_t capacity, const hir::Status *error, const U *num_ops) {
     if (counts && !blockIdx.x && !threadIdx.x) {
         *reinterpret_cast<Counts *>(dest + capacity) = *counts;
-        if (error)
+        if (error && num_ops)
             *reinterpret_cast<U *>(dest + capacity + sizeof(Counts)) = *num_ops;
     }
     if (error && *error != ~0ull) {
@@ -61,8 +62,13 @@ int main(int argc, char **argv) {
         fail("framing");
     size_t bytes = words.size() * 4;
     bool from_hir = h.magic == hir::Magic;
-    size_t capacity = from_hir ? hir::validate({words.data()}) : validate({words.data()}, words.size());
-    auto *input = device<U>(from_hir ? hir::words(h) : h.words);
+    bool instantiate = h.magic == instances::Magic;
+    const Wide request = digest(words.data(), bytes);
+    instances::Key *keys = nullptr;
+    U scratch = 0;
+    size_t capacity = instantiate ? instances::validate({words.data()}, scratch) :
+                      from_hir ? hir::validate({words.data()}) : validate({words.data()}, words.size());
+    auto *input = device<U>(from_hir ? hir::words(h) : h.words + scratch);
     U *upload = from_hir ? input + hir::prefix(h.items) : input;
     hir::Status *error = nullptr;
     hir::Frame *frames = nullptr;
@@ -77,6 +83,14 @@ int main(int argc, char **argv) {
         h.ops = hir::capacity(nodes, h.items);
         h.magic = Typed;
         h.cgus = 1;
+    }
+    if (instantiate) {
+        keys = device<instances::Key>(h.items);
+        error = device<hir::Status>(1);
+        CUDA(cudaMemset(error, 255, sizeof(*error)));
+        // Reserve disjoint device-only outputs beyond the uploaded template region.
+        h.magic = words[0] = Typed;
+        words[1] += scratch;
     }
     Image image{input, error};
     bool regalloc = !getenv("GPU_STACK_ONLY");
@@ -104,6 +118,14 @@ int main(int argc, char **argv) {
     CUDA(cudaEventRecord(ev[0]));
     CUDA(cudaMemcpy(upload, words.data(), bytes, cudaMemcpyHostToDevice));
     CUDA(cudaEventRecord(ev[1]));
+    if (instantiate) {
+        instances::discover<<<1, 128>>>(image, keys, error);
+        CUDA(cudaGetLastError());
+        instances::specialize<<<h.items, 128>>>(input, h.words, h.items, keys, error);
+        CUDA(cudaGetLastError());
+        instances::check_typed<<<(h.items+63)/64, 64>>>(input, error);
+        CUDA(cudaGetLastError());
+    }
     cudaEvent_t lowered;
     if (from_hir) {
         CUDA(cudaEventCreate(&lowered));
@@ -170,6 +192,17 @@ int main(int argc, char **argv) {
     CUDA(cudaFree(pieces));
     CUDA(cudaFree(output));
     const auto *obj = reinterpret_cast<const Object *>(reply);
+    if (instantiate) {
+        CUDA(cudaFree(keys));
+        CUDA(cudaFree(error));
+        if (obj->size == 16) {
+            U *diagnostic = reinterpret_cast<U *>(reply + 8);
+            fprintf(stderr, "instance specialization rejected symbol=%u code=%u\n",
+                    diagnostic[3], diagnostic[1]);
+            fail("invalid instance graph or typed template");
+        }
+        fprintf(stderr, "GPU specialized grid=%u lanes=128 scratch_words=%u\n", h.items, scratch);
+    }
     if (!obj->size || obj->size > capacity - 8)
         fail("object capacity");
     Counts stats{};
@@ -178,7 +211,7 @@ int main(int argc, char **argv) {
         if (stats.rejected)
             fail("unproven reachable assertion");
     }
-    Wide receipt[] = {digest(words.data(), bytes), digest(&obj->header, obj->size)};
+    Wide receipt[] = {request, digest(&obj->header, obj->size)};
     fprintf(stderr,
             "GPU whole cgus=%u items=%u ops=%u grid=%u threads=128 upload=%zu reserved=%zu "
             "readback=%zu elf=%u plan_threads=%u folded=%u copies=%u branches=%u proved=%u "

@@ -241,3 +241,8 @@ typed-mir: whole-worker
 [group('benchmarks')]
 whole-hir: whole-worker
     python3 candidates/whole-hir/check_hir.py
+
+# Specialize generic MIR templates for unicode-xid and verify native consumers on GX10.
+[group('benchmarks')]
+whole-instances: whole-worker
+    python3 candidates/whole-instances/check_instances.py

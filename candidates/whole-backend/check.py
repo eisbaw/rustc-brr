@@ -224,7 +224,7 @@ def execute(rlib, client):
     return output
 
 
-def profile(record, info, *, early=False, memory=False, hir=False):
+def profile(record, info, *, early=False, memory=False, hir=False, instances=False):
     report = record / "profile"
     report.mkdir()
     run(report, ["nsys", "profile", "--trace=cuda", "--sample=none", "--cpuctxsw=none",
@@ -243,6 +243,10 @@ def profile(record, info, *, early=False, memory=False, hir=False):
     kernels = ["lower_memory" if memory else "lower", "plan", "write_object", "publish"]
     if early:
         kernels.insert(0, "optimize")
+    if instances:
+        kernels[:0] = ["discover", "specialize", "check_typed"]
+        require([k[1:3] for k in ops[:3]] == [(1, 128), (int(info["items"]), 128),
+                                              ((int(info["items"]) + 63) // 64, 64)], ops)
     if hir:
         kernels.insert(0, "compile")
         require(ops and ops[0][1:3] == ((int(info["items"]) + 63) // 64, 64), ops)
@@ -365,13 +369,13 @@ def cargo(root, *, early=False):
     return dict(inspect(directory, rlib, 2, early=early), cargo_ns=timings, consumer=name, result=expected)
 
 
-def unicode_source():
+def unicode_source(name="unicode-ident", version="1.0.27"):
     import tarfile
     import tomllib
     lock = tomllib.loads((corpus.SUITE / "Cargo.lock").read_text())
-    (entry,) = [p for p in lock["package"] if p["name"] == "unicode-ident"]
-    require(entry["version"] == "1.0.27", "unexpected unicode-ident version")
-    package = "unicode-ident-1.0.27"
+    (entry,) = [p for p in lock["package"] if p["name"] == name]
+    require(entry["version"] == version, f"unexpected {name} version")
+    package = f"{name}-{version}"
     home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")) / "registry"
     (src,) = (home / "src").glob(f"*/{package}")
     archive = home / "cache" / src.parent.name / (package + ".crate")

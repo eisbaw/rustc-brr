@@ -4,7 +4,7 @@ title: Harden the complete compiler and reproduce the GX10 workflow
 status: To Do
 assignee: []
 created_date: '2026-12-21T00:25:00Z'
-updated_date: '2026-12-21T08:03:00Z'
+updated_date: '2026-12-21T08:21:00Z'
 labels:
   - wave3
   - whole-crate
@@ -39,4 +39,6 @@ From TASK-039 QA. Verify catch_unwind through a >4 KiB frame with callee saves a
 From TASK-044 nested review. Validate HIR declared signatures before tcx.symbol_name to avoid triggering host type recovery on unsupported placeholder returns. Confirm pending host diagnostic errors/delayed bugs cannot install a resident object after a failing build.
 
 TASK-044 HIR parent review. Add direct overlapping sibling &mut arguments (device code 5) and a separate valid two-phase reborrow like take(p,*p) currently rejected by a conservative reservation mask. Keep kernel check_lower_ms nested in times_ms interval 2, not added to it.
+
+TASK-040 parent review. Explicitly reject duplicate GPU6 (family,substs) keys and mutate one. Validate standalone and batch specialization with malformed facts. Include actual monomorphization_collector_graph_walk and partition_and_assert_distinct_symbols in captured driver host filter. Signed tag widening requires explicit rejection or correct sign extension.
 <!-- SECTION:NOTES:END -->
