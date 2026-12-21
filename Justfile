@@ -316,3 +316,8 @@ source-flat-worker:
 [group('benchmarks')]
 source-flat-cpu: whole-worker source-flat-worker
     python3 candidates/source-flat-cpu/compare_flat.py
+
+# Verify executable ownership, unwind and metadata, then profile release Cargo on GX10.
+[group('benchmarks')]
+source-programs: whole-worker source-flat-worker
+    python3 candidates/source-programs/check_programs.py

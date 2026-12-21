@@ -55,12 +55,13 @@ struct Service {
             transfer(fd, const_cast<Elf64_Ehdr *>(&obj->header), obj->size, deadline, true) &&
             transfer(fd, receipt, sizeof(receipt), deadline, true);
         printf("request nonce=%llu slot=%d tid=%ld magic=%08x flags=%u request=%016llx "
-               "object=%016llx upload=%u elf=%u used=%zu sent=%lld accepted=%lld "
+               "%s=%016llx upload=%u %s=%u used=%zu sent=%lld accepted=%lld "
                "received=%lld begin=%lld complete=%lld finish=%lld ok=%d\n",
                (unsigned long long)h.nonce, slot, syscall(SYS_gettid), magic, h.flags,
-               (unsigned long long)request, (unsigned long long)hash, size, obj->size, arena.cursor,
-               (long long)h.sent, (long long)accepted, (long long)received, (long long)begin,
-               (long long)complete, (long long)now(), int(sent));
+               (unsigned long long)request, magic == constants::Magic ? "interface" : "object",
+               (unsigned long long)hash, size, magic == constants::Magic ? "metadata" : "elf",
+               obj->size, arena.cursor, (long long)h.sent, (long long)accepted, (long long)received,
+               (long long)begin, (long long)complete, (long long)now(), int(sent));
         fflush(stdout);
         if (!sent)
             fail("resident client disconnected");

@@ -3,21 +3,6 @@
 #include <algorithm>
 
 namespace wide {
-enum : U {
-    Discriminant = 29,
-    Unsize,
-    Not,
-    CheckedAdd,
-    Zero,
-    Switch,
-    Check,
-    Drop,
-    Distance,
-    CompareBytes,
-    ExactDiv,
-    Minimum,
-    Invoke
-};
 constexpr U Indirect = 65535;
 __host__ __device__ inline const Field &part(Image x, U at, U i) {
     return reinterpret_cast<const Field *>(x.p + at)[i];
@@ -28,7 +13,7 @@ __host__ __device__ inline bool intrinsic(U op) { return op >= Distance && op <=
 // before launching any kernels, including variable-size side tables.
 inline size_t validate(Image x) {
     auto h = x.h();
-    constexpr U start = WideMap + 512;
+    const U start = WideMap + 512 + (x.unwind() ? 3 : 0);
     if (!h.items || h.items > 512 || h.words < start || !h.ops || !h.cgus || h.globals > h.items)
         fail("wide envelope");
     // MIR words are rewritten in place. No other function, block map,
@@ -61,6 +46,13 @@ inline size_t validate(Image x) {
         U slot = key(i);
         if (used[slot]) fail("duplicate wide symbol");
         used[slot] = true;
+    }
+    if (x.unwind()) {
+        auto &personality = x.item(key(x.runtime(0)));
+        auto &lsda = x.item(key(x.runtime(1)));
+        if (personality.kind != 2 || personality.count != 8 || lsda.kind != 2 || lsda.count ||
+            x.item(key(x.runtime(2))).kind != 3)
+            fail("exception metadata");
     }
     Wide ops = 0, extra = 0;
     for (U i = 0; i < h.items; i++) {
@@ -170,18 +162,24 @@ inline size_t validate(Image x) {
         }
         for (U j = 0; j < f.count; j++) {
             auto &s = x.ins(f, j);
-            if (!s.op || s.op > Invoke || s.op == Call || s.op == Assert || s.op == Branch ||
+            if (!s.op || s.op > CheckedMul || s.op == Call || s.op == Assert || s.op == Branch ||
                 s.op == Panic)
                 fail("wide operation");
             operand(s.args[0]);
-            if (s.op != Check && s.op != Invoke)
+            if (s.op == Drop) {
+                auto reserved = s.args[1];
+                if (reserved.tag || reserved.a || reserved.b || reserved.c)
+                    fail("wide drop reserved fields");
+            } else if (s.op != Check && s.op != Invoke) {
                 operand(s.args[1]);
+            }
             operand(s.args[2]);
             if (s.op == Address || s.op == Drop || s.op == Discriminant)
                 place(s.args[0]);
-            if (s.op < Return || (s.op >= Aggregate && s.op <= Zero) || s.op >= Distance)
+            if (s.op < Return || (s.op >= Aggregate && s.op <= Zero) ||
+                (s.op >= Distance && s.op <= Invoke) || s.op >= Subslice)
                 place(s.args[2]);
-            if (s.op == CheckedAdd && s.other >= bytes(s.args[2]))
+            if ((s.op == CheckedAdd || s.op == CheckedMul) && s.other >= bytes(s.args[2]))
                 fail("wide overflow flag");
             if (s.op == Aggregate) {
                 fields(s.aux, s.width);
@@ -201,7 +199,20 @@ inline size_t validate(Image x) {
                                                     bytes(s.args[s.op == Discriminant ? 0 : 2]))))
                     fail("wide tag layout");
             }
-            if (s.op == Goto || s.op >= Switch) {
+            if (s.op == Subslice && (bytes(s.args[0]) != 16 || bytes(s.args[2]) != 16))
+                fail("wide subslice extent");
+            if (s.op == CheckedMul && (bytes(s.args[0]) != bytes(s.args[1]) ||
+                                       s.aux != 8 * bytes(s.args[0]) || !scalar(bytes(s.args[0]))))
+                fail("wide multiply type");
+            if (s.op == Entry || s.op == Forward || s.op == Resume) {
+                if (!x.unwind())
+                    fail("missing runtime");
+                if (s.op == Entry && x.item(key(s.width)).kind != 1)
+                    fail("bad main");
+                if ((s.op != Forward || s.other != ~0u) && x.item(key(s.other)).kind == 2)
+                    fail("bad runtime call");
+            }
+            if (s.op == Goto || (s.op >= Switch && s.op <= Invoke)) {
                 if (s.op != Invoke || s.aux != ~0u)
                     block(s.aux);
             }
@@ -213,7 +224,15 @@ inline size_t validate(Image x) {
                     block(x.p[s.other + 3 * k + 2]);
             }
             if (s.op == Check || s.op == Invoke || s.op == Drop) {
-                if (x.item(key(s.other)).kind == 2)
+                U unwind = s.args[1].d;
+                if (unwind && !x.unwind())
+                    fail("unexpected cleanup");
+                if (unwind && unwind != ~0u)
+                    block(unwind - 1);
+                if (s.op == Invoke && s.other == ~0u) {
+                    if (bytes(s.args[0]) != 8 || s.width || s.dst)
+                        fail("indirect call type");
+                } else if (x.item(key(s.other)).kind == 2)
                     fail("wide target");
                 if (s.op != Drop) {
                     if (s.op == Invoke)

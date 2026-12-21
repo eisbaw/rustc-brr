@@ -42,7 +42,10 @@ __global__ void simplify(Image x, U *words, Counts *stats) {
         if (s.op == Address || s.op == Drop || s.op == Discriminant || s.op == Aggregate ||
             s.op == Invoke)
             continue;
-        U operands = (s.op >= Add && s.op <= Ge) || s.op == Offset || s.op == CheckedAdd ? 2 : 1;
+        U operands = (s.op >= Add && s.op <= Ge) || s.op == Offset || s.op == CheckedAdd ||
+                             s.op == CheckedMul
+                         ? 2
+                         : 1;
         for (U j = 0; j < operands; ++j) {
             auto &a = s.args[j];
             if (a.tag != 8 || a.b || a.c || !def[a.a] || def[a.a] == ~0u)
@@ -86,7 +89,10 @@ __global__ void simplify(Image x, U *words, Counts *stats) {
                 continue;
             progress = true;
             auto &s = code[limit(i) - 1];
-            if ((s.op == Goto || s.op >= Switch) && s.aux != ~0u)
+            if ((s.op == Check || s.op == Drop || s.op == Invoke) && s.args[1].d &&
+                s.args[1].d != ~0u)
+                atomicCAS(reached + s.args[1].d - 1, 0, 1);
+            if ((s.op == Goto || (s.op >= Switch && s.op <= Invoke)) && s.aux != ~0u)
                 atomicCAS(reached + s.aux, 0, 1);
             if (s.op == Switch)
                 for (U j = 0; j < s.width; j++)
@@ -140,9 +146,10 @@ __device__ void allocate(Image x, const Item &f, alloc::Registers &regs, bool en
         if (s.op == Dead)
             continue;
         touch(s.args[0], s.op == Address || s.op == Drop || s.op == Discriminant);
-        if (s.op != Check && s.op != Invoke)
+        if (s.op != Check && s.op != Invoke && s.op != Drop)
             touch(s.args[1]);
-        touch(s.args[2], s.op == Aggregate || s.op == CheckedAdd || s.op == Zero || s.op == Invoke);
+        touch(s.args[2], s.op == Aggregate || s.op == CheckedAdd || s.op == CheckedMul ||
+                             s.op == Zero || s.op == Invoke);
         if (s.op == Aggregate || s.op == Invoke || s.op == Check || intrinsic(s.op)) {
             U at = s.op == Aggregate ? s.aux : intrinsic(s.op) ? s.other : s.args[1].tag;
             for (U j = 0; j < s.width; j++) {
@@ -387,8 +394,13 @@ struct Lower : Selector {
             Arg a = part(x, s.other, i).value;
             get(a, 9 + i, bytes(a));
         }
-        if (s.op == Distance)
+        if (s.op == Distance) {
             out.emit(0xcb0a0129);
+            if (s.dst > 1) {
+                out.constant(10, s.dst, 0);
+                out.emit(0x9aca0929);
+            }
+        }
         if (s.op == ExactDiv)
             out.emit(0x9aca0929);
         if (s.op == Minimum) {
@@ -407,6 +419,21 @@ struct Lower : Selector {
         }
         put(s.args[2], 9, bytes(s.args[2]));
         branch(s.aux);
+    }
+
+    // Exception data registers are volatile. Save the unwind object before
+    // entering the first cleanup, outside the indirect return and scratch area.
+    __device__ void landing(const Ins &s) {
+        U target = s.args[1].d;
+        if (!target)
+            return;
+        if (target == ~0u) {
+            call(wide_symbol(x, x.runtime(2)));
+            out.emit(0xd4200000);
+        } else {
+            access(false, 0, 29, 8, 24);
+            branch(target - 1);
+        }
     }
 
     __device__ void lower(U pc, U frame) {
@@ -442,14 +469,45 @@ struct Lower : Selector {
             out.restore(regs.saved);
             out.emit(0xd65f03c0);
             return;
+        case Entry:
+            out.move(2, 1);
+            out.emit(0x93407c01); // sxtw x1,w0
+            symbol(wide_symbol(x, s.width), 0);
+            out.constant(3, s.dst, 0);
+            call(wide_symbol(x, s.other));
+            return; // the following Return preserves w0
+        case Forward:
+            if (s.other != ~0u)
+                call(wide_symbol(x, s.other));
+            return;
+        case Resume:
+            access(true, 0, 29, 8, 24);
+            call(wide_symbol(x, s.other));
+            out.emit(0xd4200000);
+            return;
+        case Subslice:
+            get(a, 9, 8);
+            get(a, 10, 8, 8);
+            out.constant(11, s.dst, 0);
+            out.emit(0x8b0b0129); // add x9,x9,x11
+            out.constant(11, s.width, 0);
+            out.emit(0xcb0b014a); // sub x10,x10,x11
+            put(d, 9, 8);
+            put(d, 10, 8, 8);
+            return;
         case Invoke:
             arguments(b.tag, s.width, true);
             if (s.dst == Indirect)
                 result(d, s.dst, false);
-            call(wide_symbol(x, s.other));
+            if (s.other == ~0u) {
+                get(a, 14, 8);
+                out.emit(0xd63f01c0); // blr x14
+            } else
+                call(wide_symbol(x, s.other));
             if (s.dst != Indirect)
                 result(d, s.dst, false);
             branch(s.aux);
+            landing(s);
             return;
         case Check: {
             get(a, 9, 1);
@@ -460,6 +518,7 @@ struct Lower : Selector {
             out.emit(0xd4200000);
             out.patch(at, (s.dst ? 0xb5000009 : 0xb4000009) | ((out.n - at) << 5));
             branch(s.aux);
+            landing(s);
             return;
         }
         case Drop:
@@ -467,6 +526,7 @@ struct Lower : Selector {
             out.move(0, 15);
             call(wide_symbol(x, s.other));
             branch(s.aux);
+            landing(s);
             return;
         case Switch:
             get(a, 9, bytes(a));
@@ -532,6 +592,19 @@ struct Lower : Selector {
             out.constant(11, s.aux, 0);
             out.emit(0x9b0b2549);
             break;
+        case CheckedMul:
+            get(a, 9, bytes(a));
+            get(b, 10, bytes(b));
+            out.emit(0x9b0a7d2b); // mul x11,x9,x10
+            if (s.aux == 64)
+                out.emit(0x9bca7d29); // umulh x9,x9,x10
+            else
+                out.emit(0xd340fd69 | (s.aux << 16)); // lsr x9,x11,#width
+            out.emit(0xf100013f);
+            out.emit(0x9a9f07e9); // cset ne
+            put(d, 11, bytes(a));
+            put(d, 9, 1, s.other);
+            return;
         case CheckedAdd:
             get(a, 9, bytes(a));
             get(b, 10, bytes(b));
@@ -606,6 +679,10 @@ __global__ void lower_wide(Image x, MemoryFragment *code, SectionPiece *layout, 
         s.frame = frame;
         s.saved = regs.saved;
         s.fde_size = cfi::record(nullptr, x, f, s, fragments);
+        if (x.unwind() && !s.size)
+            s.lsda_size = 0;
+        else if (x.unwind())
+            s.lsda_size = cfi::lsda(nullptr, x, f, fragments);
     }
 }
 } // namespace wide

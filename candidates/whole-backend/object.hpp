@@ -2,7 +2,7 @@
 #include "select.hpp"
 #include "../typed-mir/unwind.hpp"
 
-enum Section { Null, Text, Data, Rel, Sym, Str, Names, DataRel, Frame, FrameRel, N };
+enum Section { Null, Text, Data, Rel, Sym, Str, Names, DataRel, Frame, FrameRel, Lsda, N };
 struct Object {
     U size;
     U fragment_overflow;
@@ -49,9 +49,11 @@ __global__ void plan(Image x, SectionPiece *pieces, Object *out, size_t capacity
     auto &e = out->header;
     bool memory = memory_mode(x.h().magic);
     bool typed = (x.h().magic == Typed || x.h().magic == WideMir);
-    const char names[] = "\0.text\0.rodata\0.rela.text\0.symtab\0.strtab\0.shstrtab\0.rela.data.rel.ro\0.rela.eh_frame";
-    constexpr U frame_name = sizeof(names) - sizeof(".rela.eh_frame");
-    U names_size = typed ? sizeof(names) : memory ? frame_name : 52;
+    const char names[] = "\0.text\0.rodata\0.rela.text\0.symtab\0.strtab\0.shstrtab\0.rela.data."
+                         "rel.ro\0.rela.eh_frame\0.gcc_except_table";
+    constexpr U lsda_name = sizeof(names) - sizeof(".gcc_except_table");
+    constexpr U frame_name = lsda_name - sizeof(".rela.eh_frame");
+    U names_size = x.unwind() ? sizeof(names) : typed ? lsda_name : memory ? frame_name : 52;
     if (!threadIdx.x) {
         e.e_ident[0] = 127;
         e.e_ident[1] = 'E';
@@ -65,7 +67,7 @@ __global__ void plan(Image x, SectionPiece *pieces, Object *out, size_t capacity
         e.e_version = 1;
         e.e_ehsize = e.e_shoff = sizeof(e);
         e.e_shentsize = sizeof(Elf64_Shdr);
-        e.e_shnum = typed ? N : memory ? Frame : DataRel;
+        e.e_shnum = x.unwind() ? N : typed ? Lsda : memory ? Frame : DataRel;
         e.e_shstrndx = Names;
         U cursor = sizeof(e) + e.e_shnum * sizeof(Elf64_Shdr);
         auto add = [&](U id, U name, U type, U flags, U bytes, U alignment, U entsize = 0, U link = 0,
@@ -101,16 +103,24 @@ __global__ void plan(Image x, SectionPiece *pieces, Object *out, size_t capacity
                 sizeof(Elf64_Rela), Sym, Data);
         }
         if (typed) {
-            U size = cfi::CieSize, count = 0;
+            U size = x.unwind() ? cfi::ProgramCieSize : cfi::CieSize;
+            U count = x.unwind(), tables = 0;
             for (U i = 0; i < x.h().items; ++i)
                 if (x.item(i).kind == 1) {
                     pieces[i].fde = size;
                     pieces[i].fde_reloc = count++;
+                    if (x.unwind()) {
+                        count++;
+                        pieces[i].lsda = tables;
+                        tables += pieces[i].lsda_size;
+                    }
                     size += pieces[i].fde_size;
                 }
             add(Frame, frame_name + 5, SHT_PROGBITS, SHF_ALLOC, size, 8);
             add(FrameRel, frame_name, SHT_RELA, SHF_INFO_LINK, count * sizeof(Elf64_Rela), 8,
                 sizeof(Elf64_Rela), Sym, Frame);
+            if (x.unwind())
+                add(Lsda, lsda_name, SHT_PROGBITS, SHF_ALLOC, tables, 4);
         }
         out->size = cursor <= capacity - 8 ? cursor : 0;
     }
@@ -123,7 +133,12 @@ __global__ void plan(Image x, SectionPiece *pieces, Object *out, size_t capacity
         data_bytes[j] = 0;
     __syncthreads();
     if (threadIdx.x) return;
-    if (typed)
+    if (x.unwind()) {
+        cfi::program_cie(out->address(Frame));
+        auto &rel = *reinterpret_cast<Elf64_Rela *>(out->address(FrameRel));
+        rel.r_offset = 19;
+        rel.r_info = ELF64_R_INFO(Wide(wide_symbol(x, x.runtime(0)) + 1), R_AARCH64_PREL32);
+    } else if (typed)
         cfi::cie(out->address(Frame));
     for (U j = 0; j < names_size; j++)
         out->address(Names)[j] = names[j];
@@ -145,6 +160,10 @@ __global__ void write_object(Image x, const SectionPiece *pieces, const F *code,
                                     d.kind == 2 ? STT_OBJECT : STT_FUNC);
         sym.st_other = d.visibility;
         sym.st_shndx = d.kind == 3 ? SHN_UNDEF : (d.kind == 1 ? Text : Data);
+        if (x.unwind() && id == wide_symbol(x, x.runtime(1))) {
+            sym.st_value = 0;
+            sym.st_shndx = Lsda;
+        }
     }
     for (U j = threadIdx.x; j < d.length; j += blockDim.x)
         out->address(Str)[s.name + j] = reinterpret_cast<const unsigned char *>(x.p + d.name)[j];
@@ -173,6 +192,13 @@ __global__ void write_object(Image x, const SectionPiece *pieces, const F *code,
         auto &rel = reinterpret_cast<Elf64_Rela *>(out->address(FrameRel))[s.fde_reloc];
         rel.r_offset = s.fde + 8;
         rel.r_info = ELF64_R_INFO(Wide(id + 1), R_AARCH64_PREL32);
+        if (x.unwind()) {
+            auto &lsda = reinterpret_cast<Elf64_Rela *>(out->address(FrameRel))[s.fde_reloc + 1];
+            lsda.r_offset = s.fde + 17;
+            lsda.r_info = ELF64_R_INFO(Wide(wide_symbol(x, x.runtime(1)) + 1), R_AARCH64_PREL32);
+            lsda.r_addend = s.lsda;
+            cfi::lsda(out->address(Lsda) + s.lsda, x, d, code + d.first);
+        }
     }
     auto *dest = reinterpret_cast<U *>(out->address(Text) + s.offset);
     auto *records = reinterpret_cast<Elf64_Rela *>(out->address(Rel)) + s.reloc;

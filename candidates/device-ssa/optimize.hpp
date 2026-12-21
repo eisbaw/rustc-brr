@@ -160,23 +160,24 @@ struct Facts {
                 auto p = w ? wide::part(x, at, i) : field(x, f, at + i);
                 use(p.value, w && s.op != Aggregate && p.offset == wide::Indirect);
             }
-            if (s.op == wide::Check)
+            if (s.op == wide::Check || (s.op == wide::Invoke && s.other == None))
                 use(a);
         } else if (s.op == Assert) {
             use(a);
             use(b);
             use(d);
         } else if (s.op == Branch || (s.op >= Add && s.op <= Ge) || s.op == Offset ||
-                   s.op == wide::Unsize || s.op == wide::CheckedAdd) {
+                   s.op == wide::Unsize || s.op == wide::CheckedAdd || s.op == wide::CheckedMul) {
             use(a);
             use(b);
         } else if (s.op == Copy || s.op == Metadata || s.op == Panic || s.op == wide::Switch ||
                    s.op == wide::Not || s.op == Address || s.op == wide::Drop ||
-                   s.op == wide::Discriminant)
+                   s.op == wide::Discriminant || s.op == wide::Subslice)
             use(a, s.op == Address || s.op == wide::Drop);
         const bool writes = s.op < Return || (s.op >= Aggregate && s.op <= Metadata) ||
                             (s.op >= wide::Discriminant && s.op <= wide::Zero) ||
-                            wide::intrinsic(s.op) || s.op == wide::Invoke;
+                            wide::intrinsic(s.op) || s.op == wide::Invoke ||
+                            s.op == wide::CheckedMul || s.op == wide::Subslice;
         if (!writes)
             return;
         if (d.tag != 8) {
@@ -307,7 +308,7 @@ __global__ void transform(Image x, U *input, const Ins *table) {
             auto &s = ops[last];
             if (f.nblocks <= 1024) {
                 if (s.op == Goto || s.op == Branch || s.op == Call || s.op == Assert ||
-                    s.op >= wide::Switch)
+                    (s.op >= wide::Switch && s.op <= wide::Invoke))
                     s.aux = facts.follow(s.aux, x.stats);
                 if (s.op == Branch)
                     s.other = facts.follow(s.other, x.stats);

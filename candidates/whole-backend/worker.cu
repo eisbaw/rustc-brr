@@ -8,6 +8,7 @@
 #include "../whole-lexer/compile.hpp"
 #include "../device-ssa/optimize.hpp"
 #include "../source-unicode/lower.hpp"
+#include "../source-programs/constant.hpp"
 
 #define CUDA(expr)                                                                                 \
     do {                                                                                           \
@@ -61,6 +62,30 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
     auto stream = arena.stream;
     arena.cursor = 0;
     size_t bytes = words.size() * 4;
+    if (h.magic == constants::Magic) {
+        source::Limits limits(h);
+        if (h.ops != 32)
+            fail("constant namespace");
+        auto *raw = arena.device<U>(words.size());
+        auto *tokens = arena.device<source::Token>(limits.bytes);
+        if (!arena.base)
+            arena.map(sizeof(Object));
+        auto *staged = words.data();
+        if (arena.base) {
+            staged = arena.staging;
+            memcpy(staged, words.data(), bytes);
+        }
+        CUDA(cudaMemcpyAsync(raw, staged, bytes, cudaMemcpyHostToDevice, stream));
+        source::lex_lines<<<(limits.bytes + 255) / 256, 256, 0, stream>>>(
+            reinterpret_cast<const char *>(raw + 14), limits.bytes, tokens);
+        CUDA(cudaGetLastError());
+        constants::export_literal<<<1, 1, 0, stream>>>(raw, tokens,
+                                                       reinterpret_cast<U *>(arena.mapped));
+        CUDA(cudaGetLastError());
+        CUDA(cudaStreamSynchronize(stream));
+        auto *obj = reinterpret_cast<Object *>(arena.reply);
+        return {obj, digest(words.data(), bytes), digest(&obj->header, obj->size)};
+    }
     bool bundled = h.magic == bundle::Magic;
     bundle::Catalog *catalog = nullptr;
     bool templates = h.magic == types::Magic;
@@ -312,10 +337,12 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
             "readback=%zu elf=%u plan_threads=%u folded=%u copies=%u branches=%u proved=%u "
             "dead=%u unreachable=%u fallthrough=%u locals=%u packed=%u blocks=%u "
             "removed_blocks=%u reductions=%u regalloc=%u times_ms=%.6f,%.6f,%.6f,%.6f,%.6f,%.6f\n",
-            h.cgus, h.items, h.ops, h.items, bytes, capacity, obj->size + 8 + counters, obj->size,
-            plan_threads, stats.folded, stats.copies, stats.branches, stats.proved, stats.dead,
-            stats.unreachable, stats.fallthrough, stats.locals, stats.packed, stats.blocks,
-            typed ? 0u : stats.removed_blocks, typed ? stats.reductions : 0u, unsigned(regalloc), ms[0], ms[1], ms[2], ms[3], ms[4], ms[5]);
+            (h.cgus & 0x7fffffffu), h.items, h.ops, h.items, bytes, capacity,
+            obj->size + 8 + counters, obj->size, plan_threads, stats.folded, stats.copies,
+            stats.branches, stats.proved, stats.dead, stats.unreachable, stats.fallthrough,
+            stats.locals, stats.packed, stats.blocks, typed ? 0u : stats.removed_blocks,
+            typed ? stats.reductions : 0u, unsigned(regalloc), ms[0], ms[1], ms[2], ms[3], ms[4],
+            ms[5]);
     return {obj, receipt[0], receipt[1]};
 }
 #include "../whole-batch/entry.hpp"

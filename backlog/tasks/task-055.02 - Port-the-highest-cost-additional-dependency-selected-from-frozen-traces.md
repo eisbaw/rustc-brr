@@ -4,7 +4,7 @@ title: Port the highest-cost additional dependency selected from frozen traces
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:43:00Z'
-updated_date: '2026-12-21T15:06:00Z'
+updated_date: '2026-12-21T17:08:00Z'
 labels:
   - wave4
   - whole-crate
@@ -37,4 +37,6 @@ TASK-048 preregistration H-3f98e00f, before implementation. First complete diagn
 
 TASK-055.02 read-only review at 616db92ce. gpu.rs:139–144 skips binaries even with RUSTC_GPU_WHOLE=itertools,generic. codegen_attrs.rs:670–678 forces noinline only on nongeneric rlib methods. Generic trait adaptors still specialize or inline into the generic consumer. Require separately verified native ownership in both units (or metadata-only accounting if a unit has zero bodies), including proof unselected CPU main did not inline any selected bodies via pre/post-Inline MIR scopes. Frozen default/use_alloc/use_std, either 1.19.0, O3/16 CGUs/unwind. runs/inventory022-v3 shows 1,303 itertools and 3 consumer runtime MIR definitions, not native counts. Independent pristine and matched LLVM diagnostics for both Cargo invocations with -Zprint-mono-items=yes, -Zdump-mir=Inline, saved CGU objects plus diagnostic -Cno-prepopulate-passes -Zinline-llvm=no. Reconcile by defining crate, owner CGU, instance/substitutions, linkage and symbol multiplicity before DCE. Include drop glue, shims and static relocations. Reject a missing consumer receipt, altered feature, stale library and duplicate CPU-owned helper even when linking succeeds. Trap a reached consumer specialization or fused caller and one live archive definition if present.
 055.02 is explicitly mixed downstream. Emit all itertools CGUs in one indexed submission, plus a separate submission in generic keyed by concrete Instance, original DefId crate, owner and required support-shim closure. Keep either, bench_input and remaining generic caller bodies CPU-owned. Extend rustc_codegen_ssa/src/mono_item.rs:28,68 BOTH predefine and define. Cross-owner internal/linkonce placements need canonical hidden external symbols on the defining side and declarations elsewhere. wide.rs:162 currently rejects missing local defs and :841 rejects static items; add explicit cross-owner import sets, static/vtable handling (rustc_codegen_llvm/src/common.rs:212,258). Block selected-to-CPU MIR inlining before collection via rustc_mir_transform/src/inline.rs:543 and match the policy for LLVM controls. Reconcile all 16 CGUs, inspect inlined scopes, trap an actual tuple/unique specialization in the final binary. Preserve the preregistered O3 and original features even if rankings drift. Independent expected outputs for n = 0, 4, 5, 25, 30, 100 are 1, 1, 13, 307, 449, 449. At 30, eleven triples yield ten distinct perimeters, exposing missed deduplication.
+
+GPU7 program unwind and allocator support landed in fork 37402e7ca. Extend independently to active library cleanups without emitting program entry, and select raw bench_input together with indexed requests. Test mixed graph mask=31 vs 0. Reuse source-programs checks, including independent pristine mono inventory and matched LLVM symbol diagnosis.
 <!-- SECTION:NOTES:END -->

@@ -1,10 +1,21 @@
 #pragma once
 #include "../whole-backend/select.hpp"
 
-// DWARF 2 .eh_frame without a personality. These bodies either cannot unwind
-// or propagate directly through this frame. No cleanup landing pads or LSDA.
+// DWARF 2 .eh_frame. Libraries propagate directly. Programs have a
+// personality pointer and a cleanup table for each frame.
 namespace cfi {
 constexpr U CieSize = 20;
+constexpr U ProgramCieSize = 28;
+__device__ void program_cie(unsigned char *out) {
+    constexpr unsigned char bytes[ProgramCieSize] = {
+        24,   0,    0, 0,    0,  0, 0,    0, 1, 'z', 'P', 'L',
+        'R',  0,    1, 0x78, 30, 7, 0x9b, 0, 0, 0,   0, // indirect personality pointer, signed
+                                                        // pcrel32
+        0x1b, 0x1b,                                     // LSDA and FDE signed pcrel32
+        0x0c, 31,   0};
+    for (U j = 0; j < ProgramCieSize; ++j)
+        out[j] = bytes[j];
+}
 __device__ void cie(unsigned char *out) {
     constexpr unsigned char bytes[CieSize] = {
         16,0,0,0, 0,0,0,0, 1,'z','R',0,
@@ -90,7 +101,9 @@ __device__ U record(unsigned char *dest, Image x, const Item &f, const SectionPi
     w.word(dest ? s.fde + 4 : 0);
     w.word(0); // R_AARCH64_PREL32
     w.word(s.size);
-    w.byte(0);
+    w.byte(x.unwind() ? 4 : 0);
+    if (x.unwind())
+        w.word(0);
     for (U i = 0; i < s.saved; ++i) {
         w.advance();
         w.cfa(16 * (i + 1));
@@ -117,6 +130,40 @@ __device__ U record(unsigned char *dest, Image x, const Item &f, const SectionPi
     }
     while (w.size % 4)
         w.byte(0);
+    return w.size;
+}
+// One row per call, even when it only propagates. The personality treats
+// gaps as non-unwinding. Landing pads are exactly two instructions long.
+template <class F> __device__ U lsda(unsigned char *dest, Image x, const Item &f, const F *code) {
+    Frame w{dest};
+    w.byte(0xff);
+    w.byte(0xff);
+    w.byte(3);        // implicit LPStart, no catch types, udata4
+    w.uleb(1u << 14); // fixed three-byte placeholder
+    for (U pc = 0; pc < f.count; ++pc) {
+        const auto &s = x.ins(f, pc);
+        const auto &frag = code[pc];
+        if (frag.overflowed())
+            return 0;
+        for (U j = 0; j < frag.n; ++j) {
+            U word = frag.words[j];
+            if (word != 0x94000000 && word != 0xd63f01c0)
+                continue;
+            bool cleanup =
+                (s.op == wide::Check || s.op == wide::Drop || s.op == wide::Invoke) && s.args[1].d;
+            w.word(4 * (frag.offset + j));
+            w.word(4);
+            w.word(cleanup ? 4 * (frag.offset + frag.n - 2) : 0);
+            w.byte(0);
+            break; // a second BL can only be the abort-on-double-panic handler
+        }
+    }
+    if (dest) {
+        U n = w.size - 6;
+        dest[3] = (n & 127) | 128;
+        dest[4] = ((n >> 7) & 127) | 128;
+        dest[5] = n >> 14;
+    }
     return w.size;
 }
 } // namespace cfi

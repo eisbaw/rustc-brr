@@ -6,6 +6,7 @@
 #include "../whole-lexer/compile.hpp"
 #include "../device-ssa/optimize.hpp"
 #include "../source-unicode/lower.hpp"
+#include "../source-programs/constant.hpp"
 #include "../whole-batch/ipc.hpp"
 #include <memory>
 
@@ -203,6 +204,21 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
     auto begin = ipc::now();
     arena.cursor = 0;
     Wide request = digest(words.data(), words.size() * sizeof(U));
+    if (words[0] == constants::Magic) {
+        Header h;
+        memcpy(&h, words.data(), sizeof(h));
+        source::Limits limits(h);
+        if (h.ops != 32 || h.words != words.size())
+            fail("constant namespace");
+        auto *tokens = arena.allocate<source::Token>(limits.bytes);
+        auto *reply = arena.allocate<U>(sizeof(Object) / 4);
+        blocks(limits.bytes, [&] {
+            source::lex_lines(reinterpret_cast<const char *>(words.data() + 14), limits.bytes,
+                              tokens);
+        });
+        constants::export_literal(words.data(), tokens, reply);
+        return {reinterpret_cast<Object *>(reply), request, digest(reply + 2, reply[0])};
+    }
     Compiler c{arena};
     c.ingest(words);
     auto frontend = ipc::now();

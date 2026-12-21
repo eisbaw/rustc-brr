@@ -39,6 +39,29 @@ enum Op : U {
     Assert,
     Unreachable
 };
+// GPU7 opcodes are also consumed by the device unwind writer.
+namespace wide {
+enum : U {
+    Discriminant = 29,
+    Unsize,
+    Not,
+    CheckedAdd,
+    Zero,
+    Switch,
+    Check,
+    Drop,
+    Distance,
+    CompareBytes,
+    ExactDiv,
+    Minimum,
+    Invoke,
+    Resume,
+    Entry,
+    Forward,
+    Subslice,
+    CheckedMul
+};
+}
 struct Ins {
     U op, dst, width, aux, other;
     Arg args[3];
@@ -57,6 +80,8 @@ struct Image {
     U *fragment_overflow = nullptr;
     U policy = 0;
     ssa::Counts *stats = nullptr;
+    __host__ __device__ bool unwind() const { return h().magic == 0x37555047 && (h().cgus >> 31); }
+    __host__ __device__ U runtime(U i) const { return p[6 + 512 * 13 + i]; }
     __device__ bool rejected() const { return error && *error != ~0ull; }
     __host__ __device__ const Header &h() const { return *(const Header *)p; }
     __host__ __device__ const Item &item(U id) const { return ((const Item *)(p + 6))[id]; }

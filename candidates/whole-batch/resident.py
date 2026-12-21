@@ -145,7 +145,7 @@ class Service:
                  if x.startswith("request ") and x.endswith("\n")]
         for row in lines:
             for k, v in row.items():
-                if k not in ("magic", "request", "object"):
+                if k not in ("magic", "request", "object", "interface"):
                     row[k] = int(v)
             require(row["ok"] and 0 <= row["slot"] < self.slots, row)
             row["queue_us"] = row["accepted"] - row["sent"] + row["begin"] - row["received"]

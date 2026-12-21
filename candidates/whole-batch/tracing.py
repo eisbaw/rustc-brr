@@ -10,6 +10,7 @@ PREFIX = {
     "GPU6": ["discover", "specialize", "check_typed", "optimize", "lower_memory"],
     "GPU7": ["simplify", "lower_wide"],
     "HIR1": ["compile", "optimize", "lower_memory"],
+    "SRC5": [],
     "SRC4": ["frame", "lex_files", "resolve_modules", "lower_bundle", "optimize", "lower_memory"],
     "SRC1": ["lex_lines", "catalog", "parse_bodies", "seal", "compile", "optimize", "lower_memory"],
 }
@@ -47,6 +48,8 @@ def inspect(service, wall_ns):
         summary = mask & 1 and key != "GPU7"
         if summary or (mask & 22):
             names[-4:-4] = (["summaries"] if summary else []) + ["transform"]
+        if key == "SRC5":
+            names = ["lex_lines", "export_literal"]
         group = launches[row["tid"]][:len(names)]
         del launches[row["tid"]][:len(names)]
         require([r[3] for r in group] == names, group)
