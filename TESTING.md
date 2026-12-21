@@ -109,6 +109,89 @@ Nested queries disappear with their parent. Record event names, removal
 order and retained dependencies. A model that gives the GPU zero cost
 cannot establish a build speedup.
 
+## From raw source to Cargo
+
+The [hardened run](hyp/evidence/E-f623f2c0-f209-4524-b260-ecf9d1c8a42e.md)
+covered two libraries in one of five graphs. Even removing those entire
+units from its observed schedule gives only 1.148× across the suite with
+the other packages at parity. Recompute the critical path before claiming
+that a broader policy can reach 2×. Use Cargo's UTC build start for unit
+offsets and the full process interval for the denominator. Check each
+selected LLVM emission against the corresponding Cargo unit within the
+10 ms rounding tolerance. A shifted clock must fail. Keep the tolerance
+out of the modeled savings.
+
+Keep three experiments distinct when reporting [compiler throughput](hyp/evidence/E-71e4e698-235f-4590-9b4a-b84403419eff.md).
+
+| Experiment | Required proof | Failure example |
+| --- | --- | --- |
+| Raw Rust to ELF | Match uploaded bytes to the source file, arm the CPU-session tripwire and link an independent caller to the measured objects. | A disabled device route reaches the normal rustc frontend. |
+| Source to Rust library | Trace device-produced export names, signatures, layouts, dependency identities and object bytes into an rlib that an unmodified pinned rustc can consume. | A metadata invocation type checks bodies on the CPU or silently imports an old signature. |
+| Clean Cargo to executable | Reconcile every selected unit with physical submissions, native archive members, linked symbols and observed behavior. Include host-only units. | Cargo replays stderr from a fresh dependency and the harness counts it as new GPU work. |
+
+For source-to-library trials allow host framing, version-specific metadata
+encoding, archive packaging and linking. Test Cargo's combined
+`--emit=dep-info,metadata,link` and separate metadata-only requests.
+Bind all outputs to one crate identity, active configuration, source
+bundle and compiler profile. Require accurate module dependencies and
+reject stale results after failure. Inventory every host query. Do
+not feed parsed bodies, expression types, MIR, host-selected instances
+or generated code into that route. Require one source submission and a
+final object and interface or a diagnostic per crate. For a graph, count
+transfers of dependency interfaces separately. A device index or size
+read on the host between passes fails residency. A worker trace by itself
+cannot prove the driver bypassed CPU compilation. Check the process tree,
+use a guard before host parsing, and deliberately attempt a CPU fallback.
+
+Build unchanged clients against stock and GPU libraries. Compare outputs,
+panic locations and cleanup, state after mutation, and diagnostics for
+invalid clients. Run the frozen patches exactly as specified. They leave
+the registry pair untouched. In a separate generated graph edit one
+selected source library in place. Change private behavior, break a public
+signature, verify the unchanged stock client is rejected, repair it and
+compare each state with an independent clean build. Also change a module
+and a library template independently in disposable copies of a multi-file
+dependency. Require a changed request and reject stale responses.
+
+On a clean or dirty unit require a new physical request for each selected
+compilation and forbid reuse of native results. Match Cargo's fresh flags
+to the expected rebuilt set. Fresh units must submit nothing, including
+on a no-op. Distinguish metadata-only units and constants with no native
+code from missing native dispatch. Check same-path server replacement
+behind an unchanged client with a tracked identity or refuse stale reuse.
+Swap two valid metadata records or alter a type while retaining the same
+symbol. Require a rejection or an oracle failure before counting a sample.
+Never execute a deliberately memory-unsafe object.
+
+### Controls and quality
+
+* Use `just whole-source`, `just whole-hir`, `just whole-instances`,
+  `just whole-lexer`, `just whole-cargo`, `just whole-audit` and
+  `just whole-batch` on GX10. Run `just whole-confirmation` separately
+  with no other jobs from this project. Follow the [setup](README.md).
+  Direct GPU rlibs require `-Cembed-bitcode=no`. Keep the exact SRC1
+  command separate. A probe that fails due to invalid flags cannot test
+  a code generation error.
+* Compare stock, disabled fork, matched LLVM materialization and the same
+  indexed algorithms on CPU where implemented. Give each contender the
+  same inputs, class of output and job budget. Hold forced inlining rules
+  and symbol ownership fixed for attribution. Require the selected
+  definitions in materialized controls. Leave stock unchanged and
+  document which definitions it inlines or removes. Record unsupported
+  controls explicitly.
+* For the 16-library diagnostic, call all 8,192 functions and verify
+  every response against the independent model. Check cold lifetime,
+  warmed service and serialized execution separately. Bind request IDs
+  to physical streams and timestamps. Report overlapping kernel time,
+  union, actual functions, padded slots, queue time, peak arena use and
+  resident memory. Show natural submissions separately from forced bursts.
+* Keep the frozen checked-process latency gate. Add a second, untimed
+  setup with randomized paired in-process loops over runtime-supplied
+  inputs, live output checksums and a deliberate wrong-result control.
+  Separate launch cost from code quality. Record disassembly, frame size,
+  dynamic memory operations where measurable and text size. Diagnose
+  regressions even for CPU-only graphs before recommending a default.
+
 ## Research records
 
 Use one directory per design under `candidates/`. Log compact samples and
