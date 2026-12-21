@@ -80,6 +80,32 @@ def check_client(archive, client, expected):
                         rlib=archive.stat().st_size, result=sha(values))
 
 
+def duplicate_roots(root):
+    """Two exported leaves. No incoming edge, missing key or orphan can mask duplicate keys."""
+    root.mkdir()
+    source = root / "lib.rs"
+    source.write_text("pub fn alpha(a:u64)->u64{a} pub fn beta(a:u64)->u64{a}")
+    compile_lib(root, "leaf", source, "record")
+    w = array("I", (root / "record/request").read_bytes())
+    require(w[2] == 2 and w[6] == w[18] == 1, "expected two leaves")
+    a, b = w[17], w[29]
+    require(w[a+2] == w[b+2] == 1 and w[a+1] == w[b+1] and
+            w[w[a]:w[10]+20*w[11]] == w[w[b]:w[22]+20*w[23]], "unequal leaf templates")
+    # Use one shared body and block table, retaining separate names,
+    # destinations, scratch offsets and ABI rows.
+    w[b], w[22], w[27] = w[a], w[10], w[15]
+    unique = w[:]
+    unique[b+1] += 1
+    control_reply = subprocess.check_output([WORKER], input=unique.tobytes(), timeout=30)
+    require(control_reply[:-16] == (root / "record/reply").read_bytes()[:-16],
+            "sharing the leaf body changed its object")
+    result = subprocess.run([WORKER], input=w.tobytes(), capture_output=True, timeout=30)
+    require(result.returncode == 1 and not result.stdout and
+            b"instance specialization rejected symbol=1 code=8\n" in result.stderr, result.stderr)
+    (root / "duplicate").write_bytes(w.tobytes())
+    return w.tobytes()
+
+
 def mutate(directory, request, name):
     """Keep every template intact. Corrupt only an instance key or root bit."""
     words = array("I", request)
@@ -101,7 +127,8 @@ def mutate(directory, request, name):
                 any(f"code={c}\n" in err for c in codes), (key, err))
         return err.strip()
 
-    return dict(groups=groups, roots=sum(words[i + 2] for i in rows),
+    return dict(groups=groups,
+                roots=sum(words[i + 2] for i in rows),
                 missing=negative("missing", first+1, 0xffffffff, (1, 4)),
                 orphan=negative("orphan", next(i for i in rows if words[i+2])+2, 0, (4,)),
                 malformed=negative("type", words[first], 0xffffffff, (2, 7)))
@@ -149,7 +176,7 @@ def evidence(root, name, source, client):
     (line,) = [row for row in log.splitlines() if row.startswith("GPU whole ")]
     metrics = dict(t.split("=") for t in line.split()[2:])
     metrics["host"] = [row for row in log.splitlines() if re.search(
-        r"GPU instances|type_check_crate|MIR_checking|mono_item|generate_crate_metadata|link_rlib",
+        r"GPU instances|type_check_crate|MIR_checking|mono_item|monomorphization|partition_and|generate_crate_metadata|link_rlib",
         row)]
     metrics.update(stock=mono(stock), matched=mono(oracle), binary=stats, request=sha(data),
                    object=sha(obj), symbols=sorted(names), mutation=mutate(folder, data, name))
@@ -179,7 +206,7 @@ def evidence(root, name, source, client):
 
 def main():
     root = check.begin("whole-instances-")
-    results = {}
+    results = {"duplicate": sha(duplicate_roots(root / "duplicate"))}
     for name, source, client in [
         ("unicode_xid", check.unicode_source("unicode-xid", "0.2.6"), "client.rs"),
         ("choose", HERE / "choose.rs", "choose_client.rs"),

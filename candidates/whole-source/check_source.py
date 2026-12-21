@@ -153,7 +153,37 @@ fn later(x:u64)->u64 { x + (x * 2) }
     return src, client, "".join(lines).encode(), {"entry": "x:u64,p:&mut u64)->u64"}, 2
 
 
+def file_and_object_guards(root, capture):
+    src = root / "probe.rs"
+    src.write_bytes(b"pub fn f(){}")
+    folder = root / "alias"
+    folder.mkdir()
+    out = folder / "module.o"
+    out.symlink_to(src)
+    env = dict(check.env_for(folder), RUSTC_GPU_REQUIRE_SOURCE="1", RUSTC_GPU_SOURCE="1",
+               RUSTC_GPU_BACKEND=str(check.capture(folder)))
+    check.run(folder, [RUSTC, src, *FLAGS, "-o", out], env=env, reject="distinct output")
+    require(out.is_symlink() and src.read_bytes() == b"pub fn f(){}" and
+            not (folder / "request").exists(), "source alias not rejected before dispatch")
+    src.write_bytes(b" " * (256 * 1024 + 1))
+    build(root, "over-limit", src, record=True, error="up to 256 KiB")
+    require(not (root / "over-limit/request").exists(), "oversized source dispatched")
+
+    # Use the exact input from the capture. Rebind the receipt after each ELF corruption.
+    raw = (capture / "request").read_bytes()
+    src.write_bytes(raw[33:33 + struct.unpack_from("<I", raw, 8)[0]])
+    for key, offset, value in [("machine", 18, 0), ("text-flags", 136, 2),
+                               ("section-size", 160, 2**64 - 1), ("section-order", 216, 0)]:
+        obj = bytearray((capture / "reply").read_bytes()[:-16])
+        struct.pack_into("<Q", obj, offset, value)
+        reply = root / (key + ".reply")
+        reply.write_bytes(obj + check_hir.digest(raw) + check_hir.digest(obj))
+        build(root, key, src, stale=reply, error="wrong whole crate response")
+        require((root / key / "request").read_bytes() == raw, key)
+
+
 def negatives(root, valid):
+    file_and_object_guards(root, valid.parent)
     src = root / "bad.rs"
     failures = {}
     cases = {
@@ -169,6 +199,7 @@ def negatives(root, valid):
         "keyword": ("pub fn match(){}", 9),
         "chained": ("pub fn f(x:u64)->bool{x<2<3}", 9),
         "prelude": ("pub fn f(None:u64)->u64{None}", 9),
+        "nested": ("pub fn f()->u64{(1u64-1)-1}", 12),
         "underflow": ("pub fn f()->u64{0u64-1}", 12),
         "overflow": ("pub fn f()->u64{18446744073709551616}", 12),
     }
@@ -191,6 +222,8 @@ def negatives(root, valid):
     build(root, "stale", src, stale=valid, error="wrong whole crate response")
     for key, source in {"generic": "pub fn f<T>(x:T)->T{x}",
                         "depth": "pub fn f()->u64{" + "(" * 100 + "1" + ")" * 100 + "}",
+                        "catalog": "".join(f"fn f{i}(){{}}\n" for i in range(2049)),
+                        "line": "pub fn f(){}\r\n// fn ignored(){}\r\n$",
                         "macro": "pub fn f(){println!();}"}.items():
         src.write_text(source)
         build(root, key, src, record=True, error="device rejected")

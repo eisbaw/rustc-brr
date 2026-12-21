@@ -46,8 +46,10 @@ def device(root, libraries):
         require([k[0] for k in seq] == sequence + ["plan", "write_object", "publish"], seq)
         require(finish <= seq[0][3], copy)
         for label, blocks, threads, _, _ in seq:
-            if label in ("optimize", "lower_memory", "lower_wide", "simplify", "write_object"):
-                require((blocks, threads) == (info["items"], 128), seq)
+            special = {"plan": (1, 128), "discover": (1, 128),
+                       "check_typed": ((info["items"] + 63) // 64, 64),
+                       "publish": (min(info["ops"], 1024), 256)}
+            require((blocks, threads) == special.get(label, (info["items"], 128)), seq)
         exports[name] = dict(upload=copy, kernel_grid_threads_start_end_ns=seq)
     require(sum(len(x["kernel_grid_threads_start_end_ns"]) for x in exports.values())
             == len(ops), "unknown GPU activity")

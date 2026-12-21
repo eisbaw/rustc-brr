@@ -11,16 +11,19 @@ struct Fix {
 template <U Words, U Relocs> struct BasicFragment {
     U words[Words], n, offset, nr, reloc_offset, entry;
     Fix relocs[Relocs];
-    __device__ void emit(U x) {
-        if (n >= Words)
-            asm("trap;");
-        words[n++] = x;
+    // Count the exact expansion even on overflow. A CUDA trap would
+    // destroy the shared compiler context and unrelated requests.
+    __device__ void patch(U at, U word) {
+        if (at < Words)
+            words[at] = word;
     }
+    __device__ void emit(U x) { patch(n++, x); }
     __device__ void relocate(U symbol, U kind) {
-        if (nr >= Relocs)
-            asm("trap;");
-        relocs[nr++] = {n, symbol + 1, kind};
+        if (nr < Relocs)
+            relocs[nr] = {n, symbol + 1, kind};
+        ++nr;
     }
+    __device__ bool overflowed() const { return n > Words || nr > Relocs; }
     __device__ void constant(U reg, U lo, U hi) {
         Wide bits = lo | (Wide(hi) << 32);
         emit(0xd2800000 | ((lo & 65535) << 5) | reg);
@@ -243,16 +246,22 @@ struct SectionPiece {
     U offset, size, reloc, count, name;
     U frame, saved, fde, fde_size, fde_reloc;
 };
-template <class F> __device__ void finish_offsets(U id, const Item &d, F *f, SectionPiece *layout) {
+template <class F>
+__device__ void finish_offsets(Image x, U id, const Item &d, F *f, SectionPiece *layout) {
     __syncthreads();
     if (!threadIdx.x) {
         U offset = 0, rels = 0;
+        bool overflow = false;
         for (U pc = 0; pc < d.count; pc++) {
+            overflow |= f[pc].overflowed();
             f[pc].offset = offset;
             offset += f[pc].n;
             f[pc].reloc_offset = rels;
             rels += f[pc].nr;
         }
+        // The next kernel skips layout and publication on any overflow.
+        if (overflow)
+            atomicExch(x.fragment_overflow, 1u);
         layout[id].size = offset * 4;
         layout[id].count = rels;
     }
@@ -268,5 +277,5 @@ __global__ void lower(Image x, Fragment *code, SectionPiece *layout, alloc::Bloc
     auto *f = code + d.first;
     for (U pc = threadIdx.x; pc < d.count; pc += blockDim.x)
         f[pc].select(regs, x, d, pc);
-    finish_offsets(id, d, f, layout);
+    finish_offsets(x, id, d, f, layout);
 }

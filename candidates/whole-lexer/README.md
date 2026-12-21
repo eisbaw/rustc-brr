@@ -10,7 +10,8 @@ uses neither the selected compiler modes nor a GPU runtime.
 
 Select `RUSTC_GPU_WHOLE=rustc_lexer RUSTC_GPU_INSTANCES=1 RUSTC_GPU_WIDE=rustc_lexer`
 with `RUSTC_GPU_BACKEND="$PWD/runs/whole"` or `RUSTC_GPU_BACKEND=llvm`
-for the matched LLVM policy. Pass an explicit crate name and lib type.
+for the matched LLVM policy. Pass an explicit crate name, lib type and
+`-Cembed-bitcode=no` for direct library builds.
 Compile unicode-xid with [GPU6](../whole-instances/README.md) first.
 Both libraries use its materialization rule. This changes which
 functions rustc keeps in the library compared with default inlining.
@@ -66,8 +67,14 @@ access for the trusted local compiler. This protocol assumes correct
 Rust typing and ABI facts. There is no hostile-worker isolation. Limits
 include 512 symbols, 1024 locals and blocks per body, 128-byte value
 layouts with up to 16-byte alignment, 32 switch cases and up to eight
-integer argument registers. Fragment space also bounds generated code
-per operation. Unsupported input fails compilation. Do not select this
+integer argument registers. The device counts all instructions and
+relocations, including variable-length constant loads, entry prologues
+and argument copies. If any fragment exceeds 192 words or 16 relocations,
+the compiler returns a capacity error before object layout. No partial
+object reaches the linker. Direct checks compile a 32-arm switch with
+full-width constants and a six-argument prologue with six 128-byte
+indirect inputs. The shared service gate injects an oversized switch,
+checks rejection and verifies subsequent replies. Do not select this
 path for arbitrary Rust, foreign ABIs, float arithmetic, general dynamic
 dispatch, trait upcasting, inline assembly, arbitrary drops or statics.
 

@@ -8,6 +8,16 @@ import selected_model
 
 
 class WholeConfirmation(unittest.TestCase):
+    def test_cargo_build_epoch(self):
+        html = "<td>Build start:</td><td>2026-12-21T10:21:53.290407842Z</td>"
+        launch = 1_797_848_513_282_167_573
+        cargo_ns = selected_model.cargo_epoch_ns(html, launch, 372_978_052)
+        self.assertEqual(cargo_ns, 1_797_848_513_290_407_842)
+        with self.assertRaisesRegex(RuntimeError, "outside launched process"):
+            selected_model.cargo_epoch_ns(html, launch, 1_000)
+        with self.assertRaises(ValueError):
+            selected_model.cargo_epoch_ns(html.replace("Z", "+01:00"), launch, 372_978_052)
+
     def test_selected_only(self):
         names = ["unicode_xid", "rustc_lexer", "compiler"]
         units, events = [], []
@@ -20,6 +30,8 @@ class WholeConfirmation(unittest.TestCase):
                 dict(name="LLVM_module_codegen_emit_obj", pid=pid, ph="X", ts=pid*10**6, dur=400_000)]
         result = selected_model.ceiling(units, events, 0, 3_000_000)
         self.assertEqual(result["stages_us"], 800_000)
+        with self.assertRaisesRegex(RuntimeError, "misaligned compiler trace"):
+            selected_model.ceiling(units, events, 2_000_000, 3_000_000)
         self.assertEqual(result["selected_units_us"], 2_000_000)
         self.assertEqual(confirm.policy("compiler", "cold"), "gpu")
         with self.assertRaises(RuntimeError):

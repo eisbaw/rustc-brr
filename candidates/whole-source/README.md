@@ -23,8 +23,12 @@ nm runs/warehouse.o
 ```
 
 The [driver](../resident-mir/rust/compiler/rustc_driver_impl/src/gpu/whole/source.rs)
-validates settings, reads the file and frames one worker request. It checks
-a receipt for accidental mixups and installs the completed object by rename.
+validates settings and reads up to 256 KiB plus one overflow byte. Supply
+a regular file and a distinct output path. Opening a FIFO can block before
+the file type check. The driver frames one worker request, verifies the
+receipt, ELF header, ordered section extents and text flags, then installs
+the completed object by rename. These checks detect malformed replies and
+mixups. They do not authenticate the worker or verify code semantics.
 The backend executable must be trusted. The guard `RUSTC_GPU_REQUIRE_SOURCE`
 makes entry into the usual compiler fatal. It is also tested with the GPU
 selector disabled.
@@ -76,9 +80,10 @@ three arguments and 32 binding IDs per function including shadowed names.
 
 This implementation cannot replace rustc for language validation.
 Inference is directional and some legal reborrows are rejected.
-Direct unsigned literal overflow is checked. Rust lint and diagnostic
-parity is incomplete, including overflow after propagation through nested
-expressions. Use stock rustc as the independent validation reference.
+Unsigned arithmetic in literal-only subexpressions is checked at each
+intermediate result. Overflow after propagation through let bindings or
+control flow can still escape the check. Rust lint and diagnostic parity
+is incomplete. Use stock rustc as the independent validation reference.
 
 ## Evidence
 

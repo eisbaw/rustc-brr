@@ -56,7 +56,7 @@ linked *args:
 cargo-timing: flat
     python3 tools/cargo_timing.py
 
-# Measure frozen Cargo release latency, native quality, profiles and edit scenarios on GX10.
+# Replay historical single-function measurements at fork 4b0cdece6 only.
 [group('benchmarks')]
 [positional-arguments]
 confirmation *phases: flat
@@ -222,10 +222,15 @@ resident-opt: whole-worker
 whole-memory: whole-worker
     python3 candidates/whole-memory/check_memory.py
 
-# Stress all whole-rlib modes against LLVM, malformed inputs and CUDA sanitizers on GX10.
+# Stress the GPU1–3 whole-rlib modes against LLVM, malformed inputs and CUDA sanitizers on GX10.
 [group('test')]
 whole-check: whole-worker
     python3 candidates/whole-backend/harden.py
+
+# Stress a large unwinding frame and reject corrupted typed requests on GX10.
+[group('test')]
+whole-audit: whole-worker
+    python3 candidates/whole-backend/audit.py
 
 # Compare register allocation and stack-only execution for whole libraries on GX10.
 [group('benchmarks')]

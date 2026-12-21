@@ -7,7 +7,7 @@ Use [the inventory model](inventory.rs) for a direct invocation.
 ```sh
 RUSTC_GPU_WHOLE=warehouse RUSTC_GPU_HIR=1 RUSTC_GPU_BACKEND="$PWD/runs/whole" \
     runs/candidate/rust/build/host/stage1/bin/rustc --crate-name warehouse \
-    --crate-type rlib --edition 2021 -O -Ccodegen-units=1 \
+    -Cembed-bitcode=no --crate-type rlib --edition 2021 -O -Ccodegen-units=1 \
     candidates/whole-hir/inventory.rs
 ```
 

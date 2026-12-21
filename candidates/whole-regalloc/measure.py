@@ -51,6 +51,20 @@ def asm(path, symbol=None):
                 sp_relative=sum("[sp" in line for line in loads+stores))
 
 
+def caller_canary():
+    """Uninstrumented caller holding 10 distinct sentinels across the real Rust call."""
+    pairs = range(19, 30, 2)
+    save = [f"stp x{i}, x{i+1}, [sp, #{8*(i-19)}]" for i in pairs]
+    restore = [ins.replace("stp", "ldp") for ins in save]
+    load = [f"mov x{i}, #{i+31}" for i in range(19, 29)]
+    verify = [f"cmp x{i}, #{i+31}\nb.ne 2f" for i in range(19, 29)]
+    asm = "\n".join([".text", ".global check_gprs", "check_gprs:", "sub sp, sp, #96",
+                     *save, *load, "bl {pressure}", *verify, "mov w0, #1", "b 3f",
+                     "2: mov w0, #0", "3:", *restore, "add sp, sp, #96", "ret"])
+    return f'core::arch::global_asm!(r"{asm}", pressure = sym subject::pressure);\n' + (
+        'extern "C" { fn check_gprs(x: u64, y: u64) -> u32; }\n')
+
+
 def pressure(root):
     """Keep 18 different scalars live around a loop and a non-inlined call."""
     root.mkdir()
@@ -70,8 +84,9 @@ pub fn pressure(x:u64, mut y:u64)->u64 {{
 }}
 """)
     client = root / "main.rs"
-    client.write_text("""fn main() {
+    client.write_text(caller_canary() + """fn main() {
     for x in 0..256 {
+        assert_eq!(unsafe { check_gprs(x, x % 17) }, 1);
         println!("{}", subject::pressure(x, x % 17));
     }
 }
@@ -98,7 +113,10 @@ pub fn pressure(x:u64, mut y:u64)->u64 {{
     (root / "native.asm").write_text(dis)
     body, = [b for b in dis.split("\n\n") if "pressure" in b.split("\n")[0] and
              "R_AARCH64_CALL26" in b]
-    require("stp\tx27, x28" in body and re.search(r"str\tx9, \[sp", body) and
+    for reg in range(19, 29, 2):
+        for op in ("stp", "ldp"):
+            require(f"{op}\tx{reg}, x{reg+1}" in body, f"missing {op} for x{reg}")
+    require(re.search(r"str\tx9, \[sp", body) and
             re.search(r"ldr\tx[0-9]+, \[sp", body), "missing callee preservation or spills")
     # Change an assigned input GPR's source from x0 to xzr in the object.
     hit = re.search(r"^\s*([0-9a-f]+):\s+([0-9a-f]+)\s+mov\s+x\d+, x0$", body, re.M)
@@ -244,7 +262,7 @@ def workload(root, name, source):
     if typed:
         env["RUSTC_GPU_MEMORY"] = "1"
     flags = [*memory.FLAGS,"-Cpanic=abort"] if typed else FLAGS
-    elapsed["stack"] = check.run(stack, [RUSTC, *flags, "--crate-name", name, "--crate-type=rlib",
+    elapsed["stack"] = check.run(stack, [RUSTC, *flags, "--crate-name", name, "-Cembed-bitcode=no", "--crate-type=rlib",
                                           "--out-dir", stack, source], env=env)
     require("regalloc=0" in (stack / "stderr").read_text(), "stack control dispatch")
     lib = f"lib{name}.rlib"

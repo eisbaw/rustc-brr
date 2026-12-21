@@ -1,5 +1,8 @@
 """Remove only selected compiler work from the observed Cargo schedule."""
+import calendar
+from datetime import datetime
 import json
+import re
 import shutil
 import subprocess
 import time
@@ -9,6 +12,18 @@ from graph import baseline, control, corpus, PACKAGE, SELECTED, require
 import report
 
 
+def cargo_epoch_ns(html, launch_ns, wall_ns):
+    """Cargo units are relative to its own UTC build start after process launch."""
+    match, = re.findall(
+        r"<td>Build start:</td><td>(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?Z</td>",
+        html)
+    stamp, fraction = match
+    utc = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%S")
+    ns = calendar.timegm(utc.timetuple()) * 1_000_000_000 + int(fraction.ljust(9, "0"))
+    require(launch_ns <= ns <= launch_ns + wall_ns, "Cargo epoch outside launched process")
+    return ns
+
+
 def ceiling(units, data, epoch, wall):
     names = {r["pid"]: r["args"]["name"] for r in data if r["name"] == "process_name"}
     active = {pid for pid, name in names.items() if name in SELECTED}
@@ -16,8 +31,14 @@ def ceiling(units, data, epoch, wall):
     # Keep process metadata for schedule matching and every dependency edge.
     filtered = [r for r in data if r["ph"] != "X" or r["pid"] in active]
     for pid in active:
-        require(any(r["name"] == "LLVM_module_codegen_emit_obj" and r["pid"] == pid
-                    for r in filtered), names[pid])
+        unit, = [u for u in units if u["name"].replace("-", "_") == names[pid]]
+        emits = [r for r in filtered if r["name"] == "LLVM_module_codegen_emit_obj"
+                 and r["pid"] == pid and r["ph"] == "X"]
+        lo = epoch + unit["start"] * 1e6
+        hi = lo + unit["duration"] * 1e6
+        # Cargo rounds each of start and duration to a centisecond.
+        require(emits and all(r["ts"] <= hi + 10000 and r["ts"] + r["dur"] >= lo - 10000
+                              for r in emits), f"misaligned compiler trace for {names[pid]}")
     stages = report.schedule(units, filtered, epoch)
     keys = {u["i"] for u in units if u["name"].replace("-", "_") in SELECTED}
     require(len(keys) == 2, "wrong Cargo units")
@@ -41,7 +62,9 @@ def profile(root, mode):
     run = baseline.invoke(command, work, env, folder / "cargo")
     graph.inspect(folder / "cargo", target, mode)
     shutil.copyfile(target / "cargo-timings/cargo-timing.html", folder / "timing.html")
-    raw = (folder / "timing.html").read_text().split("const UNIT_DATA = ", 1)[1]
+    html = (folder / "timing.html").read_text()
+    cargo_start = cargo_epoch_ns(html, started, run["wall_ns"])
+    raw = html.split("const UNIT_DATA = ", 1)[1]
     units, _ = json.JSONDecoder().raw_decode(raw)
     measureme = control.ROOT / "runs/measureme"
     require(control.output("git", "rev-parse", "HEAD", cwd=measureme)
@@ -52,5 +75,6 @@ def profile(root, mode):
                     "--minimum-duration", "1"], cwd=folder, check=True)
     events = folder / "chrome_profiler.json"
     data = json.loads(events.read_text())
-    return dict(ceiling(units, data, started//1000, run["wall_ns"]//1000),
-                start_ns=started, flags=env["RUSTFLAGS"], sha256=graph.sha(events.read_bytes()))
+    return dict(ceiling(units, data, cargo_start//1000, run["wall_ns"]//1000),
+                start_ns=started, cargo_start_ns=cargo_start,
+                flags=env["RUSTFLAGS"], sha256=graph.sha(events.read_bytes()))

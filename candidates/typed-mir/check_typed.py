@@ -34,7 +34,7 @@ def build(root, name, source, mode, reject=None):
         env["RUSTC_GPU_TYPED"] = "1"
     if mode == "unoptimized":
         env["GPU_TYPED_NO_OPT"] = "1"
-    cmd = [rustc, *FLAGS, "--crate-name", name, "--crate-type=rlib", "--out-dir", folder, source]
+    cmd = [rustc, *FLAGS, "--crate-name", name, "-Cembed-bitcode=no", "--crate-type=rlib", "--out-dir", folder, source]
     if capture:
         cmd.append("-Zprint-mono-items=yes")
     elapsed = check.run(folder, cmd, env=env, reject=reject)

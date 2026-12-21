@@ -262,7 +262,15 @@ struct Lower : Selector {
         addr(a);
         out.move(13, 15);
         addr(d);
-        copy_mem(15, 13, n);
+        if (n == 16) {
+            // Scalar pairs can partially overlap. Snapshot both limbs.
+            access(true, 11, 13, 8);
+            access(true, 12, 13, 8, 8);
+            access(false, 11, 15, 8);
+            access(false, 12, 15, 8, 8);
+        } else {
+            copy_mem(15, 13, n);
+        }
     }
     __device__ void transfer(Arg a, U abi, U &r, bool load, U &scratch) {
         if (!abi)
@@ -446,7 +454,7 @@ struct Lower : Selector {
             arguments(b.tag, s.width, true);
             call(wide_symbol(x, s.other));
             out.emit(0xd4200000);
-            out.words[at] = (s.dst ? 0xb5000009 : 0xb4000009) | ((out.n - at) << 5);
+            out.patch(at, (s.dst ? 0xb5000009 : 0xb4000009) | ((out.n - at) << 5));
             branch(s.aux);
             return;
         }
@@ -583,7 +591,7 @@ __global__ void lower_wide(Image x, MemoryFragment *code, SectionPiece *layout, 
     auto fragments = code + f.first;
     for (U pc = threadIdx.x; pc < f.count; pc += blockDim.x)
         Lower{{x, f, slots, fragments[pc], regs}}.lower(pc, frame);
-    finish_offsets(id, f, fragments, layout);
+    finish_offsets(x, id, f, fragments, layout);
     if (!threadIdx.x) {
         auto &s = layout[id];
         s.frame = frame;

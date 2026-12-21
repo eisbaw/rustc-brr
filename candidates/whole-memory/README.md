@@ -33,7 +33,7 @@ traces. To run a direct GPU compile from the GX10 project root use
 ```sh
 RUSTC_GPU_WHOLE=adler2 RUSTC_GPU_MEMORY=1 RUSTC_GPU_BACKEND="$PWD/runs/whole" \
     runs/candidate/rust/build/host/stage1/bin/rustc \
-    --edition=2021 --crate-name adler2 --crate-type=rlib -O -Cpanic=abort \
+    --edition=2021 --crate-name adler2 -Cembed-bitcode=no --crate-type=rlib -O -Cpanic=abort \
     -Ccodegen-units=1 -Zinline-mir=yes -Zinline-mir-hint-threshold=200 \
     -Zcross-crate-inline-threshold=never --out-dir runs \
     "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/adler2-2.0.1/src/lib.rs

@@ -2,15 +2,18 @@
 
 [Research aim](RESEARCH.md) · [PRD and experiment protocol](PRD.md) · [Candidate designs](candidates)
 
-The experimental rustc fork can submit **an entire selected Rust library** to the GX10 GPU. One indexed image carries all native items. CUDA generates AArch64 code, symbols, relocations and an ELF object. The CPU runs the frontend, computes layouts, collects monomorphized items, writes Rust metadata and links the program.
+The rustc fork has two ways to produce native AArch64 code on the GX10 GPU. Both keep intermediate compiler data on the device between CUDA kernels.
 
-| Compiler path | Device work | Checked examples |
-| --- | --- | --- |
-| [Whole backend](candidates/whole-backend/README.md) | Optimized MIR through native ELF | Both Unicode predicates and all three tables in `unicode-ident` |
-| [Earlier MIR](candidates/resident-opt/README.md) | Selected MIR optimizations through native ELF | `unicode-ident` and a generated library with 1,026 items |
-| [Typed memory](candidates/whole-memory/README.md) | Optimized MIR through ELF, with mutable slices, aggregates and panic calls | All four native functions in `adler2` without default features |
+* **[Rust source to ELF](candidates/whole-source/README.md)** takes a single regular source file and a crate name before rustc opens a compiler session. GPU threads tokenize the file, parse function bodies, resolve names, run limited type and borrow checks, build and optimize MIR, allocate registers and emit a relocatable object. This experimental Rust subset supports neither general crates nor Cargo metadata. A CPU linker builds the native consumer.
+* **[Real Cargo dependencies](candidates/whole-cargo/README.md)** use one indexed upload per selected library. The GPU specializes [unicode-xid](candidates/whole-instances/README.md) templates and generates all native items for that dependency and [rustc_lexer](candidates/whole-lexer/README.md). CPU rustc still owns the frontend, host checks, layouts, mono-item inventory, concrete lexer MIR, metadata, other crates and linking. Unsupported selected inputs fail compilation.
 
-The earlier optimizer and the mutable memory mode are separate experiments. Unsupported selected libraries fail compilation. Other crates still use LLVM. GPU startup and slow generated programs remain major costs. **The 2× clean Cargo target is open.**
+A [shared worker](candidates/whole-batch/README.md) can compile independent requests concurrently. In the measured Cargo graph, the lexer depends on unicode-xid. The worker cannot make these dependent submissions simultaneous. Four of the five frozen packages have no GPU-selected dependency.
+
+**The 2× clean Cargo goal remains open.** The [GX10 hardening rerun](hyp/evidence/E-f623f2c0-f209-4524-b260-ecf9d1c8a42e.md) on fork `616db92ce` measured **0.934× cold** [0.908, 0.965] and **1.044× persistent** [1.008, 1.076] across the frozen five-package suite. The selected `compiler` package alone measured 0.757× cold and 1.316× persistent. The native runtime quality gate also failed. The [16-library source experiment](hyp/evidence/E-71e4e698-235f-4590-9b4a-b84403419eff.md) reached 16.225× for warm object generation with materialized exports, excluding Cargo, linking and service lifetime.
+
+The [earlier frozen GX10 comparison](hyp/evidence/E-e13a6bf3-a9eb-49cf-9c9f-59f314920d2f.md) measured 0.920× cold and 1.025× with the worker already running. It used parent `2ae9d190` plus the staged harness and fork `03dffe536`. Commit `d98c558` published the results. The [source-only measurements](hyp/evidence/E-d5446cfe-ae0c-4a04-b1f7-791033e1a009.md) use different inputs and a different compiler boundary.
+
+Other candidates exercise [resolved HIR](candidates/whole-hir/README.md), [typed MIR and unwinding](candidates/typed-mir/README.md), [register allocation](candidates/whole-regalloc/README.md), [mutable memory](candidates/whole-memory/README.md), the [earlier optimizer](candidates/resident-opt/README.md) and the [whole backend](candidates/whole-backend/README.md).
 
 ## Start here
 
@@ -57,12 +60,23 @@ just candidate
 
 ### Run the whole-crate checks
 
-Inside the prepared GX10 Nix shell, fetch the extra registry package once, then run
+The profile checks require a clean [measureme](https://github.com/rust-lang/measureme) checkout at `runs/measureme`. In the GX10 Nix shell, prepare it once and fetch the extra registry package before running the gates.
 
 ```sh
+git clone https://github.com/rust-lang/measureme.git runs/measureme
+git -C runs/measureme checkout --detach d3d4cac8b18d53b55e6d5425371a4422c9d83c86
+(cd runs/measureme && cargo build --release -p summarize -p crox)
 cargo info adler2@2.0.1 --registry crates-io
-just whole-check whole-backend resident-opt whole-memory
+just whole-source whole-hir whole-instances whole-lexer
+just whole-cargo whole-batch
+just whole-check whole-audit whole-regalloc typed-mir
+just whole-backend resident-opt whole-memory
+just whole-confirmation
 ```
+
+Use the verified release compilers and a trusted local worker in a private workspace. GPU rlib builds require `-Cembed-bitcode=no`. The measured Cargo release profile already supplies it. Build a fresh target after changing a running service behind the same client. Cargo tracks direct worker changes and experimental selector flags.
+
+Run [whole-confirmation](candidates/whole-confirmation/README.md) without other test jobs. It samples cold and persistent service configurations, checks linked outputs and records independent CPU controls. The other recipes verify individual compiler modes and exercise negative cases, including [large-frame unwind and corrupted requests](candidates/whole-backend/audit.py).
 
 These recipes rebuild the worker. They require the matched release builds, CUDA, Nsight Systems and Compute Sanitizer. Each prints a fresh directory under `runs/`. The [seeded gate](candidates/whole-backend/harden.py) checks linked native programs against LLVM and a Python reference, then replays malformed inputs, option conflicts and CUDA sanitizer checks. `just whole-backend` and `just resident-opt` also exercise a Cargo build with an explicit optimization override for the selected dependency. These are correctness checks outside the frozen timing protocol.
 

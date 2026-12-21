@@ -100,7 +100,6 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
         h.magic = words[0] = Typed;
         words[1] += scratch;
     }
-    Image image{input, error};
     bool regalloc = !(flags & ipc::Stack);
     auto *live = regalloc && !wide_mir ? arena.device<alloc::Block>(h.ops) : nullptr;
     auto *pieces = arena.device<SectionPiece>(h.items);
@@ -108,6 +107,7 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
     auto *code =
         arena.device<unsigned char>(h.ops * (memory ? sizeof(MemoryFragment) : sizeof(Fragment)));
     auto *output = reinterpret_cast<Object *>(arena.device<unsigned char>(capacity));
+    Image image{input, error, &output->fragment_overflow};
     bool early = h.magic == Early || typed;
     U plan_threads = (flags & ipc::SerialPlan) ? 1 : LayoutThreads;
     Counts *counts = early ? arena.device<Counts>(1) : nullptr;
@@ -220,6 +220,8 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
         }
         fprintf(stderr, "GPU specialized grid=%u lanes=128 scratch_words=%u\n", h.items, scratch);
     }
+    if (obj->fragment_overflow)
+        fail("native fragment capacity");
     if (!obj->size || obj->size > capacity - 8)
         fail("object capacity");
     Counts stats{};

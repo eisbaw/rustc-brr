@@ -170,15 +170,20 @@ __global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_
             if (!integer(left.type) && !(left.type == Bool && n.a >= 4))
                 return reject(Mismatch);
             // The raw-source path cannot rely on rustc's host overflow lint.
-            // Check direct unsigned literal arithmetic at its inferred width.
+            // Evaluate literal-only subtrees so nested arithmetic is checked
+            // at every intermediate result in the inferred unsigned width.
             Arg right = value(n.c).arg;
-            if (source_prefix && n.a <= 3 && left.arg.tag == 1 && right.tag == 1) {
+            if (source_prefix && n.a <= 6 && left.arg.tag == 1 && right.tag == 1) {
                 Wide a = (Wide(left.arg.b) << 32) | left.arg.a;
                 Wide b = (Wide(right.b) << 32) | right.a;
                 Wide limit = left.type == U32 ? 0xffffffffu : ~Wide(0);
                 if ((n.a == 1 && a > limit - b) || (n.a == 2 && a < b) ||
                     (n.a == 3 && b && a > limit / b))
                     return reject(12);
+                Wide folded = n.a == 1 ? a + b : n.a == 2 ? a - b : n.a == 3 ? a * b :
+                              n.a == 4 ? a & b : n.a == 5 ? a | b : a ^ b;
+                result = {left.type, {1, U(folded), U(folded >> 32), 0, size(left.type)}};
+                break;
             }
             result = mir.local(n.a < 7 ? left.type : Bool);
             mir.binary(n.a, result.arg, left.arg, value(n.c).arg);

@@ -117,8 +117,20 @@ class Service:
         finally:
             self.abort()
 
+    def completed(self, count):
+        """Wait outside timing for the service to flush replies already received."""
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            rows = self.rows()
+            if len(rows) >= count:
+                require(len(rows) == count, "unexpected extra service requests")
+                return rows
+            time.sleep(.001)
+        raise RuntimeError(f"service did not flush {count} receipts")
+
     def rows(self):
-        lines = [fields(x) for x in self.log.read_text().splitlines() if x.startswith("request ")]
+        lines = [fields(x) for x in self.log.read_text().splitlines(keepends=True)
+                 if x.startswith("request ") and x.endswith("\n")]
         for row in lines:
             for k, v in row.items():
                 if k not in ("magic", "request", "object"):

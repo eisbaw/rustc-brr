@@ -52,9 +52,10 @@ exclude typed accesses via address temporaries such as x15.
 The Unicode client covers every scalar against the pinned package's UCD
 range tables. The other independent checks cover arithmetic, split Adler
 updates, mutable slices, aggregates and panic locations. The pressure test
-infers five saved pairs from the highest pair emitted, checks for real
-single-register stack stores and reloads, and corrupts the input assignment
-in the linked archive. The corrupted program disagreed on 255 of 256 inputs.
+checks all five save and restore pairs and single-register spills. An
+assembly caller holds ten distinct sentinels in x19 through x28 across
+the actual function call. The original corrupted input assignment caused
+the linked client to disagree on 255 of 256 inputs.
 Another 256 cases reread an escaped local after a mutating call.
 
 The allocator removed 92 of 104 SP-relative memory instructions in

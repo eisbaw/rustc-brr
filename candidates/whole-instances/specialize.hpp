@@ -108,6 +108,12 @@ __global__ void discover(Image x, Key *keys, Status *error) {
         state[i] = r.root;
     }
     __syncthreads();
+    for (U i = threadIdx.x; i < n; i += blockDim.x) {
+        if (keys[i].family)
+            for (U j = 0; j < i; ++j)
+                if (keys[j].family == keys[i].family && keys[j].substs == keys[i].substs)
+                    reject(error, i, 8);
+    }
     for (;;) {
         bool progress = false;
         for (U i = threadIdx.x; i < n; i += blockDim.x) {

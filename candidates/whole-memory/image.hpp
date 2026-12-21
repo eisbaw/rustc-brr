@@ -64,8 +64,8 @@ __host__ __device__ inline const char *memory_error(Image x, const Item &f) {
         if (n > 64)
             return bad = "oversized memory operand", ~0u;
         if (a.tag == 1) {
-            if (n > 8)
-                return bad = "wide literal", ~0u;
+            if (n > 8 || (n < 8 && ((Wide(a.b) << 32 | a.a) >> (8 * n))))
+                return bad = "noncanonical literal", ~0u;
         } else if (a.tag == 2) {
             if (n != 16 || a.a >= x.h().items || x.item(a.a).kind != 2)
                 return bad = "bad slice literal", ~0u;
@@ -81,6 +81,10 @@ __host__ __device__ inline const char *memory_error(Image x, const Item &f) {
                 (a.c && (!(a.d >> 16) || size_of(local_type(x, f, a.c - 1)) != 8)))
                 return bad = "bad place", ~0u;
             U storage = size_of(local_type(x, f, a.a));
+            if (a.tag == 8 && a.c &&
+                (a.a <= f.argc || (local_type(x, f, a.a) >> 16) != (a.d >> 16) ||
+                 !n || n > (a.d >> 16) || (a.d >> 16) > storage))
+                return bad = "indexed non-array", ~0u;
             if (a.tag == 8 ? Wide(a.b) + n > storage : storage < 8)
                 return bad = "bad place width", ~0u;
         }
@@ -128,8 +132,12 @@ __host__ __device__ inline const char *memory_error(Image x, const Item &f) {
                     (rhs != 16 && !(s.op == Shl && scalar(rhs))) || n != (cmp ? 1 : 16))
                     return bad ? bad : "bad wide operation";
             } else {
+                // Option's null niche lowers to a pointer != 0 with an isize result.
+                bool niche = typed && s.op == Ne && b.tag == 1 && !b.a && !b.b && n == 8;
                 if (!scalar(operand(a)) || !scalar(operand(b)) || !scalar(n) ||
-                    (s.op != Offset && !(s.aux == 8 || s.aux == 16 || s.aux == 32 || s.aux == 64)))
+                    (s.op != Offset &&
+                     (s.aux != 8 * bytes(a) || (s.op != Shl && s.op != Shr && bytes(a) != bytes(b)) ||
+                      n != (s.op >= Eq && !niche ? 1u : bytes(a)))))
                     return bad ? bad : "bad arithmetic width";
             }
             continue;
@@ -156,6 +164,9 @@ __host__ __device__ inline const char *memory_error(Image x, const Item &f) {
             if (s.dst >= x.h().items || x.item(s.dst).kind != 2 || s.width >= x.h().items ||
                 x.item(s.width).kind != 3)
                 return bad ? bad : "bad panic location or import";
+            U role = s.op == Panic ? 2 : (!b.tag && !dst.tag ? 1 : 3);
+            if (x.item(s.width).argc != role)
+                return "panic argument contract";
             if (s.op == Assert
                     ? (s.other > 1 || operand(a) != 1 ||
                        (!(typed && !b.tag && !dst.tag) && (operand(b) != 8 || operand(dst) != 8)))

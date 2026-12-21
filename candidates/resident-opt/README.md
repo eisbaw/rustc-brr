@@ -24,7 +24,7 @@ codegen units.
 ```sh
 RUSTC_GPU_WHOLE=example RUSTC_GPU_OPTIMIZE=1 RUSTC_GPU_BACKEND="$PWD/runs/whole" \
     runs/candidate/rust/build/host/stage1/bin/rustc \
-    -O --edition=2021 --crate-name example --crate-type=rlib lib.rs
+    -O --edition=2021 --crate-name example -Cembed-bitcode=no --crate-type=rlib lib.rs
 ```
 
 Omit `RUSTC_GPU_OPTIMIZE` for the late GPU path. Select

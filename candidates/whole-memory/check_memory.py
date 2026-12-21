@@ -47,7 +47,7 @@ def build(root, name, source, mode, *, reject=None, panic="abort"):
     env = check.env_for(folder, name, backend)
     if backend:
         env["RUSTC_GPU_MEMORY"] = "1"
-    command = [rustc, "--crate-name", name, "--crate-type=rlib", *FLAGS,
+    command = [rustc, "--crate-name", name, "-Cembed-bitcode=no", "--crate-type=rlib", *FLAGS,
                f"-Cpanic={panic}", "--out-dir", folder, source]
     if mode == "record":
         command.append("-Zprint-mono-items=yes")

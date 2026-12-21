@@ -102,6 +102,15 @@ def rejection(root):
             pub fn first(s:&str, p:&mut u64)->char {
                 let _guard=Guard(p); s.chars().next().unwrap()
             }"""),
+        ("opaque_drop", "active cleanup", """
+            struct Guard;
+            impl Drop for Guard {
+                fn drop(&mut self) { core::hint::black_box(123u32); }
+            }
+            pub fn first(s:&str)->char {
+                let _guard=Guard; s.chars().next().unwrap()
+            }"""),
+        ("upcast", "unsize", "pub trait A{} pub trait B:A{} pub fn f(x:&dyn B)->&dyn A{x}"),
         ("float", "floating-point operation", "pub fn f(x:&f32,y:&f32)->bool{*x==*y}"),
         ("cast", "wide integer cast", "pub fn f(y:&mut u128,x:u64){*y=x as u128}"),
         ("not", "wide complement", "pub fn f(x:&u128,y:&mut u128){*y=!*x}"),
@@ -114,15 +123,100 @@ def rejection(root):
         env = check.env_for(out, "bad", check.capture(out))
         env.update(RUSTC_GPU_INSTANCES="1", RUSTC_GPU_WIDE="bad")
         check.run(out, [check.RUSTC, "-O", "--edition=2021", "--crate-name=bad",
-                        "--crate-type=lib", "--out-dir", out, source], env=env, reject=reason)
+                        "-Cembed-bitcode=no", "--crate-type=lib", "--out-dir", out, source], env=env, reject=reason)
         require(not (out / "request").exists() and not list(out.glob("*.rlib")), case)
         failures[case] = reason
+    # These valid shapes need more than 192 native instructions in one
+    # fragment. Check both the prologue and the body on real compiler inputs.
+    arms = ",".join(f"{0x1020394050607080+i}=>{31*i+5}" for i in range(32))
+    args = ",".join(f"_a{i}:[u64;16]" for i in range(6))
+    for case, text in [
+        ("switches", "pub fn f(x:u64)->u64{match x{" + arms + ",_=>0}}"),
+        ("indirect", "pub fn f(" + args + "){}"),
+    ]:
+        out = root / case
+        out.mkdir()
+        source = out / "lib.rs"
+        source.write_text(text)
+        env = check.env_for(out, case, check.WORKER)
+        env.update(RUSTC_GPU_INSTANCES="1", RUSTC_GPU_WIDE=case)
+        check.run(out, [check.RUSTC, "-O", "--edition=2021", f"--crate-name={case}",
+                        "-Cembed-bitcode=no", "--crate-type=lib", "--out-dir", out, source],
+                  env=env, reject="native fragment capacity")
+        require(not list(out.glob("*.rlib")), case)
+        failures[case] = "native fragment capacity"
     return failures
+
+
+def overlap(root):
+    """The pair read in *dst = *src must finish before the first destination store."""
+    folder = root / "overlap"
+    folder.mkdir()
+    source = folder / "lib.rs"
+    # The ordinary frontend inserts a temporary, masking the original
+    # pair-copy defect. Force a single MIR assignment in both compilers.
+    source.write_text("""#![feature(custom_mir,core_intrinsics)]
+#![allow(internal_features)]
+use core::intrinsics::mir::*;
+#[custom_mir(dialect = "runtime", phase = "optimized")]
+pub unsafe fn shift(dst:*mut (u64,u64), src:*const (u64,u64)) {
+    mir! { { *dst = *src; RET = (); Return() } }
+}
+""")
+    client = folder / "main.rs"
+    client.write_text("""fn main() {
+        let mut data = [1u64, 2, 3];
+        let p = data.as_mut_ptr();
+        unsafe { subject::shift(p.add(1).cast(), p.cast()); }
+        assert_eq!(data, [1, 1, 2]);
+        unsafe { subject::shift(p.cast(), p.add(1).cast()); }
+        assert_eq!(data, [1, 2, 2]);
+    }""")
+    for mode in ("pristine", "gpu"):
+        out = folder / mode
+        out.mkdir()
+        rustc = control.RUSTC if mode == "pristine" else check.RUSTC
+        env = check.env_for(out)
+        if mode == "gpu":
+            env.update(RUSTC_GPU_WHOLE="pairs", RUSTC_GPU_BACKEND=str(check.capture(out)),
+                       RUSTC_GPU_INSTANCES="1", RUSTC_GPU_WIDE="pairs")
+        check.run(out, [rustc, "-O", "--edition=2021", "--crate-name=pairs",
+                        "-Cembed-bitcode=no", "--crate-type=lib", "--out-dir", out, source], env=env)
+        archive = out / "libpairs.rlib"
+        binary = out / "client"
+        subprocess.run([rustc, "-O", "--edition=2021", "--extern", f"subject={archive}",
+                        client, "-o", binary], env=check.env_for(out), timeout=90, check=True)
+        subprocess.run([binary], check=True, timeout=30)
+    words = array("I", (out / "request").read_bytes())
+    require(any(words[p] == 1 and words[p+5] == words[p+15] == 9 and words[p+19] == 16
+                for d in range(6, 6 + 12 * words[2], 12) if words[d] == 1
+                for p in range(words[d+4], words[d+4] + 20*words[d+5], 20)),
+            "no directly overlapping pair copy in captured MIR")
+    return sha(member(archive))
 
 
 def imports(path):
     out = subprocess.check_output(["nm", "-u", path], text=True, stderr=subprocess.PIPE)
     return sorted({v[-1] for l in out.splitlines() if len(v := l.split()) == 2 and v[0] == "U"})
+
+
+def data_relocations(w, objects, obj):
+    """Check all offsets, symbol remaps and addends independently of readelf."""
+    def section(index):
+        return struct.unpack_from("<QQ", obj, 64 * (index + 1) + 24)
+    sym, _ = section(4)
+    rel, size = section(7)
+    actual = [struct.unpack_from("<QQQ", obj, pos) for pos in range(rel, rel + size, 24)]
+    expected = []
+    for i in objects:
+        symbol = 1 + (i - 6) // 12
+        base, = struct.unpack_from("<Q", obj, sym + 24*symbol + 8)
+        for j in range(w[i+7]):
+            p = w[i+8] + 4*j
+            target = 1 + w[6 + 512 * 12 + w[p+1]]
+            expected.append((base + w[p], (target << 32) | 257, w[p+2] | w[p+3] << 32))
+    require(actual == expected, "wrong data relocation")
+    return rel
 
 
 def verify_object(folder, archive, oracle, rows, data):
@@ -152,10 +246,23 @@ def verify_object(folder, archive, oracle, rows, data):
     require(pointers > 0 and rels.count("R_AARCH64_ABS64") == pointers, "data relocations")
     require("R_AARCH64_CALL26" in rels and "is_xid_start" in rels
             and "is_xid_continue" in rels, "XID linkage")
+    rel_start = data_relocations(w, objects, obj)
+    mutant = bytearray(obj)
+    mutant[rel_start + 16] ^= 1
+    try:
+        data_relocations(w, objects, mutant)
+    except RuntimeError as err:
+        require(str(err) == "wrong data relocation", err)
+    else:
+        raise RuntimeError("changed addend escaped validation")
     # Change one actual data relocation to point outside the symbol table.
-    def reject(where, value, reason):
+    def reject(where, value, reason, *, extra=()):
         bad = w[:]
         bad[where:where+len(value)] = array("I", value)
+        if extra:
+            bad[call+10] = len(bad)
+            bad.extend(extra)
+            bad[1] = len(bad)
         p = subprocess.run([check.WORKER], input=bad.tobytes(), capture_output=True, timeout=30)
         require(p.returncode == 1 and not p.stdout and reason in p.stderr, p.stderr)
         return p.stderr.decode().strip()
@@ -167,6 +274,9 @@ def verify_object(folder, archive, oracle, rows, data):
     call = next(i for i in ops if w[i] == 41 and w[i+2])
     d = next(i for i in objects if w[i+7])
     malformed = [
+        reject(call+1, [0x807], b"wide register ABI"),
+        reject(call+2, [9], b"wide register count", extra=[8, 1, 0, 0, 0, 8]*9),
+        reject(6 + 512*12, [w[7 + 512*12]], b"duplicate wide symbol"),
         reject(w[d+8]+1, [w[2]], b"wide symbol"),
         reject(addr+5, [1, 0xffffffff, 0, 0, 8], b"wide place required"),
         reject(w[agg+3], [0x6000], b"wide aggregate bounds"),
@@ -178,6 +288,8 @@ def verify_object(folder, archive, oracle, rows, data):
     for name in ("first_token", "scan_escape", "unescape_char", "is_id_start"):
         (symbol,) = [s for s in names if name in s and "or_byte" not in s]
         reached.append(require_trap(binary, folder / name, symbol, input=data))
+        if name == "first_token":
+            reached.append(require_trap(binary, folder / "panic-trap", symbol, ["panic"]))
         if name == "is_id_start":
             wrong = folder / "wrong"
             patch(binary, wrong, symbol, trap=False)
@@ -217,7 +329,8 @@ def main():
     oracle, _ = compile_lexer(root, "oracle", dep, source)
     capture, _ = compile_lexer(root, "record", dep, source)
     metrics = verify_object(capture.parent, archive, oracle, expected[0], data)
-    metrics.update(stock=mono(stock), modes=modes, corpus=meta, reject=rejection(root))
+    metrics.update(stock=mono(stock), modes=modes, corpus=meta, reject=rejection(root),
+                   overlap=overlap(root))
     (root / "results.json").write_text(json.dumps(metrics, indent=2) + "\n")
     print(root / "results.json")
 

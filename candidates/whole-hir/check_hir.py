@@ -16,7 +16,7 @@ from check_memory import member
 import harden
 
 FLAGS = ["--edition=2021", "-O", "-Ccodegen-units=1", "-Zcross-crate-inline-threshold=never",
-         "--crate-name=warehouse", "--crate-type=rlib"]
+         "--crate-name=warehouse", "-Cembed-bitcode=no", "--crate-type=rlib"]
 MASK = (1 << 64) - 1
 SCALE = 512
 SEED = 520044
@@ -234,12 +234,21 @@ def exclusions(root):
     source = root / "outside.rs"
     for label, text in {
         "inline": "#[inline] pub fn f(x:u64)->u64{x}",
+        "placeholder": "pub fn f()->_{1u64}",
         "generic": "pub fn f<T>(x:T)->T{x}",
         "division": "pub fn f(x:u64)->u64{x/3}",
     }.items():
         source.write_text(text)
         build(root, label, source, capture=True, failure="GPU HIR unsupported")
         require(not (root / label / "request").exists(), "unexpected worker call")
+    for label, args, result in [("siblings", "a:&mut u64,b:&mut u64", "p"),
+                                ("two-phase", "a:&mut u64,b:u64", "*p")]:
+        source.write_text(f"fn take({args}){{}} pub fn f(p:&mut u64){{take(p,{result});}}")
+        stock = root / (label + "-stock")
+        stock.mkdir()
+        build(stock, "control", source, failure="E0499" if label == "siblings" else None)
+        _, err, _ = build(root, label, source, capture=True, failure="overlapping mutable use")
+        device_error(root / label, err, 5)
     source.write_text("pub fn f(unused:u64)->u64{1}")
     _, log, _ = build(root, "lint", source, capture=True, extra=["-Dunused-variables"],
                       failure="unused variable")

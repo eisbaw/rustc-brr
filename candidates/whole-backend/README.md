@@ -35,7 +35,7 @@ with an explicit crate name and, for example,
 ```sh
 RUSTC_GPU_WHOLE=example RUSTC_GPU_BACKEND="$PWD/runs/whole" \
     runs/candidate/rust/build/host/stage1/bin/rustc \
-    --edition=2021 -O --crate-type=rlib --crate-name example lib.rs
+    --edition=2021 -O -Cembed-bitcode=no --crate-type=rlib --crate-name example lib.rs
 ```
 
 Use `RUSTC_GPU_BACKEND=llvm` for the matched CPU control. Both settings apply
@@ -78,7 +78,9 @@ The response checksum guards against stale data, and provides no authentication.
   zeroing, process startup, pipe transfer and teardown are outside them.
 
 rustc creates metadata and archives the sole native object. The host linker
-later consumes its relocations. There is one worker process per selected crate.
+later consumes its relocations. This direct path starts
+one worker process per selected crate. The [resident service](../whole-batch/README.md)
+shares a worker across invocations.
 There are no intermediate result reads or CPU assembler steps.
 
 ## Current limits
@@ -109,9 +111,20 @@ and serial layout replays, and requires identical responses under
 Compute Sanitizer memcheck, synccheck and racecheck.
 
 Use the built-in AArch64 GNU/Linux target, default frame options and a
-trusted local worker. This backend rejects custom LLVM arguments, passes
+trusted local worker. Direct GPU library invocations require
+`-Cembed-bitcode=no` because the worker produces no LLVM bitcode. Cargo
+supplies that flag in the measured release configuration. This backend
+rejects target-feature overrides, custom LLVM arguments, passes
 and plugins, profiling, coverage and sanitizer instrumentation, patchable
 entries, stack-size metadata and stack protection. It supports neither
 custom target specifications nor downstream LTO consumers. The input
 validator checks framing, ranges and selected ABI invariants. It relies
 on rustc for well-typed MIR, valid memory accesses and initialization.
+The driver checks receipt hashes, the ELF header, section order and
+extents and executable text flags before installation.
+
+Run `just whole-audit` for GPU4. Seed 520023 generates a long arithmetic
+chain with live values across a call. The native client exercises bounds
+panic recovery and a caller Drop through the same large frame. Corruption
+checks change a division literal, operand width, destination index and
+panic ABI in separately replayed requests. No corrupt output is executed.

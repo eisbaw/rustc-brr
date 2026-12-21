@@ -5,7 +5,7 @@
 enum Section { Null, Text, Data, Rel, Sym, Str, Names, DataRel, Frame, FrameRel, N };
 struct Object {
     U size;
-    U pad;
+    U fragment_overflow;
     Elf64_Ehdr header;
     Elf64_Shdr sections[N];
     __device__ unsigned char *address(U sec) {
@@ -19,7 +19,7 @@ __device__ U align_up(U n, U a) { return (n + a - 1) & ~(a - 1); }
 // Only section offsets depend on every function. Compute this compact scan
 // once per crate, then construct the actual object in parallel.
 __global__ void plan(Image x, SectionPiece *pieces, Object *out, size_t capacity) {
-    if (x.rejected()) return;
+    if (x.rejected() || out->fragment_overflow) return;
     U text = 0, data = 0, align = 1, rels = 0, str = 1;
     if (blockDim.x > 1) {
         Span total = parallel_layout(x, pieces);

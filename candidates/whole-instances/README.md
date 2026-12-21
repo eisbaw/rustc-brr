@@ -5,7 +5,7 @@ matched fork](../crate-batch/README.md), run `just whole-instances`. The
 checker verifies the frozen unicode-xid 0.2.6 registry sources and compiles
 them directly with release optimization, sixteen requested CGUs and the
 default unwind policy. To select a library in an individual rustc invocation,
-supply explicit crate name and rlib type and set
+supply an explicit crate name, rlib type and `-Cembed-bitcode=no`, then set
 
 ```sh
 export RUSTC_GPU_WHOLE=unicode_xid RUSTC_GPU_INSTANCES=1
@@ -32,7 +32,10 @@ matched inventories and pre-inline search calls.
   bindings shares all its local type references, field descriptors, CFG and
   operation records. `pack_us` starts after collection and sorting.
 * One transfer carries all templates, symbol candidates, allocation bytes,
-  root flags and fact rows. One CUDA block walks the graph to a fixed point
+  root flags and fact rows. The device checks for duplicate family and
+  substitution keys. A gate shares one body between two independent
+  roots and changes only the second substitution key to require the
+  duplicate diagnostic. One CUDA block walks the graph to a fixed point
   from exported local non-generic functions. This is a second traversal of
   CPU-resolved edges, including referenced drop shims for inventory
   reconciliation. Missing and unreachable candidates reject the request.

@@ -56,6 +56,12 @@ inline size_t validate(Image x) {
             fail("wide symbol");
         return wide_symbol(x, i);
     };
+    bool used[512]{};
+    for (U i = 0; i < h.items; ++i) {
+        U slot = key(i);
+        if (used[slot]) fail("duplicate wide symbol");
+        used[slot] = true;
+    }
     Wide ops = 0, extra = 0;
     for (U i = 0; i < h.items; i++) {
         key(i);
@@ -128,13 +134,26 @@ inline size_t validate(Image x) {
             if (a.tag != 8 && a.tag != 9)
                 fail("wide place required");
         };
-        auto fields = [&](U at, U count, bool incoming = false) {
+        auto abi_parts = [](U abi, U size) {
+            if (!abi) return 0u; // ignored ZST or uninhabited
+            if (abi == Indirect) return 1u;
+            U lo = abi & 255, hi = (abi >> 8) & 15, offset = (abi >> 12) & 15;
+            if ((abi > 65535 && abi != 0x10001) || !scalar(lo) || lo > size ||
+                (hi ? (!scalar(hi) || offset < lo || offset + hi > size) : offset != 0))
+                fail("wide register ABI");
+            return hi ? 2u : 1u;
+        };
+        abi_parts(x.p[f.types + f.locals], size_of(local_type(x, f, 0)));
+        auto fields = [&](U at, U count, bool incoming = false, bool arguments = false) {
             if (count > 16)
                 fail("wide argument count");
             range(at, 6ull * count);
+            U used_regs = 0;
             for (U k = 0; k < count; k++) {
                 auto v = part(x, at, k);
                 operand(v.value);
+                if ((incoming || arguments) && (used_regs += abi_parts(v.offset, bytes(v.value))) > 8)
+                    fail("wide register count");
                 if (incoming && v.offset)
                     place(v.value);
             }
@@ -197,7 +216,9 @@ inline size_t validate(Image x) {
                 if (x.item(key(s.other)).kind == 2)
                     fail("wide target");
                 if (s.op != Drop) {
-                    fields(s.args[1].tag, s.width);
+                    if (s.op == Invoke)
+                        abi_parts(s.dst, bytes(s.args[2]));
+                    fields(s.args[1].tag, s.width, false, true);
                     for (U k = 0; k < s.width; k++) {
                         auto v = part(x, s.args[1].tag, k);
                         if (v.offset == Indirect &&

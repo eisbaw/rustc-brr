@@ -1,4 +1,5 @@
 """Isolation probes and synchronized submission of actual Cargo captures."""
+from array import array
 from concurrent.futures import ThreadPoolExecutor
 import json
 import socket
@@ -7,6 +8,7 @@ import subprocess
 import threading
 
 from resident import CLIENT, Service, graph, check, require, sha
+from check_instances import duplicate_roots
 import tracing
 
 
@@ -48,6 +50,18 @@ def bad_nonce(root, data):
     sock.unlink()
 
 
+def oversized_switch(data):
+    """Grow one real GPU7 switch beyond the fragment with full-width constants."""
+    w = array("I", data)
+    pc = next(i for d in range(6, 6 + 12*w[2], 12) if w[d] == 1
+              for i in range(w[d+4], w[d+4]+20*w[d+5], 20) if w[i] == 34)
+    w[pc+2], w[pc+4] = 32, len(w)
+    for i in range(32):
+        w.extend([0x50607080+i, 0x10203940, w[pc+3]])
+    w[1] = len(w)
+    return w.tobytes()
+
+
 def exercise(root, captures):
     root.mkdir()
     raw = request(b"pub fn run(n:u64)->u64 {n + 9}")
@@ -63,11 +77,21 @@ def exercise(root, captures):
     altered = subprocess.check_output([check.WORKER],input=requests[-1],
                                       env=dict(check.env_for(root),**options))
     require(altered != controls[-1],"flags had no effect")
+    duplicate = duplicate_roots(root / "duplicate")
+    too_wide = oversized_switch(requests[-1])
     result={}
     for name in ("poison","restart","memcheck","racecheck","synccheck"):
         sanitizer = name if name.endswith("check") else None
         with Service(root/name,slots=1 if name=="poison" else 2,poison=True,
                      sanitizer=sanitizer,warm=True) as server:
+            # Cancel mid-submission. The service must free the slot and service later peers.
+            with socket.socket(socket.AF_UNIX) as peer:
+                peer.settimeout(10)
+                peer.connect(server.env["GPU_WHOLE_SOCKET"])
+                peer.sendall(struct.pack("<68sIQQII", server.version.encode(), len(raw), 1, 0,
+                                         0, 0) + raw[:-4])
+            send(duplicate, server, failed=True)
+            send(too_wide, server, failed=True)
             with ThreadPoolExecutor(4) as pool:
                 tasks = [pool.submit(send,d,server) for d in requests]
                 bad = pool.submit(send,stale,server,failed=True)
@@ -77,8 +101,11 @@ def exercise(root, captures):
             require(send(requests[-1],server,options)==altered,"worker options ignored")
             require(send(requests[-1],server)==controls[-1],"worker options leaked")
             require(send(raw,server)==controls[0],"stale result")
-        require(len(server.rows())==7 and "source framing" in
-                (server.path/"stderr").read_text(), "incorrect rejection accounting")
+        log = (server.path/"stderr").read_text()
+        require(len(server.rows()) == 7 and "source framing" in log and
+                "incomplete resident request" in log and "native fragment capacity" in log and
+                "instance specialization rejected symbol=1 code=8" in log,
+                "incorrect rejection accounting")
         result[name]=server.rows()
         if sanitizer:
             log = (server.path/"sanitizer.log").read_text()

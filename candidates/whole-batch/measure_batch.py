@@ -9,7 +9,9 @@ import source
 
 def main():
     root = check.begin("whole-batch-")
-    results = dict(worker=identity())
+    from graph import baseline
+    results = dict(worker=identity(), snapshot=baseline.snapshot(),
+                   cargo_home=str(baseline.check_cargo_config(root)))
     def save(name, value):
         results[name] = value
         (root/"results.json").write_text(json.dumps(results,indent=2))

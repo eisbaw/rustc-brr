@@ -1,10 +1,11 @@
 ---
 id: TASK-046
 title: Harden the complete compiler and reproduce the GX10 workflow
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@codex'
 created_date: '2026-12-21T00:25:00Z'
-updated_date: '2026-12-21T09:32:00Z'
+updated_date: '2026-12-21T10:37:00Z'
 labels:
   - wave3
   - whole-crate
@@ -25,9 +26,15 @@ Audit the stabilized compiler and measurement paths. Include deferred review fin
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Use seeded differential Rust programs, deliberate corruption, CUDA memory, synchronization and race checks plus the native regression gates. Reproduce and correct confirmed defects and preserve failing cases.
-- [ ] #2 Restore a clean compiler checkout from the bundle, verify published recipes and claims against artifacts and remeasure any affected confirmation. Record exact coverage and remaining limits in Hyp.
+- [x] #1 Use seeded differential Rust programs, deliberate corruption, CUDA memory, synchronization and race checks plus the native regression gates. Reproduce and correct confirmed defects and preserve failing cases.
+- [x] #2 Restore a clean compiler checkout from the bundle, verify published recipes and claims against artifacts and remeasure any affected confirmation. Record exact coverage and remaining limits in Hyp.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Reproduce unsupported target/options, registry invalidation and corrupt requests. Repair encoder, bounds, ABI and tooling. Exercise native releases across CUDA, sanitizer and fresh restoration gates. Reconfirm cold and warm paired Cargo on GX10.
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
@@ -62,4 +69,14 @@ whole.rs:521 checks only cg.passes/llvm_args/llvm_plugins. Extend reject_options
 Arch read-only audit 2ae9d19. Check whole-memory/image.hpp:60–85 only constant displacement tag 8 even dynamic. In GPU4 pub fn f(i:usize)->u64{7}, mutate return Copy destination from [8,0,0,0,8] to [8,0,0,2,0x80008] (pinned return slot indexed by i, can clobber saved LR). Never execute corrupt native object. Reject malformed indexed scalar statically, require bounds evidence for dynamic local places. GPU4 pub fn f(x:u8)->u8{x/3} mutate Div literal [1,3,0,0,1] to [1,259,0,0,1]. No-opt Selector::read masks to 3 while typed-mir/optimize.hpp may compute reciprocal of 259, x=12 produces 4 vs 0. Require canonical width-bound literals and reject mismatched arithmetic widths. Confirm before fixing.
 
 TASK-045 review. selected_model.ceiling require each selected LLVM emit interval to intersect matched Cargo unit within rounding tolerance, shifted-clock negative. stats.fold uses legacy stream field, service data in cold.jsonl and persistent.json. Report service RSS, pinned/device bytes separately and runtime as 11 checked process launches incl Python output validation.
+
+Fork 0cf06ba3e added target, codegen option, ABI, reply and source-file guards. The adler2 U32X4([u32;4]) failure at runs/typed-mir-two9jqs7 led to 616db92ce representing single-field array wrappers. Restored a clean checkout with only shallow base 520023de9bc5a90231e54237a7d453f9ed5f9a13, bundle and gitlink through nix-shell just setup. Exact SHA, empty git status and git fsck --connectivity-only passed. Dev bootstrap, separate candidate and workers built on GX10. E-9cffbd16 and E-e1cb05af preserve negative reproductions and exploratory failures. X-8c07cefe covers correctness, X-ded88758 the repeat confirmation. Two direct GPU7 switch and prologue trap reproductions superseded a switch-only estimate with a device-wide bounded writer, exact per-fragment counts and an error flag in the existing mapped publication header.
+
+Final GX10 Nix recipes exited 0 on worker, batch, flat, whole-lexer, whole-instances, whole-cargo, whole-check, whole-audit, whole-batch, resident-opt, whole-backend, whole-memory, typed-mir, whole-source, whole-regalloc, whole-hir, coverage, cargo-gpu, differential and separate oracle --worker. E-71e4e698 and E-07e58f87, D-4cf38186 and D-5b67aced retain native, cancellation, corruption, memory, race and sync checks. The first just whole-confirmation exited 1 in the profile guard before timing. E-45475085 and D-4b81a8de preserve the failed sample. Matching Cargo UTC Build start repaired the epoch while retaining the 10 ms intersection tolerance. Both profiles pass and both fail with an artificial 2 s offset. Fresh whole-confirmation exited 0 with all 506 rows and no skipped packages. E-f623f2c0 retains all paired results. Local Nix e2e and test passed, 35 tests. TASK-047 has measurement and hardening follow-ups.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Repaired target, options, freshness, ELF boundaries, source and HIR checks, device image facts, GPU6 duplicates, GPU7 overlap and fragment overflow. Restored and verified 616db92ce from the shallow base and bundle. All final compiler correctness gates passed on GX10. The five-package cold speedup was 0.934× and persistent 1.044×. The 2× and native quality targets remain unmet. H-a243b7c4 supports the targeted correctness subset and H-91aed2fe falsifies the speed and quality claim.
+<!-- SECTION:FINAL_SUMMARY:END -->

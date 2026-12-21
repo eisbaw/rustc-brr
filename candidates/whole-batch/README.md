@@ -111,7 +111,8 @@ peak RSS, shared pages and device reservations can overlap on GB10.
   and runtime gates are separate from object compilation. Additional cold
   measurements include startup and teardown.
 * The fault gate checks a forged nonce, mixed invalid and valid sources,
-  malformed framing, option isolation, poisoned buffers, cold restarts,
+  cancellation mid-submission, duplicate GPU6 keys, an oversized GPU7
+  switch, malformed framing, option isolation, poisoned buffers, cold restarts,
   CUDA memcheck, synccheck and racecheck. Trap mutations verify native
   control reaches the generated definitions.
 
@@ -122,7 +123,26 @@ algorithm reference is available for these compiler configurations.
 
 ## GX10 evidence
 
-[The measured run](../../hyp/evidence/E-d5446cfe-ae0c-4a04-b1f7-791033e1a009.md)
+[The hardening rerun](../../hyp/evidence/E-71e4e698-235f-4590-9b4a-b84403419eff.md)
+on fork `616db92ce` measured 1.448 ms of overlapping kernels for
+16 generated HIR libraries and 7.370 ms for 16 direct source files.
+Both real library pairs and all serial controls had zero kernel overlap.
+The cancellation, duplicate-key and fragment-exhaustion tests passed
+through restart, buffer poisoning and the three CUDA sanitizer tools.
+
+The generated HIR Cargo build took 1.887 s cold versus 4.081 s stock
+and 1.919 s for matched LLVM. Paired speedups were 2.159× [2.120, 2.226]
+and 1.007× [0.998, 1.041] respectively. Generated program latency was
+1.238× [0.986, 1.514] stock, missing the quality gate. Source to objects
+took 39.97 ms warm versus 653.52 ms for stock with materialized exports,
+16.225× [15.795, 16.850]. This excludes Cargo, linking and worker
+lifetime. Startup took 309.46 ms separately. One cold source group
+including the worker took 486.89 ms. The intervals use ten paired trials
+and a 95% bootstrap.
+
+### Earlier run
+
+[The earlier run](../../hyp/evidence/E-d5446cfe-ae0c-4a04-b1f7-791033e1a009.md)
 found 1.49 ms of overlapping kernels in the wide Cargo trace and 7.33 ms
 in direct-source translation. Neither natural two-library Cargo trace
 showed overlap. A service still removed one CUDA startup on the dependent

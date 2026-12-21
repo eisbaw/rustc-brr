@@ -80,7 +80,10 @@ early metadata releases and observed disjoint execution. It removes the
 union of eligible MIR, mono and backend events only on the two selected
 crates, then separately sets the entire selected units to zero cost.
 These optimistic models include work the host still performs. The
-Cargo timing data are rounded to centiseconds. Intervals outside each
-reported unit are clipped. Neither estimate predicts exact wall time.
+trace epoch is Cargo’s UTC build start from the timing report. Its
+nanosecond timestamp must be inside the observed process interval.
+Cargo rounds unit starts and durations to centiseconds. Intervals outside each
+reported unit are clipped. Every selected LLVM object emission interval
+must overlap its Cargo unit within the 10 ms rounding tolerance. Neither estimate predicts exact wall time.
 For the other four packages at parity, `compiler` alone would need 32×
 for the five-package suite to reach 2×.

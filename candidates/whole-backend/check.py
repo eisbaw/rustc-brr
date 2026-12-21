@@ -205,7 +205,7 @@ def build(root, name, source, mode, *, reject=None, options=(), stale=None, earl
         backend = capture(folder, stale)
     compiler = control.RUSTC if mode == "control" else RUSTC
     command = [compiler, "--edition=2021", "--crate-name", name, "--out-dir", folder,
-               "--crate-type=rlib", "-O", "-Ccodegen-units=1", source, *options]
+               "-Cembed-bitcode=no", "--crate-type=rlib", "-O", "-Ccodegen-units=1", source, *options]
     elapsed = run(folder, command, env=env_for(folder, name, backend, early=early), reject=reject)
     rlib = folder / f"lib{name}.rlib"
     if reject:

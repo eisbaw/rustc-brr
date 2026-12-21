@@ -3,7 +3,7 @@
 Run `just typed-mir` from the GX10 Nix shell after
 [building and pinning the fork and workers](../crate-batch/README.md). Select a whole library with
 `RUSTC_GPU_WHOLE=crate_name RUSTC_GPU_BACKEND=$PWD/runs/whole RUSTC_GPU_OPTIMIZE=1 RUSTC_GPU_TYPED=1`.
-Specify an explicit crate name and rlib type. The matched fork with backend
+Specify an explicit crate name, rlib type and `-Cembed-bitcode=no`. The matched fork with backend
 `llvm` uses the same early cut. The worker-only toggle `GPU_TYPED_NO_OPT=1`
 keeps the input identical and skips the optimization kernel.
 The previous GPU2 and GPU3 experiments remain selectable without GPU4.
@@ -75,6 +75,12 @@ enums, indirect calls, arbitrary wide arithmetic, floating point,
 signed arithmetic, general external calls, landing pads and destructors.
 This is a trusted compiler interface with wire bounds checks. A valid
 typed Rust program and matching alias, ABI and MIR guarantees are required.
+A dynamically indexed local array must occupy the whole temporary,
+directly or through a single-field wrapper. The encoded stride and
+allocation size constrain the generated address calculation. The native
+bounds panic path remains responsible for ordinary safe Rust indexing.
+Run [whole-audit](../whole-backend/README.md#stress-checks) for large
+frames, unwind recovery and deliberately malformed operands.
 
 GX10 release evidence for fork `eb654e6d8` is in Hyp H-12ebe887 and
 `runs/typed-mir-cn13vdep`. GPU4 passed the Unicode interval oracle,

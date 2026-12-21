@@ -11,8 +11,12 @@ import check
 from check import UNICODE, RUSTC, WORKER, require, sha
 
 
-def metrics(stderr):
-    line, = stderr.decode().splitlines()
+def metrics(stderr, crate=None):
+    line, *other = stderr.decode().splitlines()
+    if crate is None:
+        require(not other, other)
+    else:
+        require(len(other) == 1 and other[0].startswith(f"GPU receipt crate={crate} "), other)
     require(line.startswith("GPU whole "), "missing worker metrics")
     return dict(field.split("=") for field in line.split()[2:])
 
@@ -91,7 +95,7 @@ fn main() {
         rlib, _ = check.build(directory, "edge", Path(__file__).with_name("edge.rs"), mode,
                               early=True)
         require(check.execute(rlib, client) == oracle, f"wide and branch oracle {mode}")
-    counters = metrics((rlib.parent / "stderr").read_bytes())
+    counters = metrics((rlib.parent / "stderr").read_bytes(), crate="edge")
     require(int(counters["branches"]) and int(counters["removed_blocks"]), counters)
     return dict(values=sha(oracle), cases=len(oracle) // 8, **counters)
 
@@ -105,7 +109,7 @@ def reject(directory):
     for mode in ("llvm", WORKER):
         folder = directory / ("inferred-" + Path(mode).name)
         folder.mkdir()
-        check.run(folder, [RUSTC, "-O", "--crate-type=rlib", "--out-dir", folder,
+        check.run(folder, [RUSTC, "-O", "-Cembed-bitcode=no", "--crate-type=rlib", "--out-dir", folder,
                            "-Zcross-crate-inline-threshold=never", path],
                   env=check.env_for(folder, "probe", mode, early=True),
                   reject="requires explicit --crate-name")

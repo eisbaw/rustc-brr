@@ -102,18 +102,36 @@ def reject_options(root, env):
         ("-Zsanitizer=address",), ("-Zstack-protector=all",), ("-Zinstrument-mcount",),
         ("-Zemit-stack-sizes",), ("-Zcodegen-emit-retag",), ("-Zpatchable-function-entry=2",),
         ("-Cprofile-generate", "-Zno-profiler-runtime"), ("-Cinstrument-coverage", "-Zno-profiler-runtime"),
+        ("-Ctarget-feature=+strict-align",), ("-Cno-prepopulate-passes",), ("-Zinline-llvm=no",), ("-Zthinlto=yes",),
+        ("-Zllvm-module-flag=qa:u32:1:error",), ("-Zverify-llvm-ir",),
+        ("-Cllvm-args=-inline-threshold=1",), ("-Cembed-bitcode=yes",),
         ("-Cpasses=instcombine",), ("-Cforce-frame-pointers=yes",), ("-Cforce-unwind-tables=yes",),
     ]
     for i, flags in enumerate(tests):
         folder = root / f"option-{i}"
         folder.mkdir()
         err = "default frame options" if flags[0].startswith("-Cforce-") else "whole backend does not support"
+        check.run(folder, [RUSTC, *FLAGS, "--crate-name", LIB, "-Cembed-bitcode=no", "--crate-type=rlib",
+                           "--out-dir", folder, probe, *flags],
+                  env=dict(env, RUSTC_GPU_BACKEND=str(check.capture(folder))), reject=err)
+        require(not (folder / "request").exists() and not list(folder.glob("*.rlib")), flags)
+    for label, flags, reason in [
+        ("default-bitcode", [], "embedded bitcode"),
+        ("wrong-target", ["--target=aarch64-wrs-vxworks"], "builtin AArch64 GNU/Linux"),
+        ("wrong-abi", ["-Zllvm-target-feature=+strict-align"], "ABI mismatch"),
+        ("plugin", ["-Clinker-plugin-lto"], "linker-plugin LTO"),
+        ("thin", ["-Clto=thin"], "no cross-crate LTO"),
+        ("fat", ["-Clto=fat"], "no cross-crate LTO"),
+    ]:
+        folder = root / label
+        folder.mkdir()
         check.run(folder, [RUSTC, *FLAGS, "--crate-name", LIB, "--crate-type=rlib",
-                           "--out-dir", folder, probe, *flags], env=env, reject=err)
-        require(not list(folder.glob("*.rlib")), flags)
+                           "--out-dir", folder, probe, *flags],
+                  env=check.env_for(folder, LIB, check.capture(folder)), reject=reason)
+        require(not (folder / "request").exists() and not list(folder.glob("*.rlib")), label)
     mixed = root / "mixed"
     mixed.mkdir()
-    check.run(mixed, [RUSTC, *FLAGS, "--crate-name", LIB, "--crate-type=rlib",
+    check.run(mixed, [RUSTC, *FLAGS, "--crate-name", LIB, "-Cembed-bitcode=no", "--crate-type=rlib",
                       "--out-dir", mixed, probe],
               env=dict(env, RUSTC_GPU_MEMORY="1", RUSTC_GPU_OPTIMIZE="1"),
               reject="without RUSTC_GPU_OPTIMIZE")
@@ -209,7 +227,7 @@ def gate(root, version):
         env = check.env_for(folder, LIB, worker, early=version == 2)
         if worker and memory:
             env["RUSTC_GPU_MEMORY"] = "1"
-        cmd = [rustc, *FLAGS, "--crate-name", LIB, "--crate-type=rlib", "--out-dir", folder, source]
+        cmd = [rustc, *FLAGS, "--crate-name", LIB, "-Cembed-bitcode=no", "--crate-type=rlib", "--out-dir", folder, source]
         check.run(folder, cmd, env=env)
         rlib = folder / f"lib{LIB}.rlib"
         exe = folder / "client"

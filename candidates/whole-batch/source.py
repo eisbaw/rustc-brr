@@ -102,7 +102,7 @@ def trial(root, work, mode, shared=None, trace=False):
         require(("GPU source accepted" in log) == gpu, log)
     data = dict(mode=mode,wall_ns=wall,objects=list(map(sha,objects)),bytes=sum(map(len,objects)))
     if s:
-        rows = s.rows()[offset:]
+        rows = s.completed(offset + len(CRATES))[offset:]
         require(len(rows)==len(CRATES),rows)
         indexed = {r["nonce"]:r for r in rows}
         for obj, line in zip(objects,logs):

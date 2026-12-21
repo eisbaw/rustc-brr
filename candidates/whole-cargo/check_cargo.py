@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import random
+import shutil
 import statistics
 import subprocess
 import sys
@@ -108,6 +109,33 @@ def activation(root):
                 missed_second_dispatch_detected=True)
 
 
+def invalidation(root):
+    """Reuse the target, backend path and sources. Replayed stderr is not proof of dispatch."""
+    folder = root / "invalidation"
+    work, target = graph.workspace(folder)
+    worker = shutil.copy2(check.WORKER, folder / "worker")
+    env = graph.env(target, "gpu", worker)
+    cmd = corpus.build_command(PACKAGE, "release")
+    rows = {}
+    for case in ("prime", "stack", "restore"):
+        log = folder / case
+        settings = dict(env, GPU_STACK_ONLY="1") if case == "stack" else env
+        baseline.invoke(cmd, work, settings, log)
+        rebuilt = graph.UNITS if case == "prime" else {*SELECTED, PACKAGE}
+        rows[case] = graph.inspect(log, target, "gpu", rebuilt=rebuilt)
+    for name in SELECTED:
+        a, b, c = [row["libraries"][name] for row in rows.values()]
+        require(a["object"] != b["object"] and a["object"] == c["object"] and
+                a["receipt"]["request"] == b["receipt"]["request"] == c["receipt"]["request"],
+                f"stale {name} after stack toggle")
+    worker.write_text(f"#!{sys.executable}\nimport sys\nsys.stdin.buffer.read()\nsys.exit(1)\n")
+    result = subprocess.run(cmd, env=env, cwd=work, capture_output=True, timeout=90)
+    (folder / "replacement.log").write_bytes(result.stdout + result.stderr)
+    require(result.returncode == 101 and b"whole backend failed" in result.stdout + result.stderr,
+            "stale successful build after same-path worker replacement")
+    return rows
+
+
 def edits(root):
     results = {}
     for case, rebuilt in [("leaf", {PACKAGE}), ("public", {PACKAGE, "bench_input"})]:
@@ -149,7 +177,7 @@ def main():
     inputs = dict(cargo_home=str(baseline.check_cargo_config(root)), jobs=corpus.JOBS,
                   rustflags="", snapshot=baseline.snapshot(), settings=graph.settings("gpu"))
     results = {"inputs": inputs}
-    for run in (activation, rejected, edits, costs, profile_cargo.trace):
+    for run in (activation, rejected, invalidation, edits, costs, profile_cargo.trace):
         print(run.__name__, flush=True)
         results[run.__name__] = run(root)
         (root / "results.json").write_text(json.dumps(results, indent=2))

@@ -64,6 +64,14 @@ struct Selector {
                 local(p.c - 1, 16);
                 access(true, 16, 16, 8);
             }
+            if (p.tag == 8 && x.h().magic != WideMir) {
+                // For local arrays, also guard the actual runtime index against
+                // the allocation extent. Preserve rustc's earlier panic paths.
+                U last = (size_of(local_type(x, f, p.a)) - p.b - bytes(p)) / (p.d >> 16);
+                out.emit(0xf100021f | (last << 10)); // cmp x16,#last
+                out.emit(0x54000049);               // b.ls .+8
+                out.emit(0xd4200000);               // brk #0
+            }
             out.constant(17, p.d >> 16, 0);
             out.emit(0x9b113e0f); // madd x15,x16,x17,x15
         }
@@ -245,7 +253,7 @@ struct Selector {
             symbol(s.dst, b.tag ? 2 : 0);
             call(s.width);
             out.emit(0xd4200000); // noreturn
-            out.words[at] = (s.other ? 0xb5000009 : 0xb4000009) | ((out.n - at) << 5);
+            out.patch(at, (s.other ? 0xb5000009 : 0xb4000009) | ((out.n - at) << 5));
             out.emit(s.aux);
             break;
         }
@@ -315,7 +323,7 @@ __global__ void lower_memory(Image x, MemoryFragment *code, SectionPiece *layout
     auto *fragments = code + f.first;
     for (U pc = threadIdx.x; pc < f.count; pc += blockDim.x)
         Selector{x, f, slots, fragments[pc], regs}.select(pc, frame);
-    finish_offsets(id, f, fragments, layout);
+    finish_offsets(x, id, f, fragments, layout);
     if (!threadIdx.x && x.h().magic == Typed) {
         SectionPiece &s = layout[id];
         s.frame = frame;
