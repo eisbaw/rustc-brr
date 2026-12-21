@@ -256,3 +256,8 @@ whole-lexer: whole-worker
 [group('benchmarks')]
 whole-source: whole-worker
     python3 candidates/whole-source/check_source.py
+
+# Verify both complete native dependencies and trace a frozen Cargo build on GX10.
+[group('test')]
+whole-cargo: whole-worker
+    python3 candidates/whole-cargo/check_cargo.py

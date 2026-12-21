@@ -4,7 +4,7 @@ title: Measure clean Cargo builds and native quality with the whole-stage compil
 status: To Do
 assignee: []
 created_date: '2026-12-21T00:25:00Z'
-updated_date: '2026-12-21T08:09:00Z'
+updated_date: '2026-12-21T09:08:00Z'
 labels:
   - wave3
   - whole-crate
@@ -34,4 +34,6 @@ Use candidates/whole-confirmation and freeze the supported policy before samplin
 <!-- SECTION:NOTES:BEGIN -->
 Pre-implementation QA guidance, recheck after TASK-043. Freeze default frontend, jobs=8 across modes. Four unselected graphs run the disabled fork as CPU-only contender (check no GPU dispatches). On compiler compare pristine, disabled, same-fork LLVM with identical materialization, MIR settings, panic, inlining, and cold whole server. Add warm re-pair pristine vs persistent for compiler only, explicitly reuse four CPU rows. No typed flat => configuration-level only. confirmation.orders(seed 520023), confirmation_report.fold/paired/suite support 1 excluded + 10 balanced rounds and 10k paired resamples per package, 132 cold and 22 warm release trials. baseline.trial for dev/noop/leaf/public edits (independent primes) on 4 supported graphs. Estimate total 10–13 minutes plus profiling. Capture selected dev unsupported via --message-format=json and separately verify TASK-042 release edits. Do not change profiles. Report failures.
 Use control.preflight + verified_candidate and whole-backend/check.py identity pattern for whole client/server + --version/source digest. corpus.build_env/build_command, baseline.invoke and confirmation.native (11 checked launches after warmup, disclose startup noise E-18950f07, runtime candidate/stock upper CI ≤1.05, sizes, peak single-process RSS plus daemon/device/pinned). Replace historical hardcoded FORK, one-call/one-member, flat, PREP profile checks. Require 2 distinct nonce, crate, object hash receipts inside each measured compiler Cargo window (22 incl warmup for warm service), verify archives and linked executable, Greek input separately, no inline CPU bypass. Mutate missing second receipt and stale same-target switch. Time cold before spawn through successful wait/flush with nested Cargo; for warm report startup, teardown, service totals separately. Use separate pristine/matched profiles and report.schedule/replay FILTERED to selected rustc_lexer + unicode_xid PIDs, zero savings elsewhere, preserve dependencies and early metadata. Default report.schedule removes all crates and overstates selected ceiling. Report compiler ratio contribution to suite as fifth root.
+
+Use whole-cargo/graph.py for compiler activation and archive byte verification. Three uninstrumented trials in E-55117ba4 are diagnostic only. Nsight plus -Zself-profile creates an extra target query ___ in some installations. Keep raw trace, check that only drop_compiler ran there before excluding.
 <!-- SECTION:NOTES:END -->

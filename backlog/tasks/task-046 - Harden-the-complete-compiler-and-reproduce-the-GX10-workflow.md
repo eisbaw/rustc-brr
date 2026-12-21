@@ -4,7 +4,7 @@ title: Harden the complete compiler and reproduce the GX10 workflow
 status: To Do
 assignee: []
 created_date: '2026-12-21T00:25:00Z'
-updated_date: '2026-12-21T08:54:00Z'
+updated_date: '2026-12-21T09:06:00Z'
 labels:
   - wave3
   - whole-crate
@@ -51,4 +51,6 @@ TASK-041 parent architecture. Pin panic BRK specifically at first_token/advance_
 TASK-043.01 nested review. Bound source.rs reads with .take(LIMIT+1) before allocation, reject source/output alias via symlink, strengthen ELF shape checks beyond trusted worker header. Verify driver tripwire and GPU worker trace separately. Include malformed source, lexical/semantic boundaries, bounded buffer stress with no CPU fallback or intermediate D2H count.
 
 TASK-043.01 parent. Test nested constant expressions e.g. (1u64-1)-1, direct and indirect lint parity, precise diagnostic offsets, catalog cap and line-boundary negatives. Retain distinction between standalone worker replay, driver tripwire + byte capture and end-to-end process tree trace. Distinguish padded and active grids.
+
+TASK-042 review. Verify actual same-path worker replacement invalidation separately from backend selection change and stale reply. Validate launch shapes incl all remaining kernels in profile_cargo. Distinguish duplicate detection of three witnessed roots from CPU-owned downstream generic instantiations and Cargo cached stderr.
 <!-- SECTION:NOTES:END -->
