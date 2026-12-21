@@ -332,6 +332,15 @@ source-args: whole-worker source-flat-worker
 source-itertools: whole-worker source-flat-worker
     python3 candidates/source-itertools/check_itertools.py
 
+# Verify the full frozen native Cargo suite, CPU controls and critical paths on GX10.
+[group('benchmarks')]
+[positional-arguments]
+source-confirmation *phases:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ $# -eq 0 ]]; then set -- profiles developer release; fi
+    for phase in "$@"; do python3 candidates/source-confirmation/suite.py "$phase"; done
+
 # Build the pinned Rust compiler and embed it in CUDA and CPU launchers on GX10.
 [group('compiler')]
 resident-rustc:

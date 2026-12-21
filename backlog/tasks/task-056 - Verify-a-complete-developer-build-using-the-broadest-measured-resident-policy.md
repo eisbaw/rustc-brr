@@ -1,10 +1,11 @@
 ---
 id: TASK-056
 title: Verify a complete developer build using the broadest measured resident policy
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@codex'
 created_date: '2026-12-21T10:41:00Z'
-updated_date: '2026-12-21T18:01:00Z'
+updated_date: '2026-12-21T20:03:00Z'
 labels:
   - wave4
   - whole-crate
@@ -27,10 +28,16 @@ Use candidates/source-confirmation. Freeze the strongest supported policy and de
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Run TESTING.md with at least ten balanced pairs, all five packages, cold and persistent workers, matched CPU controls, sizes, quality, memory, no-ops and edits. Report command, coverage, wall times, 95% intervals and every rejection in Hyp.
-- [ ] #2 For clean and dirty selected units require fresh physical receipts, real native ownership and no answer cache. For fresh units and no-ops require zero submissions even when Cargo replays stderr. Count metadata-only requests separately. Missing dispatch or duplicated GPU and CPU bodies must invalidate a sample.
-- [ ] #3 Hold the 2× and 1.05 gates fixed across cold and warm runs with the same preregistered contender. Count full service lifetime for the primary ratio. Report configuration comparisons when no equivalent flat CPU is available. Keep raw source throughput and burst diagnostics separate.
+- [x] #1 Run TESTING.md with at least ten balanced pairs, all five packages, cold and persistent workers, matched CPU controls, sizes, quality, memory, no-ops and edits. Report command, coverage, wall times, 95% intervals and every rejection in Hyp.
+- [x] #2 For clean and dirty selected units require fresh physical receipts, real native ownership and no answer cache. For fresh units and no-ops require zero submissions even when Cargo replays stderr. Count metadata-only requests separately. Missing dispatch or duplicated GPU and CPU bodies must invalidate a sample.
+- [x] #3 Hold the 2× and 1.05 gates fixed across cold and warm runs with the same preregistered contender. Count full service lifetime for the primary ratio. Report configuration comparisons when no equivalent flat CPU is available. Keep raw source throughput and burst diagnostics separate.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Freeze mask 31 per graph and paired comparisons for both lifetimes. Restore fork, collect pristine and GPU profiles, verify ownership and mutations, developer and five-package release controls on GX10. Record every failure in Hyp and hand off native bottlenecks.
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
@@ -48,4 +55,14 @@ For tiny use RUSTC_GPU_PROGRAM=tiny RUSTC_GPU_SOURCE_RLIB=bench_input RUSTC_GPU_
 For args-cli see candidates/source-args/check_args.py. Cargo package and binary file args-cli, rustc selector args_cli. Combine SRC5 bench_input with GPU7 indexed pico_args and args_cli at mask 31. Use RUSTC_GPU_WHOLE=pico_args RUSTC_GPU_WIDE=pico_args RUSTC_GPU_INSTANCES=1 RUSTC_GPU_UNWIND=pico_args RUSTC_GPU_PROGRAM=args_cli plus both bench_input source selectors. Preserve all but the source selectors in matched LLVM. In the clean graph the two independent library requests can arrive in either order. Match by fingerprints and reconcile physical rows, counters, archive objects, final bodies and executable with captures. See Ownership(anchor=...) for library offset, default main for program and diagnostic single-body CPU substitution.
 
 TASK-055.02 on GX10. Use candidates/source-itertools/check_itertools.py environment for whole generic: RUSTC_GPU_WHOLE=itertools, RUSTC_GPU_WIDE=itertools, RUSTC_GPU_UNWIND=itertools, RUSTC_GPU_INSTANCES=1, RUSTC_GPU_PROGRAM=generic, shared service backend and mask 31. Bench_input and either remained stock CPU controls in this package-only protocol. For a combined graph disambiguate by actual unit and declaration policy. Monitor native quality before selecting generic as a default. Whole itertools plus caller compiled correctly, but warm runtime regressed 10.67× [8.99,17.85], .text 402868 vs 238712. Cold Cargo 0.898× warm 1.090× with equivalent shared CPU schedule indistinguishable. Host type checking and optimized MIR dominate. See H-4e62ffd0 E-b42af5ae.
+
+Current user priority is execution efficiency through the original rustc source code, startup/CPU/GPU attribution and native paths. No interpreter or Wasm execution. Segregate the warm SRC1 restricted compiler result E-5b056ec5 from all Cargo timings. In addition to the pre-agreed full gate, profile and rank native rustc source stages and named queries (including frontend, type check, borrow check, MIR construction, optimization, metadata, native backend, host pack/submit and linker) with actual stage times and candidate critical path ceilings. Include the most expensive real crate in each graph. Identify actionable compiler paths in the fork and potential parallel work within and across crates. Distinguish real overlap from ready units. Use time-union accounting and fresh GX10 profiles, retain explicit hypothesis predictions and negative evidence. Supply original-rustc source pointers for highest-priority work. No changes to the measured compiler in this task.
+
+GX10 nix-shell just worker batch flat whole-worker source-flat-worker, just source-confirmation profiles developer and just source-confirmation profiles release all exited 0. No compiler edits. One preregistered H-a17fe940 policy, ten balanced pairs after excluded warmup, eight cores/jobs. E-abdab29a dev controls, E-4c22c8d9 ownership, deliberate mutations, edits, raw traces and ordinary revalidation, E-66008582 full release gates. E-c230042b profile overlap and selection corrections supersede two historical selected fields in E-ac68dfc2. Rebuilt 198 ordinary controls against all recorded program executable digests after adding ordinary symbol checks. Archive observations apply to rebuilds only. See 057 and 058 handoffs.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Verified the native resident policy on all five packages in 484 clean release and 440 dev workflow observations including warmups. Stock/contender cold 0.655× [0.650,0.664], warm 1.078× [1.072,1.091]. Both fail the 2× and 1.05 gates. Generic execution 17× slower persistent. Selected release remains experimental and selected dev explicitly rejects. No matched flat CPU comparison established GPU-specific acceleration. See H-a17fe940 and candidates/source-confirmation.
+<!-- SECTION:FINAL_SUMMARY:END -->
