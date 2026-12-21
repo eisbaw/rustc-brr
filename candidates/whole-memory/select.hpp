@@ -1,5 +1,6 @@
 #pragma once
 #include "../whole-backend/select.hpp"
+#include "../typed-mir/unwind.hpp"
 
 using MemoryFragment = BasicFragment<192, 16>;
 
@@ -18,7 +19,25 @@ struct Selector {
         out.emit(0x38000000 | (scale << 30) | (U(read) << 22) | (offset << 12) | (base << 5) | reg);
     }
     __device__ void local(U id, U reg) {
-        out.emit(0x910003e0 | (slots[id] << 10) | reg); // add reg,sp,#slot
+        U offset = slots[id];
+        out.emit(0x910003e0 | ((offset & 4095) << 10) | reg); // add reg,sp,#low
+        if (offset >= 4096)
+            out.emit(0x91400000 | ((offset >> 12) << 10) | (reg << 5) | reg);
+    }
+    __device__ void adjust(U frame, bool push) {
+        // Keep in sync with cfi::Frame::adjust. Touch each 4 KiB page
+        // before descending further. The final STP touches the last page.
+        if (push) {
+            for (U i = 0; i < frame / 4096; ++i) {
+                out.emit(0xd14007ff); // sub sp,sp,#1,lsl #12
+                out.emit(0xf90003ff); // str xzr,[sp]
+            }
+            out.emit(0xd10003ff | ((frame & 4095) << 10));
+        } else {
+            out.emit(0x910003ff | ((frame & 4095) << 10));
+            if (frame >= 4096)
+                out.emit(0x914003ff | ((frame >> 12) << 10));
+        }
     }
     __device__ void symbol(U id, U reg) {
         out.relocate(id, R_AARCH64_ADR_PREL_PG_HI21);
@@ -65,6 +84,15 @@ struct Selector {
                 if (n == 16)
                     out.constant(reg + 1, a.b, a.c);
             }
+        } else if (a.tag == 10) {
+            out.constant(reg, offset ? a.c : a.a, offset ? a.d : a.b);
+            if (n == 16)
+                out.constant(reg + 1, a.c, a.d);
+        } else if (a.tag == 11) {
+            symbol(a.a, reg);
+        } else if (a.tag == 12) {
+            for (U i = 0; i < n; i += 8)
+                out.constant(reg + i / 8, 0, 0);
         } else if (a.tag == 8 && regs.reg[a.a]) {
             for (U i = 0; i < n; i += 8)
                 out.move(reg + i / 8, regs.reg[a.a] + (offset + i) / 8);
@@ -125,7 +153,7 @@ struct Selector {
         out.n = out.nr = 0;
         if (!pc) {
             out.save(regs.saved);
-            out.emit(0xd10003ff | (frame << 10));
+            adjust(frame, true);
             out.emit(0xa9007bfd);
             out.emit(0x910003fd);
             U reg = 0;
@@ -135,6 +163,8 @@ struct Selector {
         out.entry = out.n;
         U n = bytes(dst);
         switch (s.op) {
+        case Dead:
+            break;
         case Aggregate: {
             U reg = 0;
             for (U i = 0; i < s.width; ++i) {
@@ -154,6 +184,8 @@ struct Selector {
         case Copy:
             if (n) {
                 read(a, 0, min(n, bytes(a)));
+                if (n == 16 && bytes(a) < 16)
+                    out.constant(1, 0, 0);
                 write(dst, 0);
             }
             break;
@@ -170,7 +202,7 @@ struct Selector {
             U reg = 0;
             abi_local(true, 0, local_type(x, f, 0), reg);
             out.emit(0xa9407bfd);
-            out.emit(0x910003ff | (frame << 10));
+            adjust(frame, false);
             out.restore(regs.saved);
             out.emit(0xd65f03c0);
             break;
@@ -206,9 +238,11 @@ struct Selector {
             read(a, 9, 1);
             U at = out.n;
             out.emit(0);
-            read(b, 0, 8);
-            read(dst, 1, 8);
-            symbol(s.dst, 2);
+            if (b.tag) {
+                read(b, 0, 8);
+                read(dst, 1, 8);
+            }
+            symbol(s.dst, b.tag ? 2 : 0);
             call(s.width);
             out.emit(0xd4200000); // noreturn
             out.words[at] = (s.other ? 0xb5000009 : 0xb4000009) | ((out.n - at) << 5);
@@ -225,11 +259,31 @@ struct Selector {
             out.emit(0xd4200000);
             break;
         default:
+            if (s.aux == 128 && s.op != Offset) {
+                read(a, 9, 16);
+                out.move(11, 10);
+                read(b, 0, bytes(b));
+                out.move(10, 0);
+                if (s.op != Shl)
+                    out.move(12, 1);
+                out.arithmetic(s);
+                if (n == 16)
+                    out.move(10, 11);
+                write(dst, 9);
+                break;
+            }
             read(a, 9, bytes(a));
             read(b, 10, bytes(b));
             if (s.op == Offset) {
                 out.constant(11, s.aux, 0);
                 out.emit(0x9b0b2549); // madd x9,x10,x11,x9
+            } else if ((s.op == Div || s.op == Rem) && s.width == Reciprocal) {
+                out.constant(11, s.dst, s.other);
+                out.emit(0x9bcb7d2d); // umulh x13,x9,x11
+                if (s.op == Rem)
+                    out.emit(0x9b0aa5a9); // msub x9,x13,x10,x9
+                else
+                    out.move(9, 13);
             } else
                 out.arithmetic(s);
             write(dst, 9);
@@ -261,4 +315,10 @@ __global__ void lower_memory(Image x, MemoryFragment *code, SectionPiece *layout
     for (U pc = threadIdx.x; pc < f.count; pc += blockDim.x)
         Selector{x, f, slots, fragments[pc], regs}.select(pc, frame);
     finish_offsets(id, f, fragments, layout);
+    if (!threadIdx.x && x.h().magic == Typed) {
+        SectionPiece &s = layout[id];
+        s.frame = frame;
+        s.saved = regs.saved;
+        s.fde_size = cfi::record(nullptr, x, f, s, fragments);
+    }
 }

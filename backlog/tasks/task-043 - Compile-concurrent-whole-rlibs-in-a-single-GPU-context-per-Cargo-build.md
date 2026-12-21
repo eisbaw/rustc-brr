@@ -4,7 +4,7 @@ title: Compile concurrent whole rlibs in a single GPU context per Cargo build
 status: To Do
 assignee: []
 created_date: '2026-12-21T00:25:00Z'
-updated_date: '2026-12-21T00:27:00Z'
+updated_date: '2026-12-21T07:49:00Z'
 labels:
   - wave3
   - whole-crate
@@ -28,3 +28,11 @@ E-83f57a17 records a 360 ms cold rustc compile and 0.184 ms of kernels in a sepa
 - [ ] #2 Measure natural Cargo overlap, per-grid sizes, batch fill, queue wait, memory and elapsed cost including startup and shutdown against one process per library. Record warm results separately in Hyp.
 - [ ] #3 The frozen pair is dependency-ordered. Use an additional Cargo graph with independent pinned unicode-ident and adler2 libraries for simultaneous submissions, with comparable panic and optimization settings. Keep it outside suite timing. Compare to deliberately serialized execution and report natural overlap separately.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Forward-carried from user's TASK-038..047 request for many concurrent crates. Reuse candidates/unit-streams/README.md live protocol and candidates/crate-batch/{protocol.hpp,client.cpp,build.sh} concepts but direct complete worker mode. Build bounded preallocated independent nonblocking CUDA streams with one context, avoid legacy default stream sync, use reusable device arenas per active unit, input staging and only one mapped object publish. No metadata or analysis roundtrips. Capture real concurrency via timestamp intersections per nonce using CUPTI Nsight+sqlite separate serial vs concurrent plus natural cargo graph. Account for all submission failures. Compare launch overhead. Use unmodified dependency pair plus separate unicode-ident/adler2 Cargo graph AND wide graph e.g. 16–32 differing Rust libraries compiled via Cargo -j8 (including nontrivial per-crate parallelism), build enough work for real overlap. Enforce same profile and pin/verify actual outputs. Activation failures cannot leak stale artifacts. No claim of SM utilization from wall spans. Prior streams had little natural overlap. No per-function fallback. Cache workspaces not answers. Ensure background worker is explicitly shut down with status and logs verified after flush, include startup and teardown in cold runs.
+
+TASK-039 GPU4 E-e53bd143. Cold per-rlib process times 335–360 ms on small crates versus matched early LLVM 36–61 ms. Preserve GPU4 and GPU_TYPED_NO_OPT toggles per request. Counters at final publication include reductions and add 48 bytes after the mapped result capacity. In a shared process measure launch, queue, startup, copies and compile time separately.
+<!-- SECTION:NOTES:END -->

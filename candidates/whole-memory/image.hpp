@@ -3,12 +3,15 @@
 // descriptor packs byte size, alignment and the rustc ABI component sizes.
 // Place operands retain MIR indices through instruction selection.
 constexpr U Memory = 0x33555047u;
+constexpr U Typed = 0x34555047u;
+__host__ __device__ inline bool memory_mode(U magic) { return magic == Memory || magic == Typed; }
+constexpr U Reciprocal = ~0u; // internal device-only division hint
 enum MemoryOp : U { Aggregate = 24, Address, Offset, Metadata, Panic };
 struct Field {
     U offset;
     Arg value;
 };
-__host__ __device__ inline U bytes(const Arg &a) { return a.d & 65535; }
+__host__ __device__ inline U bytes(const Arg &a) { return a.tag == 10 ? 16 : a.d & 65535; }
 __host__ __device__ inline U size_of(U layout) { return layout & 255; }
 __host__ __device__ inline U alignment_of(U layout) { return (layout >> 8) & 255; }
 __host__ __device__ inline U first_size(U layout) { return (layout >> 16) & 255; }
@@ -31,6 +34,7 @@ inline void validate_memory(Image x, const Item &f) {
     // Keep every relative branch within the signed 26-bit AArch64 word range.
     if (f.count > ((1u << 25) - 1) / 192)
         fail("memory branch range");
+    bool typed = x.h().magic == Typed;
     U bound = 16;
     for (U i = 0; i < f.locals; ++i) {
         U t = local_type(x, f, i), n = size_of(t), a = alignment_of(t);
@@ -47,7 +51,7 @@ inline void validate_memory(Image x, const Item &f) {
                 fail("bad register ABI");
         }
     }
-    if (bound > 4080)
+    if (bound > (typed ? 32768 : 4080))
         fail("memory frame limit");
     auto operand = [&](const Arg &a) {
         U n = bytes(a);
@@ -61,6 +65,13 @@ inline void validate_memory(Image x, const Item &f) {
         } else if (a.tag == 2) {
             if (n != 16 || a.a >= x.h().items || x.item(a.a).kind != 2)
                 fail("bad slice literal");
+        } else if (typed && a.tag == 10) {
+            // All four payload words encode the u128 literal.
+        } else if (typed && a.tag == 11) {
+            if (n != 8 || a.a >= x.h().items || x.item(a.a).kind != 2)
+                fail("bad static address");
+        } else if (typed && a.tag == 12) {
+            parts(n);
         } else {
             if ((a.tag != 8 && a.tag != 9) || a.a >= f.locals || a.c > f.locals ||
                 (a.c && (!(a.d >> 16) || size_of(local_type(x, f, a.c - 1)) != 8)))
@@ -75,11 +86,11 @@ inline void validate_memory(Image x, const Item &f) {
     for (U pc = 0; pc < f.count; ++pc) {
         auto &s = x.ins(f, pc);
         auto &a = s.args[0], &b = s.args[1], &dst = s.args[2];
-        if (!s.op || s.op > Panic)
+        if (!s.op || s.op > Panic || ((s.op == Div || s.op == Rem) && s.width == Reciprocal))
             fail("bad memory operation");
         if (s.op < Return || (s.op >= Aggregate && s.op <= Metadata)) {
             U n = operand(dst);
-            if (dst.tag < 8)
+            if (dst.tag < 8 || dst.tag > 9)
                 fail("non-place destination");
             if (s.op == Aggregate) {
                 if (s.width > 8 || Wide(s.aux) + s.width > (f.blocks - f.types - f.locals) / 6)
@@ -97,15 +108,21 @@ inline void validate_memory(Image x, const Item &f) {
             } else if (s.op == Copy) {
                 U source = operand(a);
                 parts(n);
-                if (source < n && !(scalar(source) && scalar(n)))
+                if (source < n && !(scalar(source) && (scalar(n) || (typed && n == 16))))
                     fail("bad widening");
             } else if (s.op == Address) {
                 operand(a);
-                if (a.tag < 8 || n != 8)
+                if (a.tag < 8 || a.tag > 9 || n != 8)
                     fail("bad address");
             } else if (s.op == Metadata) {
                 if (operand(a) != 16 || n != 8)
                     fail("bad metadata");
+            } else if (typed && s.aux == 128 && s.op != Offset) {
+                U rhs = operand(b);
+                bool cmp = s.op == Eq || s.op == Ne;
+                if (operand(a) != 16 || (!cmp && !(s.op >= And && s.op <= Shl)) ||
+                    (rhs != 16 && !(s.op == Shl && scalar(rhs))) || n != (cmp ? 1 : 16))
+                    fail("bad wide operation");
             } else {
                 if (!scalar(operand(a)) || !scalar(operand(b)) || !scalar(n) ||
                     (s.op != Offset && !(s.aux == 8 || s.aux == 16 || s.aux == 32 || s.aux == 64)))
@@ -136,7 +153,8 @@ inline void validate_memory(Image x, const Item &f) {
                 x.item(s.width).kind != 3)
                 fail("bad panic location or import");
             if (s.op == Assert
-                    ? (s.other > 1 || operand(a) != 1 || operand(b) != 8 || operand(dst) != 8)
+                    ? (s.other > 1 || operand(a) != 1 ||
+                       (!(typed && !b.tag && !dst.tag) && (operand(b) != 8 || operand(dst) != 8)))
                     : operand(a) != 16)
                 fail("bad panic operands");
         }

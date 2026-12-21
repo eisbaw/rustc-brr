@@ -1,7 +1,8 @@
 #pragma once
 #include "select.hpp"
+#include "../typed-mir/unwind.hpp"
 
-enum Section { Null, Text, Data, Rel, Sym, Str, Names, DataRel, N };
+enum Section { Null, Text, Data, Rel, Sym, Str, Names, DataRel, Frame, FrameRel, N };
 struct Object {
     U size;
     U pad;
@@ -59,11 +60,13 @@ __global__ void plan(Image x, SectionPiece *pieces, Object *out) {
     e.e_version = 1;
     e.e_ehsize = e.e_shoff = sizeof(e);
     e.e_shentsize = sizeof(Elf64_Shdr);
-    bool memory = x.h().magic == Memory;
-    e.e_shnum = memory ? N : DataRel;
+    bool memory = memory_mode(x.h().magic);
+    bool typed = x.h().magic == Typed;
+    e.e_shnum = typed ? N : memory ? Frame : DataRel;
     e.e_shstrndx = Names;
-    const char names[] = "\0.text\0.rodata\0.rela.text\0.symtab\0.strtab\0.shstrtab\0.rela.data.rel.ro";
-    U names_size = memory ? sizeof(names) : 52;
+    const char names[] = "\0.text\0.rodata\0.rela.text\0.symtab\0.strtab\0.shstrtab\0.rela.data.rel.ro\0.rela.eh_frame";
+    constexpr U frame_name = sizeof(names) - sizeof(".rela.eh_frame");
+    U names_size = typed ? sizeof(names) : memory ? frame_name : 52;
     U cursor = sizeof(e) + e.e_shnum * sizeof(Elf64_Shdr);
     auto add = [&](U id, U name, U type, U flags, U bytes, U alignment, U entsize = 0, U link = 0,
                    U info = 0) {
@@ -94,6 +97,19 @@ __global__ void plan(Image x, SectionPiece *pieces, Object *out) {
                 pieces[i].reloc = count++;
         add(DataRel, 52, SHT_RELA, SHF_INFO_LINK, count * sizeof(Elf64_Rela), 8,
             sizeof(Elf64_Rela), Sym, Data);
+    }
+    if (typed) {
+        U size = cfi::CieSize, count = 0;
+        for (U i = 0; i < x.h().items; ++i)
+            if (x.item(i).kind == 1) {
+                pieces[i].fde = size;
+                pieces[i].fde_reloc = count++;
+                size += pieces[i].fde_size;
+            }
+        add(Frame, frame_name + 5, SHT_PROGBITS, SHF_ALLOC, size, 8);
+        add(FrameRel, frame_name, SHT_RELA, SHF_INFO_LINK, count * sizeof(Elf64_Rela), 8,
+            sizeof(Elf64_Rela), Sym, Frame);
+        cfi::cie(out->address(Frame));
     }
     for (U j = 0; j < names_size; j++)
         out->address(Names)[j] = names[j];
@@ -130,13 +146,19 @@ __global__ void write_object(Image x, const SectionPiece *pieces, const F *code,
                 reinterpret_cast<const unsigned char *>(x.p + d.body)[j];
         return;
     }
+    if (!threadIdx.x && x.h().magic == Typed) {
+        cfi::record(out->address(Frame) + s.fde, x, d, s, code + d.first);
+        auto &rel = reinterpret_cast<Elf64_Rela *>(out->address(FrameRel))[s.fde_reloc];
+        rel.r_offset = s.fde + 8;
+        rel.r_info = ELF64_R_INFO(Wide(id + 1), R_AARCH64_PREL32);
+    }
     auto *dest = reinterpret_cast<U *>(out->address(Text) + s.offset);
     auto *records = reinterpret_cast<Elf64_Rela *>(out->address(Rel)) + s.reloc;
     for (U pc = threadIdx.x; pc < d.count; pc += blockDim.x) {
         const auto &f = code[d.first + pc];
         const auto &ins = x.ins(d, pc);
         U branches = ins.op == Branch ? 2 : U(ins.op == Goto || ins.op == Call ||
-                                              (ins.op == Assert && x.h().magic == Memory));
+                                              (ins.op == Assert && memory_mode(x.h().magic)));
         for (U j = 0; j < f.n; j++) {
             U word = f.words[j];
             if (j >= f.n - branches) {

@@ -87,7 +87,7 @@ inline size_t validate(Image x, size_t len) {
     if (len < 6)
         fail("short header");
     const auto &h = x.h();
-    if ((h.magic != Stock && h.magic != Early && h.magic != Memory) || h.words != len || !h.items || h.items > 8192 ||
+    if ((h.magic != Stock && h.magic != Early && !memory_mode(h.magic)) || h.words != len || !h.items || h.items > 8192 ||
         !h.cgus || !h.ops || h.globals > h.items || len < 6 + 12 * h.items)
         fail("bad header");
     size_t cursor = 6 + 12 * h.items, ops = 0;
@@ -97,12 +97,12 @@ inline size_t validate(Image x, size_t len) {
             (reinterpret_cast<const char *>(x.p + cursor))[d.length - 1])
             fail("bad symbol");
         cursor += (Wide(d.length) + 3) / 4;
-        if (d.kind == 3 && h.magic == Memory) {
+        if (d.kind == 3 && memory_mode(h.magic)) {
             if (i < h.globals || d.count || d.first != 1) fail("bad import");
             continue;
         }
         if (d.kind == 2) {
-            if (d.locals && (h.magic != Memory || d.locals > h.items ||
+            if (d.locals && (!memory_mode(h.magic) || d.locals > h.items ||
                              x.item(d.locals - 1).kind != 2 || Wide(d.argc) + 8 > d.count))
                 fail("bad data relocation");
             if (d.body != cursor || !d.count || !d.first || d.first > 4096 ||
@@ -114,15 +114,15 @@ inline size_t validate(Image x, size_t len) {
             continue;
         }
         if (d.kind != 1 || d.first != ops || d.types != cursor || d.locals <= d.argc ||
-            d.argc > 3 || d.locals > (h.magic == Memory ? 1024 : 250) ||
+            d.argc > 3 || d.locals > (memory_mode(h.magic) ? 1024 : 250) ||
             d.blocks < cursor + d.locals || (d.blocks - cursor - d.locals) % 6 ||
-            (h.magic != Memory && d.blocks != cursor + d.locals) || !d.nblocks ||
+            (!memory_mode(h.magic) && d.blocks != cursor + d.locals) || !d.nblocks ||
             d.nblocks > d.count || d.body != Wide(d.blocks) + d.nblocks ||
             d.body + 20ull * d.count > len || x.p[d.blocks] != 0)
             fail("bad function shape");
         cursor = d.body + 20ull * d.count;
         ops += d.count;
-        if (h.magic == Memory) {
+        if (memory_mode(h.magic)) {
             validate_memory(x, d);
             continue;
         }
@@ -172,7 +172,10 @@ inline size_t validate(Image x, size_t len) {
     if (cursor != len || ops != h.ops)
         fail("inconsistent image length");
     // Bounds for code, symbols, alignment, data, strings and relocations.
-    return 8192 + len * 4 + h.items * size_t(4096 + 128) + ops * (h.magic == Memory ? 768 + 16 * 24 : 192 + 6 * 24);
+    // Include a CIE, per-function FDE, PREL32 and up to one epilogue per op.
+    size_t unwind = h.magic == Typed ? 256 * h.items + 128 * ops : 0;
+    return 8192 + len * 4 + h.items * size_t(4096 + 128) + unwind +
+           ops * (memory_mode(h.magic) ? 768 + 16 * 24 : 192 + 6 * 24);
 }
 inline Wide digest(const void *ptr, size_t n) {
     const auto *p = (const unsigned char *)ptr;

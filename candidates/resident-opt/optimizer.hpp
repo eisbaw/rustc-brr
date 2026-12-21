@@ -4,7 +4,11 @@
 // Counts accompany the final object only. No intermediate host decisions.
 struct Counts {
     U folded, copies, branches, proved, rejected, unreachable, dead, fallthrough;
-    U locals, packed, blocks, removed_blocks;
+    U locals, packed, blocks;
+    union {
+        U removed_blocks;
+        U reductions; // GPU4
+    };
 };
 __device__ U arity(const Ins &s) {
     if (s.op == Call)

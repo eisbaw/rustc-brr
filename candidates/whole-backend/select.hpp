@@ -241,6 +241,7 @@ template <U Words, U Relocs> struct BasicFragment {
 using Fragment = BasicFragment<48, 6>;
 struct SectionPiece {
     U offset, size, reloc, count, name;
+    U frame, saved, fde, fde_size, fde_reloc;
 };
 template <class F> __device__ void finish_offsets(U id, const Item &d, F *f, SectionPiece *layout) {
     __syncthreads();

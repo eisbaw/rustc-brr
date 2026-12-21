@@ -42,7 +42,7 @@ struct Scan {
         block.kill[l >> 5] |= 1u << (l & 31);
     }
     __device__ void place(const Arg &a, U flag = 0, bool write = false) {
-        if (a.tag < 8)
+        if (a.tag != 8 && a.tag != 9)
             return;
         if (a.c)
             use(a.c - 1);

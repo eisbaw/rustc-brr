@@ -198,14 +198,14 @@ fn main() {{
     return client
 
 
-def timings(binaries):
+def timings(binaries, modes=MODES):
     rng = random.Random(SEED)
-    orders = [rng.sample(MODES, len(MODES)) for _ in range(5)]
+    orders = [rng.sample(modes, len(modes)) for _ in range(5)]
     orders += [p[::-1] for p in orders]
     rng.shuffle(orders)
     expected = None
     samples = []
-    for order in [MODES, *orders]:
+    for order in [modes, *orders]:
         row = {}
         for mode in order:
             value, ns = map(int, subprocess.check_output([binaries[mode]], timeout=30).split())
@@ -216,7 +216,7 @@ def timings(binaries):
         samples.append(row)
     warmup = samples.pop(0)
     ratios = {}
-    for mode in MODES[:-1]:
+    for mode in modes[:-1]:
         rel = [s["gpu"] / s[mode] for s in samples]
         ci = sorted(statistics.median(rng.choices(rel, k=len(rel))) for _ in range(10000))
         ratios[mode] = [statistics.median(rel), ci[250], ci[9749]]

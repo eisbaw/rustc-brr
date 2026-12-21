@@ -1,6 +1,6 @@
 #include "object.hpp"
 #include "../whole-memory/select.hpp"
-#include "../resident-opt/optimizer.hpp"
+#include "../typed-mir/optimize.hpp"
 #include <cuda_runtime.h>
 
 #define CUDA(expr)                                                                                 \
@@ -49,15 +49,15 @@ int main(int argc, char **argv) {
     bool regalloc = !getenv("GPU_STACK_ONLY");
     auto *live = regalloc ? device<alloc::Block>(h.ops) : nullptr;
     auto *pieces = device<SectionPiece>(h.items);
-    bool memory = h.magic == Memory;
+    bool memory = memory_mode(h.magic), typed = h.magic == Typed;
     auto *code =
         device<unsigned char>(h.ops * (memory ? sizeof(MemoryFragment) : sizeof(Fragment)));
     auto *output = reinterpret_cast<Object *>(device<unsigned char>(capacity));
     unsigned char *reply = nullptr, *mapped = nullptr;
-    bool early = h.magic == Early;
+    bool early = h.magic == Early || typed;
     U plan_threads = getenv("GPU_SERIAL_PLAN") ? 1 : LayoutThreads;
     Counts *counts = early ? device<Counts>(1) : nullptr;
-    Flow *space = early ? device<Flow>(h.ops) : nullptr;
+    Flow *space = h.magic == Early ? device<Flow>(h.ops) : nullptr;
     size_t counters = early ? sizeof(Counts) : 0;
     if (early)
         CUDA(cudaMemset(counts, 0, counters));
@@ -70,7 +70,10 @@ int main(int argc, char **argv) {
     CUDA(cudaEventRecord(ev[0]));
     CUDA(cudaMemcpy(input, words.data(), bytes, cudaMemcpyHostToDevice));
     CUDA(cudaEventRecord(ev[1]));
-    if (early) {
+    if (typed && !getenv("GPU_TYPED_NO_OPT")) {
+        typed::optimize<<<h.items, 128>>>(input, counts);
+        CUDA(cudaGetLastError());
+    } else if (h.magic == Early) {
         optimize<<<h.items, 128>>>(input, space, counts);
         CUDA(cudaGetLastError());
     }
@@ -102,7 +105,8 @@ int main(int argc, char **argv) {
     for (auto &e : ev)
         CUDA(cudaEventDestroy(e));
     if (early) {
-        CUDA(cudaFree(space));
+        if (space)
+            CUDA(cudaFree(space));
         CUDA(cudaFree(counts));
     }
     if (live)
@@ -125,11 +129,11 @@ int main(int argc, char **argv) {
             "GPU whole cgus=%u items=%u ops=%u grid=%u threads=128 upload=%zu reserved=%zu "
             "readback=%zu elf=%u plan_threads=%u folded=%u copies=%u branches=%u proved=%u "
             "dead=%u unreachable=%u fallthrough=%u locals=%u packed=%u blocks=%u "
-            "removed_blocks=%u regalloc=%u times_ms=%.6f,%.6f,%.6f,%.6f,%.6f,%.6f\n",
+            "removed_blocks=%u reductions=%u regalloc=%u times_ms=%.6f,%.6f,%.6f,%.6f,%.6f,%.6f\n",
             h.cgus, h.items, h.ops, h.items, bytes, capacity, obj->size + 8 + counters, obj->size,
             plan_threads, stats.folded, stats.copies, stats.branches, stats.proved, stats.dead,
             stats.unreachable, stats.fallthrough, stats.locals, stats.packed, stats.blocks,
-            stats.removed_blocks, unsigned(regalloc), ms[0], ms[1], ms[2], ms[3], ms[4], ms[5]);
+            typed ? 0u : stats.removed_blocks, typed ? stats.reductions : 0u, unsigned(regalloc), ms[0], ms[1], ms[2], ms[3], ms[4], ms[5]);
     if (fwrite(&obj->header, 1, obj->size, stdout) != obj->size ||
         fwrite(receipt, sizeof(receipt), 1, stdout) != 1 || fflush(stdout))
         fail("output failed");

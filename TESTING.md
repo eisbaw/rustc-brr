@@ -62,9 +62,10 @@ The [historical Cargo experiment](candidates/integrated/README.md) at
 that revision and policy only. The [whole backend](candidates/whole-backend/README.md),
 [earlier MIR pipeline](candidates/resident-opt/README.md) and
 [stateful backend](candidates/whole-memory/README.md) now operate on whole
-libraries. The optimizer and stateful modes currently use different MIR
-boundaries. On GX10 in the prepared Nix shell run `just whole-check whole-backend`
-then `just resident-opt whole-memory`. See the
+libraries. The original optimizer and stateful modes use different MIR
+boundaries. [GPU4](candidates/typed-mir/README.md) combines both at the early
+cut and checks unwinding. On GX10 in the prepared Nix shell run `just whole-check whole-backend`
+then `just resident-opt whole-memory typed-mir`. See the
 [setup instructions](README.md#run-the-whole-crate-checks) for prerequisites. Keep the Cargo profile
 override for Unicode and the abort-only Adler case out of the frozen suite.
 

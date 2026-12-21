@@ -231,3 +231,8 @@ whole-check: whole-worker
 [group('benchmarks')]
 whole-regalloc: whole-worker
     python3 candidates/whole-regalloc/measure.py
+
+# Check early typed MIR, unwind and native runtime against release LLVM on GX10.
+[group('benchmarks')]
+typed-mir: whole-worker
+    python3 candidates/typed-mir/check_typed.py
