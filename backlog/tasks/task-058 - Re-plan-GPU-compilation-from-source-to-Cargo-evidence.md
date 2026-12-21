@@ -4,7 +4,7 @@ title: Re-plan GPU compilation from source-to-Cargo evidence
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:41:00Z'
-updated_date: '2026-12-21T17:38:00Z'
+updated_date: '2026-12-21T19:23:00Z'
 labels:
   - wave4
   - whole-crate
@@ -31,4 +31,6 @@ Planning only. Write no implementation. Re-invoke phase2-backlog-snowball with P
 
 <!-- SECTION:NOTES:BEGIN -->
 New user steering during TASK-055.02. Full port of all rustc from CPU to GPU, no individual function offloads. Include results of TASK-059, update PRD.md and RESEARCH.md for this product target. Whole compiler parity, actual pinned compiler execution, no host semantic queries, device-parallel scheduling and 2× remain the goals. Plan from concrete remaining gaps.
+
+User direction supersedes earlier plans. No further work on interpretation. The only active Wasm route is a native JIT for whole rustc. Include TASK-062 outcomes and E-5b056ec5 on the direct source test, which showed 16.47× vs pristine materialized rustc and 1.108× vs the same compiler on CPU. Keep the two attribution questions separate.
 <!-- SECTION:NOTES:END -->

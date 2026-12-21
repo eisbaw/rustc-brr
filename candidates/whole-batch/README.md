@@ -120,8 +120,8 @@ peak RSS, shared pages and device reservations can overlap on GB10.
 
 All stress results are outside the five-package suite. The direct-source
 object path cannot substitute for Cargo metadata or arbitrary Rust. The
-strata have different input representations and costs. No flat CPU
-algorithm reference is available for these compiler configurations.
+strata have different input representations and costs. The original
+run predates the [CPU control](../source-flat-cpu/README.md) for SRC1.
 
 ## GX10 evidence
 
@@ -141,6 +141,37 @@ took 39.97 ms warm versus 653.52 ms for stock with materialized exports,
 lifetime. Startup took 309.46 ms separately. One cold source group
 including the worker took 486.89 ms. The intervals use ten paired trials
 and a 95% bootstrap.
+
+### How much of the 16× came from using a GPU?
+
+The [GX10 repeat on fork `7fbfed3f1`](../../hyp/evidence/E-5b056ec5-95cb-4e51-aaa9-b307eb495874.md)
+ran the original 16 files with 512 functions each. Both services used
+the restricted source compiler and bypassed the ordinary rustc session.
+The CPU and GPU emitted byte-identical objects. A linked consumer
+called all 8,192 functions on each warmup. Each measured run had to
+reproduce those object hashes.
+
+| Warm source to 16 objects | Median wall time | Paired speedup over pristine rustc |
+| --- | ---: | ---: |
+| Pristine rustc with materialized exports | 646.76 ms | 1.00× |
+| Restricted compiler on CPU | 44.14 ms | 14.81× |
+| Restricted compiler on GPU | 39.14 ms | 16.47× |
+
+Switching the restricted compiler from CPU to GPU gave **1.11×**
+[1.09, 1.14] across ten paired blocks. The median paired saving was
+4.27 ms. Excluded startup cost 288.57 ms on GPU and 1.60 ms on CPU.
+The linked experimental consumer was 4,182,472 bytes versus 2,218,032
+with pristine rustc. This test excludes Cargo, metadata and linking.
+In a [separate generated Cargo test](../../hyp/evidence/E-35ad31e2-8718-41b0-af00-5fda7bb2a31d.md)
+the warm CPU/GPU ratio was 1.022× [0.994, 1.041]. The CPU won cold.
+
+To repeat with the pinned release setup and both workers built, run
+from the project root on GX10. The Hyp asset contains the exact command
+input used in the repeat.
+
+```sh
+nix-shell --run 'python3 -Bu -c "import sys;program=sys.stdin.read();exec(program)"' < hyp/assets/ee7082c70abfb50f68f4267afa36abb4b7af4b7e03a01e91dc5effec067e0b9c
+```
 
 ### Earlier run
 

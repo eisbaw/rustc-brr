@@ -4,7 +4,7 @@ title: Harden source compilation, metadata and concurrent native publication
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:41:00Z'
-updated_date: '2026-12-21T19:10:00Z'
+updated_date: '2026-12-21T19:23:00Z'
 labels:
   - wave4
   - whole-crate
@@ -62,4 +62,6 @@ TASK-060 hardening. The resident WASI compiler currently mounts only RUSTC_ICE=0
 TASK-060 review. Extend the ledger to Cargo’s top-level release executable and test its substitution while the hashed release/deps executable remains intact. Test real launcher identity replacement under an isolated manifest and establish that no stale Cargo product can be reused after a compiler change. The current checks compare fingerprints, run the CPU launcher negative with a fresh output, and audit release/deps.
 
 GX10 just resident-cargo graph rebuilt the CUDA executable to eb857a97 from bb053768 using the same Wasm guest e635ed00. Only the worker digest changed in the compiler identity map. The target key correctly switched from 0ac154f0 to e65cb997. Investigate native launcher binary reproducibility and verify the full stale-object replacement case with a prior target in place.
+
+User ended interpreter work after the concurrency diagnostic. Do not spend resources on interpreter regressions, VM changes, or VM measurements. Supersede interpreter-specific follow-ups from 059 and 060. Apply relevant concerns to the native JIT or other native candidates only. Preserve disclosed limitations of retired paths.
 <!-- SECTION:NOTES:END -->
