@@ -224,7 +224,7 @@ def execute(rlib, client):
     return output
 
 
-def profile(record, info, *, early=False, memory=False, hir=False, instances=False):
+def profile(record, info, *, early=False, memory=False, hir=False, instances=False, wide=False):
     report = record / "profile"
     report.mkdir()
     run(report, ["nsys", "profile", "--trace=cuda", "--sample=none", "--cpuctxsw=none",
@@ -243,6 +243,8 @@ def profile(record, info, *, early=False, memory=False, hir=False, instances=Fal
     kernels = ["lower_memory" if memory else "lower", "plan", "write_object", "publish"]
     if early:
         kernels.insert(0, "optimize")
+    if wide:
+        kernels[:1] = ["simplify", "lower_wide"]
     if instances:
         kernels[:0] = ["discover", "specialize", "check_typed"]
         require([k[1:3] for k in ops[:3]] == [(1, 128), (int(info["items"]), 128),
@@ -252,7 +254,7 @@ def profile(record, info, *, early=False, memory=False, hir=False, instances=Fal
         require(ops and ops[0][1:3] == ((int(info["items"]) + 63) // 64, 64), ops)
     require([row[0] for row in ops] == kernels, ops)
     for kernel, grid, threads, _ in ops:
-        if kernel in ("optimize", "lower", "lower_memory", "write_object"):
+        if kernel in ("optimize", "simplify", "lower", "lower_memory", "lower_wide", "write_object"):
             require((grid, threads) == (int(info["items"]), 128), ops)
         if kernel == "plan":
             require((grid, threads) == (1, 128), ops)

@@ -4,6 +4,7 @@
 #include <cuda_runtime.h>
 #include "../whole-hir/compile.hpp"
 #include "../whole-instances/specialize.hpp"
+#include "../whole-lexer/compile.hpp"
 
 #define CUDA(expr)                                                                                 \
     do {                                                                                           \
@@ -66,7 +67,9 @@ int main(int argc, char **argv) {
     const Wide request = digest(words.data(), bytes);
     instances::Key *keys = nullptr;
     U scratch = 0;
-    size_t capacity = instantiate ? instances::validate({words.data()}, scratch) :
+    bool wide_mir = h.magic == WideMir;
+    size_t capacity = wide_mir ? wide::validate({words.data()}) :
+                      instantiate ? instances::validate({words.data()}, scratch) :
                       from_hir ? hir::validate({words.data()}) : validate({words.data()}, words.size());
     auto *input = device<U>(from_hir ? hir::words(h) : h.words + scratch);
     U *upload = from_hir ? input + hir::prefix(h.items) : input;
@@ -94,9 +97,9 @@ int main(int argc, char **argv) {
     }
     Image image{input, error};
     bool regalloc = !getenv("GPU_STACK_ONLY");
-    auto *live = regalloc ? device<alloc::Block>(h.ops) : nullptr;
+    auto *live = regalloc && !wide_mir ? device<alloc::Block>(h.ops) : nullptr;
     auto *pieces = device<SectionPiece>(h.items);
-    bool memory = memory_mode(h.magic), typed = h.magic == Typed;
+    bool memory = memory_mode(h.magic), typed = h.magic == Typed || wide_mir;
     auto *code =
         device<unsigned char>(h.ops * (memory ? sizeof(MemoryFragment) : sizeof(Fragment)));
     auto *output = reinterpret_cast<Object *>(device<unsigned char>(capacity));
@@ -133,7 +136,10 @@ int main(int argc, char **argv) {
         CUDA(cudaGetLastError());
         CUDA(cudaEventRecord(lowered));
     }
-    if (typed && !getenv("GPU_TYPED_NO_OPT")) {
+    if (wide_mir && !getenv("GPU_TYPED_NO_OPT")) {
+        wide::simplify<<<h.items, 128>>>(image, input, counts);
+        CUDA(cudaGetLastError());
+    } else if (typed && !getenv("GPU_TYPED_NO_OPT")) {
         typed::optimize<<<h.items, 128>>>(image, input, counts);
         CUDA(cudaGetLastError());
     } else if (h.magic == Early) {
@@ -141,9 +147,10 @@ int main(int argc, char **argv) {
         CUDA(cudaGetLastError());
     }
     CUDA(cudaEventRecord(ev[2]));
-    if (memory)
-        lower_memory<<<h.items, 128>>>(image, reinterpret_cast<MemoryFragment *>(code), pieces,
-                                       live);
+    if (wide_mir)
+        wide::lower_wide<<<h.items, 128>>>(image, reinterpret_cast<MemoryFragment *>(code), pieces, regalloc);
+    else if (memory)
+        lower_memory<<<h.items, 128>>>(image, reinterpret_cast<MemoryFragment *>(code), pieces, live);
     else
         lower<<<h.items, 128>>>(image, reinterpret_cast<Fragment *>(code), pieces, live);
     CUDA(cudaGetLastError());

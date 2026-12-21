@@ -1,0 +1,221 @@
+#pragma once
+#include "../whole-memory/select.hpp"
+#include <algorithm>
+
+namespace wide {
+enum : U {
+    Discriminant = 29,
+    Unsize,
+    Not,
+    CheckedAdd,
+    Zero,
+    Switch,
+    Check,
+    Drop,
+    Distance,
+    CompareBytes,
+    ExactDiv,
+    Minimum,
+    Invoke
+};
+constexpr U Indirect = 65535;
+__host__ __device__ inline const Field &part(Image x, U at, U i) {
+    return reinterpret_cast<const Field *>(x.p + at)[i];
+}
+__host__ __device__ inline bool intrinsic(U op) { return op >= Distance && op <= Minimum; }
+
+// Trusted compiler supplies semantic facts. Check shapes and all indices
+// before launching any kernels, including variable-size side tables.
+inline size_t validate(Image x) {
+    auto h = x.h();
+    constexpr U start = WideMap + 512;
+    if (!h.items || h.items > 512 || h.words < start || !h.ops || !h.cgus || h.globals > h.items)
+        fail("wide envelope");
+    // MIR words are rewritten in place. No other function, block map,
+    // symbol or variable-length descriptor may alias mutable storage.
+    std::vector<std::pair<U, U>> bodies;
+    for (U i = 0; i < h.items; ++i) {
+        auto &f = x.item(i);
+        if (f.kind != 1)
+            continue;
+        if (f.body < start || f.body + 20ull * f.count > h.words ||
+            (!bodies.empty() && bodies.back().second > f.body))
+            fail("wide body extent");
+        bodies.emplace_back(f.body, f.body + 20 * f.count);
+    }
+    auto range = [&](U at, Wide n) {
+        if (at < start || at + n > h.words)
+            fail("wide image index");
+        auto after = std::lower_bound(bodies.begin(), bodies.end(), at,
+                                      [](auto pair, U k) { return pair.second <= k; });
+        if (n && after != bodies.end() && after->first < at + n)
+            fail("wide mutable alias");
+    };
+    auto key = [&](U i) {
+        if (i >= h.items || wide_symbol(x, i) >= h.items)
+            fail("wide symbol");
+        return wide_symbol(x, i);
+    };
+    Wide ops = 0, extra = 0;
+    for (U i = 0; i < h.items; i++) {
+        key(i);
+        auto &f = x.item(i);
+        range(f.name, (Wide(f.length) + 3) / 4);
+        if (f.length < 2 || reinterpret_cast<const char *>(x.p + f.name)[f.length - 1] ||
+            f.visibility > 3)
+            fail("wide symbol name");
+        extra += f.length;
+        if (f.kind == 3) {
+            if (f.count || f.first != 1 || i < h.globals)
+                fail("wide import");
+            continue;
+        }
+        if (f.kind == 2) {
+            range(f.body, (Wide(f.count) + 3) / 4);
+            range(f.argc, 4ull * f.locals);
+            if (!f.first || f.first > 4096 || (f.first & (f.first - 1)) || i >= h.globals)
+                fail("wide data descriptor");
+            for (U j = 0; j < f.locals; ++j) {
+                auto p = x.p + f.argc + 4 * j;
+                if (Wide(p[0]) + 8 > f.count)
+                    fail("wide data relocation");
+                key(p[1]);
+            }
+            extra += Wide(f.count) + f.locals * 24ull;
+            continue;
+        }
+        if (f.kind != 1 || f.first != ops || !f.count || !f.locals || f.locals > 1024 ||
+            !f.nblocks || f.nblocks > 1024 || f.nblocks > f.count)
+            fail("wide function");
+        ops += f.count;
+        range(f.types, f.locals + 2);
+        range(f.blocks, f.nblocks);
+        U space = 0;
+        for (U j = 0; j < f.locals; j++) {
+            U t = local_type(x, f, j), a = alignment_of(t);
+            if (!a || a > 16 || (a & (a - 1)) || size_of(t) > 128)
+                fail("wide layout");
+            space += size_of(t) + a;
+        }
+        if (space > 32768)
+            fail("wide frame");
+        auto operand = [&](Arg a) {
+            if (bytes(a) > 128)
+                fail("wide operand");
+            switch (a.tag) {
+            case 0:
+                if (a.a || a.b || a.c || a.d)
+                    fail("wide sentinel");
+                break;
+            case 1:
+                if (bytes(a) > 8)
+                    fail("wide literal width");
+                break;
+            case 2:
+            case 3:
+                key(a.a);
+                break;
+            case 8:
+            case 9:
+                if (a.a >= f.locals || a.c > f.locals)
+                    fail("wide place");
+                break;
+            default:
+                fail("wide tag");
+            }
+        };
+        auto place = [](Arg a) {
+            if (a.tag != 8 && a.tag != 9)
+                fail("wide place required");
+        };
+        auto fields = [&](U at, U count, bool incoming = false) {
+            if (count > 16)
+                fail("wide argument count");
+            range(at, 6ull * count);
+            for (U k = 0; k < count; k++) {
+                auto v = part(x, at, k);
+                operand(v.value);
+                if (incoming && v.offset)
+                    place(v.value);
+            }
+        };
+        fields(x.p[f.types + f.locals + 1], f.argc, true);
+        auto block = [&](U j) {
+            if (j >= f.nblocks)
+                fail("wide CFG edge");
+        };
+        for (U j = 0; j < f.nblocks; j++) {
+            U pc = x.p[f.blocks + j];
+            if (pc >= f.count || (!j ? pc != 0 : pc <= x.p[f.blocks + j - 1]))
+                fail("wide block order");
+        }
+        for (U j = 0; j < f.count; j++) {
+            auto &s = x.ins(f, j);
+            if (!s.op || s.op > Invoke || s.op == Call || s.op == Assert || s.op == Branch ||
+                s.op == Panic)
+                fail("wide operation");
+            operand(s.args[0]);
+            if (s.op != Check && s.op != Invoke)
+                operand(s.args[1]);
+            operand(s.args[2]);
+            if (s.op == Address || s.op == Drop || s.op == Discriminant)
+                place(s.args[0]);
+            if (s.op < Return || (s.op >= Aggregate && s.op <= Zero) || s.op >= Distance)
+                place(s.args[2]);
+            if (s.op == CheckedAdd && s.other >= bytes(s.args[2]))
+                fail("wide overflow flag");
+            if (s.op == Aggregate) {
+                fields(s.aux, s.width);
+                U total = 0;
+                for (U k = 0; k < s.width; k++) {
+                    auto v = part(x, s.aux, k);
+                    total += bytes(v.value);
+                    if (Wide(v.offset) + bytes(v.value) > bytes(s.args[2]) || total > 128)
+                        fail("wide aggregate bounds");
+                }
+            }
+            if (s.op == Discriminant || (s.op == Aggregate && s.other)) {
+                U at = s.op == Discriminant ? s.aux : s.other;
+                range(at, 8);
+                if (x.p[at] > 2 || (x.p[at] && (!scalar(x.p[at + 2]) ||
+                                                Wide(x.p[at + 1]) + x.p[at + 2] >
+                                                    bytes(s.args[s.op == Discriminant ? 0 : 2]))))
+                    fail("wide tag layout");
+            }
+            if (s.op == Goto || s.op >= Switch) {
+                if (s.op != Invoke || s.aux != ~0u)
+                    block(s.aux);
+            }
+            if (s.op == Switch) {
+                if (s.width > 32)
+                    fail("wide switch");
+                range(s.other, 3ull * s.width);
+                for (U k = 0; k < s.width; k++)
+                    block(x.p[s.other + 3 * k + 2]);
+            }
+            if (s.op == Check || s.op == Invoke || s.op == Drop) {
+                if (x.item(key(s.other)).kind == 2)
+                    fail("wide target");
+                if (s.op != Drop) {
+                    fields(s.args[1].tag, s.width);
+                    for (U k = 0; k < s.width; k++) {
+                        auto v = part(x, s.args[1].tag, k);
+                        if (v.offset == Indirect &&
+                            (s.op == Check ||
+                             (v.value.tag != 3 && v.value.tag != 8 && v.value.tag != 9)))
+                            fail("wide indirect argument");
+                    }
+                }
+            }
+            if (intrinsic(s.op)) {
+                if (s.width != (s.op == CompareBytes ? 3 : 2))
+                    fail("wide intrinsic");
+                fields(s.other, s.width);
+            }
+        }
+    }
+    if (ops != h.ops || ops > 120000 || extra > 64ull * 1024 * 1024)
+        fail("wide capacity");
+    return (extra + 8192 + h.items * 4608 + ops * (1024 + 16 * 24 + 128) + 7) & ~7ull;
+}
+} // namespace wide

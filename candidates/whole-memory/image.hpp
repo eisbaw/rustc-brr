@@ -4,7 +4,10 @@
 // Place operands retain MIR indices through instruction selection.
 constexpr U Memory = 0x33555047u;
 constexpr U Typed = 0x34555047u;
-__host__ __device__ inline bool memory_mode(U magic) { return magic == Memory || magic == Typed; }
+constexpr U WideMir = 0x37555047u;
+constexpr U WideMap = 6 + 512 * 12;
+__host__ __device__ inline U wide_symbol(Image x, U i) { return x.p[WideMap + i]; }
+__host__ __device__ inline bool memory_mode(U magic) { return magic == Memory || magic == Typed || magic == WideMir; }
 constexpr U Reciprocal = ~0u; // internal device-only division hint
 enum MemoryOp : U { Aggregate = 24, Address, Offset, Metadata, Panic };
 struct Field {

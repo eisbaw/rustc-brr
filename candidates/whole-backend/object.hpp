@@ -62,7 +62,7 @@ __global__ void plan(Image x, SectionPiece *pieces, Object *out) {
     e.e_ehsize = e.e_shoff = sizeof(e);
     e.e_shentsize = sizeof(Elf64_Shdr);
     bool memory = memory_mode(x.h().magic);
-    bool typed = x.h().magic == Typed;
+    bool typed = (x.h().magic == Typed || x.h().magic == WideMir);
     e.e_shnum = typed ? N : memory ? Frame : DataRel;
     e.e_shstrndx = Names;
     const char names[] = "\0.text\0.rodata\0.rela.text\0.symtab\0.strtab\0.shstrtab\0.rela.data.rel.ro\0.rela.eh_frame";
@@ -94,8 +94,10 @@ __global__ void plan(Image x, SectionPiece *pieces, Object *out) {
     if (memory) {
         U count = 0;
         for (U i = 0; i < x.h().items; ++i)
-            if (x.item(i).kind == 2 && x.item(i).locals)
-                pieces[i].reloc = count++;
+            if (x.item(i).kind == 2 && x.item(i).locals) {
+                pieces[i].reloc = count;
+                count += x.h().magic == WideMir ? x.item(i).locals : 1;
+            }
         add(DataRel, 52, SHT_RELA, SHF_INFO_LINK, count * sizeof(Elf64_Rela), 8,
             sizeof(Elf64_Rela), Sym, Data);
     }
@@ -138,7 +140,15 @@ __global__ void write_object(Image x, const SectionPiece *pieces, const F *code,
         out->address(Str)[s.name + j] = reinterpret_cast<const unsigned char *>(x.p + d.name)[j];
     if (d.kind == 3) return;
     if (d.kind == 2) {
-        if (!threadIdx.x && d.locals) {
+        if (x.h().magic == WideMir) {
+            for (U j = threadIdx.x; j < d.locals; j += blockDim.x) {
+                auto p = x.p + d.argc + 4 * j;
+                auto &r = reinterpret_cast<Elf64_Rela *>(out->address(DataRel))[s.reloc + j];
+                r.r_offset = s.offset + p[0];
+                r.r_info = ELF64_R_INFO(Wide(wide_symbol(x, p[1]) + 1), R_AARCH64_ABS64);
+                r.r_addend = Wide(p[2]) | (Wide(p[3]) << 32);
+            }
+        } else if (!threadIdx.x && d.locals) {
             auto &rel = reinterpret_cast<Elf64_Rela *>(out->address(DataRel))[s.reloc];
             rel.r_offset = s.offset + d.argc;
             rel.r_info = ELF64_R_INFO(Wide(d.locals), R_AARCH64_ABS64);
@@ -148,7 +158,7 @@ __global__ void write_object(Image x, const SectionPiece *pieces, const F *code,
                 reinterpret_cast<const unsigned char *>(x.p + d.body)[j];
         return;
     }
-    if (!threadIdx.x && x.h().magic == Typed) {
+    if (!threadIdx.x && (x.h().magic == Typed || x.h().magic == WideMir)) {
         cfi::record(out->address(Frame) + s.fde, x, d, s, code + d.first);
         auto &rel = reinterpret_cast<Elf64_Rela *>(out->address(FrameRel))[s.fde_reloc];
         rel.r_offset = s.fde + 8;
@@ -163,7 +173,10 @@ __global__ void write_object(Image x, const SectionPiece *pieces, const F *code,
                                               (ins.op == Assert && memory_mode(x.h().magic)));
         for (U j = 0; j < f.n; j++) {
             U word = f.words[j];
-            if (j >= f.n - branches) {
+            // Wide SwitchInt fragments carry any number of branch fixups.
+            bool wide = x.h().magic == WideMir;
+            if (wide ? (word >> 24) == 0xfe : j >= f.n - branches) {
+                if (wide) word &= 0xffffff;
                 const auto &target = code[d.first + x.p[d.blocks + word]];
                 word = 0x14000000 | ((target.offset + target.entry - f.offset - j) & 0x03ffffff);
             }

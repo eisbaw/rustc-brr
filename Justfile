@@ -246,3 +246,8 @@ whole-hir: whole-worker
 [group('benchmarks')]
 whole-instances: whole-worker
     python3 candidates/whole-instances/check_instances.py
+
+# Compile the complete frozen lexer and check native behavior and unwind on GX10.
+[group('benchmarks')]
+whole-lexer: whole-worker
+    python3 candidates/whole-lexer/check_lexer.py

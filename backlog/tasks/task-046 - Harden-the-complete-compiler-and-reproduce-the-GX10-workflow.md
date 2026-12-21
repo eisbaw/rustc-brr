@@ -4,7 +4,7 @@ title: Harden the complete compiler and reproduce the GX10 workflow
 status: To Do
 assignee: []
 created_date: '2026-12-21T00:25:00Z'
-updated_date: '2026-12-21T08:21:00Z'
+updated_date: '2026-12-21T08:40:00Z'
 labels:
   - wave3
   - whole-crate
@@ -41,4 +41,10 @@ From TASK-044 nested review. Validate HIR declared signatures before tcx.symbol_
 TASK-044 HIR parent review. Add direct overlapping sibling &mut arguments (device code 5) and a separate valid two-phase reborrow like take(p,*p) currently rejected by a conservative reservation mask. Keep kernel check_lower_ms nested in times_ms interval 2, not added to it.
 
 TASK-040 parent review. Explicitly reject duplicate GPU6 (family,substs) keys and mutate one. Validate standalone and batch specialization with malformed facts. Include actual monomorphization_collector_graph_walk and partition_and_assert_distinct_symbols in captured driver host filter. Signed tag widening requires explicit rejection or correct sign extension.
+
+TASK-041 nested review. Confirm unsized trait-object upcast rejection. wide.rs:303–307 (_, ty::Dynamic(..)) includes dyn Sub → dyn Super and invokes tcx.vtable_allocation((s,...)), which asserts layout.is_sized at rustc_middle/src/ty/vtable.rs:106. Guard (_, ty::Dynamic(traits, ..)) if layout(tcx,s)?.is_sized() or support upcasting. Test unsupported cleanup including core::hint::black_box(123u32) in Drop, arbitrary destination (*_ptr) = pure_helper() must not be elided. Preserve explicit width/float ABI, Cast RegKind and SwitchInt guards.
+
+TASK-041 parent QA. Reconcile all data relocation offsets, remapped symbols and addends with captured indexed requests beyond counting ABS64 and checking import names. Mutate a valid in-range target or addend to prove the gate. Verify outgoing ABI register pair limits and overwritten aliases.
+
+TASK-041 parent architecture. Pin panic BRK specifically at first_token/advance_token, enforce ABI shape, register count and symbol-map bijection on malformed requests, and test overlapping 16-byte raw-pointer pair assignment (wide compile.hpp:224–231 forward copy could overwrite the second source limb, MIR permits initialized scalar pair overlap at rustc_middle/src/mir/syntax.rs:333–338).
 <!-- SECTION:NOTES:END -->

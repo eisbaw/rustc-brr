@@ -4,7 +4,7 @@ title: Build the frozen compiler Cargo workload with two complete GPU dependenci
 status: To Do
 assignee: []
 created_date: '2026-12-21T00:25:00Z'
-updated_date: '2026-12-21T08:10:00Z'
+updated_date: '2026-12-21T08:41:00Z'
 labels:
   - wave3
   - whole-crate
@@ -37,4 +37,6 @@ Architecture review. Unify exact equality at driver lib.rs:235–269, gpu.rs:77�
 For invalidation keep tcx.env_var_os reads unconditionally before write_dep_info (passes.rs:513–526,746–764) and worker file dep. Local target/corpus-preflight/debug/.fingerprint/{unicode-xid,rustc_lexer}*/dep-lib-* each contain 14 bytes and no source paths, unlike bench-input. Verify actual same-target GPU→matched LLVM→GPU with unchanged selector and flags, fresh bits, both archive listings and redispatch, no cargo clean. Do not rely on registry file mtimes. For same-path worker changes use a content-addressed worker path or an explicit tracked digest env. Frozen leaf/public edits change neither registry request. For genuine stale control swap complete responses across the two crates on separate cold capture builds or replay a prior same-crate capture with different -Cmetadata outside timing. Require nonmatching request bytes, original valid receipt, driver wrong whole crate response and no installed target object. Reuse whole-hir/check_hir.py:100–112 + whole-memory/check_memory.py:61–65.
 
 Gate anchors: tools/corpus.py:31–65 empty flags and +7 leaf or +9 public edits, tools/cargo_timing.py:20,46–59 exact units. rustc_session/src/config.rs:3012 maps Cargo --crate-type lib to default Rlib. Test matched LLVM roots and traps too since unselected LLVM driver returns same None. GOT/blr and tail calls can occur. Use isolated α (3 with BIAS) and a plus combining acute (4) to separate XID start and continuation. Nsight cold Cargo traces require PID alongside correlationId across processes, union across contexts.
+
+TASK-041 fork 83f9726b2. Select RUSTC_GPU_INSTANCES=1 for both, RUSTC_GPU_WIDE=rustc_lexer for GPU7. cpu LLVM backend with both selectors still materializes native roots. Update gpu.rs RUSTC_GPU_WIDE validation so it requires membership in the multi-selector rather than whole.as_ref() == Some(&wide), while gpu/whole.rs:image dispatch remains equality with tcx.crate_name. Track env before write_dep_info. GPU7 has 86 distinct functions at 92 placements across 6 CGUs for direct release, 18 imports, 63 allocations, 28 pointers, 86 FDEs. Examples and traps in candidates/whole-lexer/check_lexer.py. Native mutation use is_id_start (direct function reachable); do not patch first_token to return zero because it returns via x8, prefer BRK with require_trap. For unchanged flags assembly metadata may differ between direct rustc and Cargo, record actual selected inventory.
 <!-- SECTION:NOTES:END -->
