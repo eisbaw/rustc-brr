@@ -4,6 +4,7 @@ title: Harden native analysis, ABI and concurrent metadata publication
 status: To Do
 assignee: []
 created_date: '2026-12-21T20:55:00Z'
+updated_date: '2026-12-21T22:07:00Z'
 labels:
   - wave5
   - research
@@ -26,3 +27,9 @@ Review the leading native compiler design and any deferred findings from TASK-05
 - [ ] #1 Check the most consequential failure at each new boundary with one focused mutation. Include hidden host work, stale early publication and invalid native results. Fix demonstrated failures and preserve residual risks.
 - [ ] #2 Audit documented commands, source ownership and timing claims. Update technical limits and link unresolved issues to evidence. Keep hardening out of other candidate screens.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+TASK-079 focused follow-up for next rustc fork build. In compiler/rustc_driver_impl/src/gpu/whole/source.rs add a distinct explanation for diagnostic 13 from the new source constant resolver and exercise an SRC1 cycle. The old direct object wrapper rejects with an unknown diagnostic. SRC2 correctly reports code 13. Recheck user-readable errors, memory limits and invalid paths. TASK-064 recorded profile-local keys and incomplete cross-thread ancestry. Do not equate projected widths with live dispatch.
+<!-- SECTION:NOTES:END -->

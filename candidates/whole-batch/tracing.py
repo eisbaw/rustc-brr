@@ -12,7 +12,8 @@ PREFIX = {
     "HIR1": ["compile", "optimize", "lower_memory"],
     "SRC5": [],
     "SRC4": ["frame", "lex_files", "resolve_modules", "lower_bundle", "optimize", "lower_memory"],
-    "SRC1": ["lex_lines", "catalog", "parse_bodies", "seal", "compile", "optimize", "lower_memory"],
+    "SRC1": ["lex_lines", "catalog", "evaluate_constants", "parse_bodies", "seal", "compile",
+             "optimize", "lower_memory"],
 }
 
 

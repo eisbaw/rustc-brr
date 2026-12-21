@@ -13,6 +13,20 @@ A [shared worker](candidates/whole-batch/README.md) runs independent requests in
 
 ## Performance candidates
 
+The [source query compiler](candidates/source-queries/README.md) resolves
+forward calls and evaluates chains of private Rust constants on the GPU.
+On eight generated libraries, clean release builds with a warm worker
+took 212 ms on GPU, 211 ms on the matched CPU implementation and 502 ms
+on stock rustc. Cold GPU time including shutdown was 633 ms. Stock
+produced a smaller and faster executable. This screen is separate from
+the five-package comparison.
+
+The [rustc query profiler](candidates/query-schedule/README.md) measures
+how much build time is available to accelerate. In a recorded schedule,
+making analysis through emission free for just `itertools` would leave
+264 ms to replace it and still halve the generic build. Doing the same
+for just `serde_core` saved zero time on the derive-json critical path.
+
 The [GX10 performance screen](candidates/performance-screen/README.md) crosses
 two ways to address compiler data with four ways to schedule translation units.
 The [pointer variant](candidates/unit-pointers/fixup.cuh) resolves device

@@ -2,7 +2,7 @@
 #include "../whole-memory/select.hpp"
 #include "../typed-mir/optimize.hpp"
 #include <cuda_runtime.h>
-#include "../whole-source/parse.hpp"
+#include "../source-queries/eval.hpp"
 #include "../whole-instances/specialize.hpp"
 #include "../source-types/instantiate.hpp"
 #include "../whole-lexer/compile.hpp"
@@ -96,7 +96,7 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
     bool from_hir = h.magic == hir::Magic || source_mode;
     source::Limits limits;
     source::Token *tokens = nullptr;
-    source::Entry *entries = nullptr;
+    source::Symbols *symbols = nullptr;
     source::Context *contexts = nullptr;
     if (bundled) {
         if (h.ops != 32) fail("bundle namespace");
@@ -116,7 +116,7 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
         }
         h = {hir::Magic, limits.tree_words, limits.items, limits.nodes, 0, 0};
         tokens = arena.device<source::Token>(limits.bytes);
-        entries = arena.device<source::Entry>(h.items);
+        if (!templates) symbols = arena.device<source::Symbols>(1);
         contexts = arena.device<source::Context>(h.items * source::Depth);
     }
     bool instantiate = h.magic == instances::Magic;
@@ -227,9 +227,11 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
             CUDA(cudaGetLastError());
             types::instantiate_source<<<1, types::Max, 0, stream>>>(raw, tokens, program, upload, contexts, limits, error);
         } else {
-            source::catalog<<<1, source::Threads, 0, stream>>>(raw, tokens, entries, upload, limits, error);
+            source::catalog<<<1, source::Threads, 0, stream>>>(raw, tokens, symbols, upload, limits, error);
             CUDA(cudaGetLastError());
-            source::parse_bodies<<<(h.items + 63) / 64, 64, 0, stream>>>(raw, tokens, entries, upload, contexts, limits, error);
+            source::evaluate_constants<<<1, source::Threads, 0, stream>>>(raw, tokens, symbols, upload, contexts, limits, error);
+            CUDA(cudaGetLastError());
+            source::parse_bodies<<<(h.items + 63) / 64, 64, 0, stream>>>(raw, tokens, symbols, upload, contexts, limits, error);
         }
         CUDA(cudaGetLastError());
         source::seal<<<1, 1, 0, stream>>>(upload, limits, error, num_ops);

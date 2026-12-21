@@ -372,3 +372,13 @@ performance-worker:
 [group('benchmarks')]
 performance-screen: whole-worker source-flat-worker performance-worker
     python3 candidates/performance-screen/run.py
+
+# Measure rustc query dependencies and the available time for a GPU replacement.
+[group('benchmarks')]
+query-schedule:
+    python3 candidates/query-schedule/run.py
+
+# Compare clean release builds with device-resident Rust constant evaluation.
+[group('benchmarks')]
+source-queries: whole-worker source-flat-worker
+    python3 candidates/source-queries/screen.py

@@ -1,5 +1,5 @@
 #pragma once
-#include "lex.hpp"
+#include "../source-queries/index.hpp"
 #include "../source-rlib/export.hpp"
 
 namespace source {
@@ -66,7 +66,7 @@ __device__ U precedence(U op) {
 // Children complete before parents so all HIR edges point backwards.
 struct Parser : Cursor {
     U count;
-    const Entry *entries;
+    const Symbols *symbols;
     Function &f;
     Node *nodes;
     Context *stack;
@@ -124,6 +124,13 @@ struct Parser : Cursor {
         if (pattern.is("None") || pattern.is("Some") || pattern.is("Ok") || pattern.is("Err")) {
             fail_at();
             return 0;
+        }
+        if (symbols) {
+            U item = symbols->lookup(pattern, at);
+            if (item != Missing && item >= ConstBase) {
+                fail_at(Unsupported);
+                return 0;
+            }
         }
         if (f.bindings >= 32) {
             fail_at(Limit);
@@ -284,10 +291,8 @@ struct Parser : Cursor {
             if (!load && eat('(')) {
                 if (id != ~0u)
                     return fail_at();
-                U fn = 0;
-                while (fn < count && !same(key, entries[fn].name))
-                    ++fn;
-                if (fn == count)
+                U fn = symbols ? symbols->lookup(*this, key) : Missing;
+                if (fn >= count)
                     return fail_at(Unknown);
                 c.x = fn;
                 if (eat(')'))
@@ -296,6 +301,11 @@ struct Parser : Cursor {
                     c.step = Args;
                     push(Operand);
                 }
+            } else if (!load && id == Missing && symbols) {
+                U item = symbols->lookup(*this, key);
+                if (item == Missing || item < ConstBase) return fail_at(Unknown);
+                Arg v = symbols->values[item - ConstBase].value;
+                c.lhs = node(Literal, at, symbols->entries[item].type, v.a, v.b);
             } else {
                 if (id == ~0u)
                     return fail_at(Unknown);
@@ -414,7 +424,7 @@ struct Parser : Cursor {
     }
 };
 
-__global__ void parse_bodies(const U *request, const Token *tok, const Entry *entries, U *tree,
+__global__ void parse_bodies(const U *request, const Token *tok, const Symbols *symbols, U *tree,
                              Context *stack, Limits cap, Status *status) {
     U id = blockDim.x * blockIdx.x + threadIdx.x;
     U count = tree[2];
@@ -422,13 +432,8 @@ __global__ void parse_bodies(const U *request, const Token *tok, const Entry *en
         return;
     const char *crate = (const char *)(request + 6);
     U len = request[3];
-    const Entry &e = entries[id];
+    const Entry &e = symbols->entries[id];
     Cursor c{crate + len, tok, e.name, e.end};
-    if (!c.ident())
-        return reject(status, id, e.name, Syntax);
-    for (U i = 0; i < id; ++i)
-        if (c.same(e.name, entries[i].name))
-            return reject(status, id, e.name, Duplicate);
     Function f{};
     f.name = prefix(cap.items) + id * FunctionWords;
     f.nodes = f.name + NameWords;
@@ -444,7 +449,7 @@ __global__ void parse_bodies(const U *request, const Token *tok, const Entry *en
         symbol[f.length++] = c.text[e.name + i];
     symbol[f.length++] = 0;
     c.pos = e.begin;
-    Parser parser{c, count, entries, f, (Node *)(tree + f.nodes), stack + id * Depth};
+    Parser parser{c, count, symbols, f, (Node *)(tree + f.nodes), stack + id * Depth};
     parser.parse();
     if (parser.err)
         return reject(status, id, parser.pos, parser.err);

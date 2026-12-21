@@ -50,8 +50,10 @@ file bytes and zero padding to a word boundary. CPU memory reservations
 and grid bounds depend on file length only.
 
 1. [Device lexing](lex.hpp) assigns a lane to each line start.
-   Two ordered warp ballot scans compact declaration tokens and find
-   the full function table before body parsing.
+   Ordered warp ballot scans compact declaration tokens. A
+   [crate-wide index](../source-queries/README.md) resolves functions
+   and private unsigned constants. A block evaluates dependent constant
+   expressions before body parsing.
 2. [Parallel body parsing](parse.hpp) uses an explicit stack and
    precedence climbing. A lane owns one function, including binding IDs,
    lexical scopes, call resolution, forward references and symbols.

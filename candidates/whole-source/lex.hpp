@@ -8,12 +8,9 @@ using namespace hir;
 constexpr U SourceMagic = 0x31435253;
 constexpr U Nodes = 384, Depth = 96, NameWords = 36;
 constexpr U FunctionWords = NameWords + 6 * Nodes;
-enum Error : U { BadToken = 8, Syntax, Unknown, Duplicate, Overflow };
+enum Error : U { BadToken = 8, Syntax, Unknown, Duplicate, Overflow, Cycle };
 struct Token {
     U kind, len;
-};
-struct Entry {
-    U name, begin, end, hidden;
 };
 struct Limits {
     U items, nodes, tree_words, bytes;
@@ -209,9 +206,7 @@ struct Cursor {
 __device__ inline void reject(Status *error, U fn, U offset, U code) {
     atomicMin(error, (Status(fn) << 32) | (Status(offset) << 8) | code);
 }
-// Two ordered compactions. First find declaration keywords at token starts,
-// then keep one position per function. This avoids walking every intervening
-// token on one lane. No nested fn, visibility modifiers or macros are allowed.
+// Stable ordered token compaction for the crate-wide declaration index.
 constexpr U Threads = 256;
 template <class Predicate> __device__ U compact(U n, U *positions, U limit, Predicate select) {
 #ifdef FLAT_SOURCE_CPU
@@ -246,56 +241,5 @@ template <class Predicate> __device__ U compact(U n, U *positions, U limit, Pred
     }
     return count;
 #endif
-}
-__global__ void catalog(const U *request, const Token *tokens, Entry *entries, U *tree, Limits cap,
-                        Status *status) {
-    __shared__ U marks[4096], starts[2048];
-    const char *crate = (const char *)(request + 6);
-    U len = request[3];
-    for (U i = threadIdx.x; i < len; i += blockDim.x)
-        if (!alpha(crate[i]) && !digit(crate[i]))
-            reject(status, 0, 0, Syntax);
-    U total = compact(cap.bytes, marks, 4096, [&](U i) {
-        U k = tokens[i].kind;
-        return k == Public || k == Fn;
-    });
-    if (!total || total > 4096) {
-        if (!threadIdx.x)
-            reject(status, 0, 0, total ? U(Limit) : U(Syntax));
-        return;
-    }
-    U count = compact(total, starts, cap.items, [&](U i) { return tokens[marks[i]].kind == Fn; });
-    if (!count || count > cap.items) {
-        if (!threadIdx.x)
-            reject(status, 0, 0, count ? U(Limit) : U(Syntax));
-        return;
-    }
-    auto public_at = [&](U j) { return j && tokens[marks[j - 1]].kind == Public; };
-    auto start = [&](U i) {
-        U j = starts[i];
-        return marks[j - public_at(j)];
-    };
-    bool bad = false;
-    for (U i = threadIdx.x; i < count; i += blockDim.x) {
-        U begin = start(i), end = i + 1 < count ? start(i + 1) : cap.bytes;
-        Cursor c{crate + len, tokens, i ? begin : 0, end};
-        c.skip();
-        if (c.pos != begin) {
-            reject(status, i, c.pos, Syntax);
-            bad = true;
-            continue;
-        }
-        bool pub = c.eat(Public);
-        if (!c.eat(Fn) || c.peek() != Name) {
-            reject(status, i, c.pos, Syntax);
-            bad = true;
-            continue;
-        }
-        U name = c.pos;
-        c.advance();
-        entries[i] = {name, c.pos, end, pub ? 0u : 2u};
-    }
-    if (!__syncthreads_or(bad) && !threadIdx.x)
-        *reinterpret_cast<Header *>(tree) = {hir::Magic, cap.tree_words, count, 0, 0, 0};
 }
 } // namespace source

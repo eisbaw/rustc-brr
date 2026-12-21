@@ -263,9 +263,10 @@ def profile(record, info, *, early=False, memory=False, hir=False, instances=Fal
         grid = (int(info["items"]) + 63) // 64
         require([row[1:3] for row in ops[1:5]] == [(1, 1), (1, 128), (1, 1), (grid, 64)], ops)
     if source:
-        kernels[:0] = ["lex_lines", "catalog", "parse_bodies", "seal", "compile"]
+        kernels[:0] = ["lex_lines", "catalog", "evaluate_constants", "parse_bodies", "seal", "compile"]
         grid = (int(info["items"]) + 63) // 64
-        require([row[1:3] for row in ops[1:5]] == [(1, 256), (grid, 64), (1, 1), (grid, 64)], ops)
+        require([row[1:3] for row in ops[1:6]] ==
+                [(1, 256), (1, 256), (grid, 64), (1, 1), (grid, 64)], ops)
     if mask and (mask & 22 or (mask & 1 and not wide)):
         kernels[-4:-4] = (["summaries"] if mask & 1 and not wide else []) + ["transform"]
     require([row[0] for row in ops] == kernels, ops)

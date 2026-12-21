@@ -3,6 +3,7 @@
 #include "../whole-memory/select.hpp"
 #include "../typed-mir/optimize.hpp"
 #include "../source-types/instantiate.hpp"
+#include "../source-queries/eval.hpp"
 #include "../whole-lexer/compile.hpp"
 #include "../device-ssa/optimize.hpp"
 #include "../source-unicode/lower.hpp"
@@ -94,10 +95,11 @@ struct Compiler {
             types::index_items(raw, tokens, program, cap, &error);
             types::instantiate_source(raw, tokens, program, tree, stack, cap, &error);
         } else {
-            auto *entries = arena.allocate<source::Entry>(cap.items);
-            source::catalog(raw, tokens, entries, tree, cap, &error);
+            auto *symbols = arena.allocate<source::Symbols>(1);
+            source::catalog(raw, tokens, symbols, tree, cap, &error);
+            source::evaluate_constants(raw, tokens, symbols, tree, stack, cap, &error);
             blocks(cap.items,
-                   [&] { source::parse_bodies(raw, tokens, entries, tree, stack, cap, &error); });
+                   [&] { source::parse_bodies(raw, tokens, symbols, tree, stack, cap, &error); });
         }
         U sizes[3]{};
         source::seal(tree, cap, &error, sizes);
