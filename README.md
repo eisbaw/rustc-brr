@@ -21,11 +21,22 @@ on stock rustc. Cold GPU time including shutdown was 633 ms. Stock
 produced a smaller and faster executable. This screen is separate from
 the five-package comparison.
 
+On the frozen generic package, [eight frontend jobs with GPU7](hyp/evidence/E-7869b21c-f4c4-4138-96e1-55334dbee52b.md)
+reduced clean build time from 1,063 ms to 611 ms. The same indexed
+compiler on CPU took 619 ms. Both produced an executable about 17.7×
+slower than pristine. A [separate comparison](hyp/evidence/E-bd242ebe-556d-446e-8c53-7aa6818916ac.md)
+kept GPU7 on `itertools` and used LLVM for the executable. That build
+took 649 ms versus 652 ms for matched LLVM, with execution near stock.
+Each screen used two fresh targets per setting after warmup. These
+results provide little evidence for a GPU-specific build improvement.
+
 The [rustc query profiler](candidates/query-schedule/README.md) measures
 how much build time is available to accelerate. In a recorded schedule,
 making analysis through emission free for just `itertools` would leave
 264 ms to replace it and still halve the generic build. Doing the same
 for just `serde_core` saved zero time on the derive-json critical path.
+In [replay of the observed dependencies](candidates/analysis-layout/README.md),
+dense indices minimized total time on both graph sizes.
 
 The [GX10 performance screen](candidates/performance-screen/README.md) crosses
 two ways to address compiler data with four ways to schedule translation units.

@@ -378,6 +378,13 @@ performance-screen: whole-worker source-flat-worker performance-worker
 query-schedule:
     python3 candidates/query-schedule/run.py
 
+# Replay measured rustc body dependencies using three GPU memory layouts.
+[group('benchmarks')]
+[positional-arguments]
+analysis-layout *source:
+    bash candidates/analysis-layout/build.sh
+    python3 candidates/analysis-layout/run.py "$@"
+
 # Compare clean release builds with device-resident Rust constant evaluation.
 [group('benchmarks')]
 source-queries: whole-worker source-flat-worker

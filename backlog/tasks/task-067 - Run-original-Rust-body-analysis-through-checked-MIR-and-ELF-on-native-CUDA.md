@@ -4,7 +4,7 @@ title: Run original Rust body analysis through checked MIR and ELF on native CUD
 status: To Do
 assignee: []
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-21T21:00:00Z'
+updated_date: '2026-12-21T22:14:00Z'
 labels:
   - wave5
   - research
@@ -28,3 +28,9 @@ Use candidates/resident-analysis for the primary port. Take the whole resolved i
 - [ ] #1 Compile one frozen rustc_lexer input and import it from an independent stock caller. Match types, loans, CFGs, monomorphizations, native execution and one invalid borrow diagnostic against the pinned compiler.
 - [ ] #2 Trace one source-to-object journey with CPU stages named. Show per-root and within-body GPU work, one device-resident compilation region and no hidden callbacks. Time the entire region against pristine and an equivalent indexed CPU schedule with matched flags and report misses.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Use the TASK-065 dense layout as the first native analysis control and compare reusable device pointers. E-a5b8e09c is a dependency replay only. E-50adcb4d shows the importance of moving typeck and well-formedness before MIR_checking. The two measured graphs already forced 1033 and 2499 typeck roots by that point.
+<!-- SECTION:NOTES:END -->
