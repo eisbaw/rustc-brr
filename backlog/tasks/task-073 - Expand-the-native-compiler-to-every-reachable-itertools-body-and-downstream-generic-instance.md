@@ -1,0 +1,32 @@
+---
+id: TASK-073
+title: >-
+  Expand the native compiler to every reachable itertools body and downstream
+  generic instance
+status: To Do
+assignee: []
+created_date: '2026-12-21T20:54:00Z'
+updated_date: '2026-12-21T21:00:00Z'
+labels:
+  - wave5
+  - research
+  - rustc
+  - generics
+dependencies:
+  - TASK-069
+  - TASK-070
+priority: high
+ordinal: 76000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Use candidates/resident-generics. Move original inference and query dependencies for the whole library and consuming program into resident native queues. Retain all registered controls. Separate this coverage milestone from any speed recommendation. Measure mechanical host rmeta encoding from completed device facts including exported MIR for codegen and CTFE, opaque types and allocation closure. A tripwire must reject host reanalysis after handoff. Distinguish this from native on-device metadata encoding. If typed HIR won the journey, retain it as the host-inferred control. Only claim device inference after the resolved path supplies substitutions without host inference.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Use unchanged itertools and generic. Match pinned stock instantiations and closures, type and MIR facts, cleanup and native outputs. Reject a skipped root and a stale dependency.
+- [ ] #2 Measure the full unit against pristine and same-algorithm CPU including all hidden setup. Report CPU stages, device memory and ready work, plus native runtime and size. Test independent roots and serialized execution on GX10.
+<!-- AC:END -->

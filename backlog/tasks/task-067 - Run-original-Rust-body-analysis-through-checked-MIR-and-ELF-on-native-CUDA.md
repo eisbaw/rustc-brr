@@ -1,0 +1,30 @@
+---
+id: TASK-067
+title: Run original Rust body analysis through checked MIR and ELF on native CUDA
+status: To Do
+assignee: []
+created_date: '2026-12-21T20:53:00Z'
+updated_date: '2026-12-21T21:00:00Z'
+labels:
+  - wave5
+  - research
+  - native
+  - analysis
+dependencies:
+  - TASK-066
+  - TASK-065
+priority: high
+ordinal: 70000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Use candidates/resident-analysis for the primary port. Take the whole resolved input and transfer query ownership together. Adapt rustc_hir_typeck, obligation solving, THIR, MIR, rustc_borrowck and drops into indexed native device work. Keep closure families within inference roots. Connect to native code generation on device. No Wasm or intermediate host queries. Measure mechanical host rmeta encoding from completed device facts including exported MIR for codegen and CTFE, opaque types and allocation closure. A tripwire must reject host reanalysis after handoff. Distinguish this from native on-device metadata encoding. Compare inferred substitutions at output and enumerate forced earlier queries.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Compile one frozen rustc_lexer input and import it from an independent stock caller. Match types, loans, CFGs, monomorphizations, native execution and one invalid borrow diagnostic against the pinned compiler.
+- [ ] #2 Trace one source-to-object journey with CPU stages named. Show per-root and within-body GPU work, one device-resident compilation region and no hidden callbacks. Time the entire region against pristine and an equivalent indexed CPU schedule with matched flags and report misses.
+<!-- AC:END -->

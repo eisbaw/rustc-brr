@@ -1,10 +1,11 @@
 ---
 id: TASK-058
 title: Re-plan GPU compilation from source-to-Cargo evidence
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@codex'
 created_date: '2026-12-21T10:41:00Z'
-updated_date: '2026-12-21T20:41:00Z'
+updated_date: '2026-12-21T21:04:00Z'
 labels:
   - wave4
   - whole-crate
@@ -24,8 +25,14 @@ Planning only. Write no implementation. Re-invoke phase2-backlog-snowball with P
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Update TESTING.md and assess the registered hypotheses using linked evidence. Create reviewed dependency-ordered Backlog tasks with explicit test oracles, a user journey and end hardening. End the next wave with another self-describing re-plan task unless scope is firm. Keep execution separate.
+- [x] #1 Update TESTING.md and assess the registered hypotheses using linked evidence. Create reviewed dependency-ordered Backlog tasks with explicit test oracles, a user journey and end hardening. End the next wave with another self-describing re-plan task unless scope is firm. Keep execution separate.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Planning only with phase2-backlog-snowball. Assess the remaining predictions from archived data. Refresh PRD, research aim and test grounding for native source compilation, fast candidate screens and the measured cost of rustc queries. Plan one experimental wave and request QA, architecture and tooling critique in parallel. Keep the 2× and runtime confirmation thresholds separate from the small proofs requested for exploration.
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
@@ -41,4 +48,14 @@ Candidate C integrate metadata and mono in resident compiler. rustc_metadata/src
 TASK-056 handoff H-a17fe940 falsified. E-66008582 cold 0.655×, persistent 1.078×, all warm flat CPU/GPU paired ratios ≤0.996, generic execution 17× slower. No cross-slot kernel overlap in four real traces. E-c230042b pristine replays 1.152× LLVM removal, 1.324× broader backend, 1.758× only selected units semantic+backend, 2.839× all semantic+backend. Prioritize original rustc body type/trait checks, MIR build and borrowck across itertools, serde_core, syn and serde_derive, with metadata release dependencies and output code quality. Include critical path from Cargo, linker and unexplained gaps. See candidates/source-confirmation/README.md for original compiler sites.
 
 TASK-057 performance handoff. Fork 415cc6989. E-21f16b63 warm restricted 8192-function stock/GPU 16.287, CPU/GPU 1.107. E-1ea2d26b intermediate compiler builds stock/GPU 0.615 cold and 1.315 warm, CPU/GPU 0.458 and 0.968. Historical 056 suite unchanged. User canceled broad testing. For future release claims, outstanding verification includes final differential, stale publication, exact capacity and relocation-only test after linker PATH fix, sanitizer, timing and release reruns. No induced fatal CUDA context. Other limits include protected visibility, caller-selected retargets or duplicate patch sites before linking, personality addends, .data.rel.ro pointer payloads, SRC4 provenance, duplicate private clones, inactive constant lint coverage and simultaneous RSS. Linked .text checks and physical nonce validation are stronger but trust worker input. No full Rust claim. Prioritize user-directed performance screening.
+
+User now prioritizes broad performance exploration, many candidates and minimal checks. Apply small native proof cases per experimental candidate. Keep full-suite confirmation only for a prospective 2× claim. Original TASK-057 broad reruns explicitly superseded. TASK-063 evaluates the requested layout, concurrency and cross-unit stage designs before the next wave.
+
+Wave 5 TASK-064 through TASK-078 planned only. E-6b180786 CPU 757 vs GPU 766 ms ranked generic. E-da1028cc five indexed streams 2.76× vs serial, twenty repeated compact 5.98×. No overlap in natural Cargo submissions. Select native original rustc resolved/typed HIR, indexed vs pointer and tiled, ready-aware scheduling, startup and quality. PRD and TESTING reserve broad confirmation for finalists. H-f952fb0e H-51baa0af H-3b8afe9a H-b421ee5b H-6d709e44 assessed against linked evidence, H-a17fe940 falsified, H-6d2b20f4 inconclusive. QA, architecture and tooling review corrected provider observability, HIR inference boundary, exported MIR, stock consumer, edit target and dependency ordering. All reviewers GO after revision. No implementation under this task.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Reviewed and recorded one experimental wave of native rustc performance screens. Execution remains separate.
+<!-- SECTION:FINAL_SUMMARY:END -->
