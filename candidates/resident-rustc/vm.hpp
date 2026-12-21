@@ -46,7 +46,10 @@ template <class T> DEVICE T extremum(T a, T b, bool maximum) {
         return (bool(signbit(a)) == maximum) ? b : a;
     return (a > b) == maximum ? a : b;
 }
-struct Vm : Vfs {
+struct NoProgress {
+    DEVICE void operator()(L) const {}
+};
+template <U Values, U Frames, U Labels> struct Machine : Vfs {
     const Op *ops;
     const Fn *fn;
     const U *table;
@@ -57,7 +60,7 @@ struct Vm : Vfs {
     DEVICE void enter(U index) {
         const auto f = fn[index];
         ++called;
-        if (fp >= MaxFrames || sp + f.locals + 16 >= MaxValues || lp >= MaxLabels) {
+        if (fp >= Frames || sp + f.locals + 16 >= Values || lp >= Labels) {
             trap = 5;
             return;
         }
@@ -101,11 +104,13 @@ struct Vm : Vfs {
         lp -= depth + 1 - l.loop;
         pc = l.target;
     }
-    DEVICE void run(U start, L fuel) {
+    template <class Progress = NoProgress>
+    DEVICE void run(U start, L fuel, Progress progress = {}) {
         exitcode = Invalid;
         enter(start);
         while (!trap && exitcode == Invalid && ++steps <= fuel) {
-            if (sp + 16 >= MaxValues || lp >= MaxLabels) {
+            progress(steps);
+            if (sp + 16 >= Values || lp >= Labels) {
                 trap = 5;
                 break;
             }
@@ -687,3 +692,4 @@ struct Vm : Vfs {
         }
     }
 };
+using Vm = Machine<MaxValues, MaxFrames, MaxLabels>;

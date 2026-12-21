@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-// The only supported input here is a trusted, validated rustc module.
+// Trusted, validated modules only (rustc or the generated concurrency probes).
 // Decode the control structure once, separately from any Rust source input.
 using B = uint8_t;
 using U = uint32_t;
@@ -230,7 +230,7 @@ struct Module : Reader {
         ensure(scope.empty() && pos == end, "bad body");
         f.end = code.size();
     }
-    Module() {
+    explicit Module(Reader source = Reader()) : Reader(std::move(source)) {
         ensure(fixed(8) == 0x16d736100ull, "module");
         code.reserve(bytes.size() / 2);
         while (pos < bytes.size()) {
@@ -319,7 +319,8 @@ struct Module : Reader {
             ensure(pos == end, "section " + to_string(kind));
         }
         ensure(start != Invalid, "no _start");
-        fprintf(stderr, "%zu functions %u imports %zu ops %zu initial bytes\n", functions.size(),
-                host, code.size(), memory.size());
+        if (host)
+            fprintf(stderr, "%zu functions %u imports %zu ops %zu initial bytes\n", functions.size(),
+                    host, code.size(), memory.size());
     }
 };

@@ -50,6 +50,7 @@ struct Vfs {
     Files *fs;
     B *memory, *blob, *output;
     U pages, trap, exitcode, service;
+    U file_capacity = OutputCapacity;
     L steps;
     DEVICE int find_file(const char *p) {
         for (U j = 0; j < fs->count; ++j)
@@ -68,8 +69,8 @@ struct Vfs {
         memcpy(n.path, p, length(p) + 1);
         n.kind = k;
         if (k == 4) {
-            n.offset = fs->allocated++ * OutputCapacity;
-            n.capacity = OutputCapacity;
+            n.offset = fs->allocated++ * file_capacity;
+            n.capacity = file_capacity;
         }
         return i;
     }

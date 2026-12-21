@@ -347,3 +347,9 @@ resident-rustc-check: resident-rustc
 [positional-arguments]
 resident-cargo *suite: resident-rustc
     python3 candidates/resident-cargo/check.py "$@"
+
+# Measure concurrent Wasm interpreters and independent rustc metadata jobs on GX10.
+[group('benchmarks')]
+resident-concurrency: resident-rustc
+    bash candidates/resident-concurrency/build.sh
+    PYTHONPATH=runs/resident-rustc/engine /usr/bin/python3 candidates/resident-concurrency/check.py
