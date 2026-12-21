@@ -6,6 +6,7 @@
 #include "../whole-instances/specialize.hpp"
 #include "../source-types/instantiate.hpp"
 #include "../whole-lexer/compile.hpp"
+#include "../source-unicode/lower.hpp"
 
 #define CUDA(expr)                                                                                 \
     do {                                                                                           \
@@ -56,6 +57,8 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
     auto stream = arena.stream;
     arena.cursor = 0;
     size_t bytes = words.size() * 4;
+    bool bundled = h.magic == bundle::Magic;
+    bundle::Catalog *catalog = nullptr;
     bool templates = h.magic == types::Magic;
     types::Program *program = nullptr;
     bool library = h.magic == source::LibraryMagic || templates;
@@ -66,6 +69,14 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
     source::Token *tokens = nullptr;
     source::Entry *entries = nullptr;
     source::Context *contexts = nullptr;
+    if (bundled) {
+        if (h.ops != 32) fail("bundle namespace");
+        limits = source::Limits(h);
+        catalog = arena.device<bundle::Catalog>(1);
+        tokens = arena.device<source::Token>(limits.bytes);
+        CUDA(cudaMemsetAsync(catalog, 0, sizeof(*catalog), stream));
+        h = {Typed, bundle::Words, bundle::MaxItems, bundle::MaxOps * bundle::MaxItems, 1, 0};
+    }
     if (source_mode) {
         limits = source::Limits(h);
         if (templates) {
@@ -84,13 +95,13 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
     instances::Key *keys = nullptr;
     U scratch = 0;
     bool wide_mir = h.magic == WideMir;
-    size_t capacity = source_mode ? limits.output : wide_mir ? wide::validate({words.data()}) :
+    size_t capacity = bundled ? 1024 * 1024 : source_mode ? limits.output : wide_mir ? wide::validate({words.data()}) :
                       instantiate ? instances::validate({words.data()}, scratch) :
                       from_hir ? hir::validate({words.data()}) : validate({words.data()}, words.size());
     if (arena.base) capacity = std::min(capacity, size_t(ipc::Limit));
     auto *input = arena.device<U>(from_hir ? hir::words(h) : h.words + scratch);
     U *upload = from_hir ? input + hir::prefix(h.items) : input;
-    U *raw = source_mode ? arena.device<U>(words.size()) : upload;
+    U *raw = (source_mode || bundled) ? arena.device<U>(words.size()) : upload;
     U num_sizes = source_mode ? 3 : 1;
     hir::Status *error = nullptr;
     hir::Frame *frames = nullptr;
@@ -103,6 +114,10 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
         h.ops = hir::capacity(nodes, h.items);
         h.magic = Typed;
         h.cgus = 1;
+    }
+    if (bundled) {
+        error = arena.device<hir::Status>(1);
+        CUDA(cudaMemsetAsync(input, 0, (6 + 12 * h.items) * sizeof(U), stream));
     }
     if (instantiate) {
         keys = arena.device<instances::Key>(h.items);
@@ -145,6 +160,17 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
     }
     CUDA(cudaMemcpyAsync(raw, staged, bytes, cudaMemcpyHostToDevice, stream));
     CUDA(cudaEventRecord(ev[1], stream));
+    if (bundled) {
+        const auto *text = reinterpret_cast<const char *>(raw + 14);
+        bundle::frame<<<1, 1, 0, stream>>>(text, limits.bytes, catalog, error);
+        CUDA(cudaGetLastError());
+        bundle::lex_files<<<(limits.bytes + 255)/256, 256, 0, stream>>>(text, limits.bytes, tokens, catalog, error);
+        CUDA(cudaGetLastError());
+        bundle::resolve_modules<<<1, 1, 0, stream>>>(text, tokens, catalog, error);
+        CUDA(cudaGetLastError());
+        bundle::lower_bundle<<<1, 32, 0, stream>>>(raw, tokens, catalog, input, error);
+        CUDA(cudaGetLastError());
+    }
     if (instantiate) {
         instances::discover<<<1, 128, 0, stream>>>(image, keys, error);
         CUDA(cudaGetLastError());

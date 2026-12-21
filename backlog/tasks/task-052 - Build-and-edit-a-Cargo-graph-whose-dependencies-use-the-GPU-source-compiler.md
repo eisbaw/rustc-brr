@@ -4,7 +4,7 @@ title: Build and edit a Cargo graph whose dependencies use the GPU source compil
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:40:00Z'
-updated_date: '2026-12-21T15:06:00Z'
+updated_date: '2026-12-21T15:47:00Z'
 labels:
   - wave4
   - whole-crate
@@ -33,4 +33,6 @@ Exercise candidates/source-cargo from a fresh restore. Move the frozen compiler 
 
 <!-- SECTION:NOTES:BEGIN -->
 TASK-049 review. With RUSTC_GPU_SOURCE_RLIB set, an unnamed rustc --print=sysroot may be rejected because rustc represents absent input as an empty file path. Check has_input in the unnamed-file guard before broadening support. Keep real file probes and implicit-name compiles from silently falling through to host parsing. Also track changes to conflicting selectors, worker and service identity in dep-info. Check stale archive behavior after failed rebuild.
+
+TASK-051 fork 50a9d3378c. Set RUSTC_GPU_SOURCE_BUNDLE to an absolute path for candidates/source-unicode/slice.tmpl and RUSTC_GPU_SOURCE_RLIB=unicode_xid without REQUIRE for a mixed graph, use fork default metadata target. GPU symbols g32<scope>_char_bool_is_xid_start and _continue, dynamic scope bound to complete source bundle. No CPU copies for hinted methods. Reuse source-unicode/check_unicode.py inspect and raw. SRC4 reserves 24 slots but 11 actual ELF symbols. Counts and kernel names in Nsight use frame, lex_files, resolve_modules, lower_bundle, optimize, lower_memory, plan, write_object, publish. Track conservative dep-info for all bundled siblings and template alongside actual device active mask API4. Check preflight and --print guards. Keep compiler graph selector for rustc_lexer only on wide path.
 <!-- SECTION:NOTES:END -->

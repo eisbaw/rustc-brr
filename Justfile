@@ -291,3 +291,8 @@ source-rlib: whole-worker
 [group('benchmarks')]
 source-types: whole-worker
     python3 candidates/source-types/check_types.py
+
+# Compile locked Unicode tables, char trait and generic search from a single source upload.
+[group('benchmarks')]
+source-unicode: whole-worker
+    python3 candidates/source-unicode/check_unicode.py

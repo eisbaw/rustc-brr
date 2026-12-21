@@ -1,0 +1,29 @@
+// Adapted from rust-lang/rust 520023de9bc5a90231e54237a7d453f9ed5f9a13
+// library/core/src/slice/mod.rs:3000 binary_search_by (MIT OR Apache-2.0).
+// Generic slice<T>, FnMut(&T) -> Ordering. Only Result::is_ok is live.
+binary_search_by T F is_ok
+init size length
+init base 0
+branch size eq 0 empty loop
+label empty
+return false
+label loop
+branch size gt 1 step finish
+label step
+div half size 2
+add mid base half
+apply cmp F mid
+branch cmp eq Greater shrink advance
+label advance
+copy base mid
+goto shrink
+label shrink
+sub size size half
+goto loop
+label finish
+apply cmp F base
+branch cmp eq Equal hit miss
+label hit
+return true
+label miss
+return false
