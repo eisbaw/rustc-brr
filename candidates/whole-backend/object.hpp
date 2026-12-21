@@ -18,7 +18,7 @@ __device__ U align_up(U n, U a) { return (n + a - 1) & ~(a - 1); }
 
 // Only section offsets depend on every function. Compute this compact scan
 // once per crate, then construct the actual object in parallel.
-__global__ void plan(Image x, SectionPiece *pieces, Object *out, size_t capacity) {
+__device__ void plan_block(Image x, SectionPiece *pieces, Object *out, size_t capacity) {
     if (x.rejected() || out->fragment_overflow) return;
     U text = 0, data = 0, align = 1, rels = 0, str = 1;
     if (blockDim.x > 1) {
@@ -144,11 +144,14 @@ __global__ void plan(Image x, SectionPiece *pieces, Object *out, size_t capacity
         out->address(Names)[j] = names[j];
 }
 
+__global__ void plan(Image x, SectionPiece *pieces, Object *out, size_t capacity) {
+    plan_block(x, pieces, out, capacity);
+}
+
 template <class F>
-__global__ void write_object(Image x, const SectionPiece *pieces, const F *code,
+__device__ void write_object_block(U id, Image x, const SectionPiece *pieces, const F *code,
                              Object *out) {
-    if (x.rejected() || !out->size || blockIdx.x >= x.h().items) return;
-    U id = blockIdx.x;
+    if (x.rejected() || !out->size || id >= x.h().items) return;
     auto &d = x.item(id);
     const auto &s = pieces[id];
     if (!threadIdx.x) {
@@ -209,7 +212,7 @@ __global__ void write_object(Image x, const SectionPiece *pieces, const F *code,
         U branches = ins.op == Branch ? 2 : U(ins.op == Goto || ins.op == Call ||
                                               (ins.op == Assert && memory_mode(x.h().magic)));
         if ((x.policy & ssa::Loops) && ins.op==Branch &&
-            (x.p[d.blocks+ins.aux]==pc+1 || x.p[d.blocks+ins.other]==pc+1))
+            (x.block_map(d)[ins.aux]==pc+1 || x.block_map(d)[ins.other]==pc+1))
             branches=1;
         for (U j = 0; j < f.n; j++) {
             U word = f.words[j];
@@ -217,7 +220,7 @@ __global__ void write_object(Image x, const SectionPiece *pieces, const F *code,
             bool wide = x.h().magic == WideMir;
             if (wide ? (word >> 24) == 0xfe : j >= f.n - branches) {
                 if (wide) word &= 0xffffff;
-                const auto &target = code[d.first + x.p[d.blocks + word]];
+                const auto &target = code[d.first + x.block_map(d)[word]];
                 word = 0x14000000 | ((target.offset + target.entry - f.offset - j) & 0x03ffffff);
             }
             dest[f.offset + j] = word;
@@ -229,4 +232,10 @@ __global__ void write_object(Image x, const SectionPiece *pieces, const F *code,
             rel.r_info = ELF64_R_INFO(Wide(fix.symbol), fix.kind);
         }
     }
+}
+
+template <class F>
+__global__ void write_object(Image x, const SectionPiece *pieces, const F *code,
+                             Object *out) {
+    write_object_block(blockIdx.x, x, pieces, code, out);
 }

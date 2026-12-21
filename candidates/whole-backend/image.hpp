@@ -90,12 +90,41 @@ struct Header {
     U magic, words, items, ops, cgus, globals;
 };
 static_assert(sizeof(Ins) == 80 && sizeof(Item) == 48 && sizeof(Header) == 24);
+// Optional alternative addressing for one complete GPU7 function per block.
+// Only the layout screen changes Image. The wire format always uses indices.
+struct FunctionPointers {
+    const Item *owner;
+    Ins *instructions;
+    const U *blocks;
+    const U *types;
+};
 struct Image {
     const U *p;
     const unsigned long long *error = nullptr;
     U *fragment_overflow = nullptr;
     U policy = 0;
     ssa::Counts *stats = nullptr;
+#ifdef GPU7_LAYOUT_SCREEN
+    FunctionPointers bound{};
+#endif
+    __host__ __device__ const U *block_map(const Item &f) const {
+#ifdef GPU7_LAYOUT_SCREEN
+        if (&f == bound.owner) return bound.blocks;
+#endif
+        return p + f.blocks;
+    }
+    __host__ __device__ const U *layouts(const Item &f) const {
+#ifdef GPU7_LAYOUT_SCREEN
+        if (&f == bound.owner) return bound.types;
+#endif
+        return p + f.types;
+    }
+    __device__ Ins *rewrite(U *words, const Item &f) const {
+#ifdef GPU7_LAYOUT_SCREEN
+        if (&f == bound.owner) return bound.instructions;
+#endif
+        return reinterpret_cast<Ins *>(words + f.body);
+    }
     __host__ __device__ bool unwind() const { return h().magic == 0x37555047 && (h().cgus >> 31); }
     __host__ __device__ U slots() const { return h().items > 512 ? 1024 : 512; }
     __host__ __device__ U runtime(U i) const { return p[6 + slots() * 13 + i]; }
@@ -103,6 +132,9 @@ struct Image {
     __host__ __device__ const Header &h() const { return *(const Header *)p; }
     __host__ __device__ const Item &item(U id) const { return ((const Item *)(p + 6))[id]; }
     __host__ __device__ const Ins &ins(const Item &d, U pc) const {
+#ifdef GPU7_LAYOUT_SCREEN
+        if (&d == bound.owner) return bound.instructions[pc];
+#endif
         return ((const Ins *)(p + d.body))[pc];
     }
 };

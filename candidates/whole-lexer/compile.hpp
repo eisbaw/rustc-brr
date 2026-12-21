@@ -6,22 +6,22 @@ namespace wide {
 
 // Per-function parallel propagation. A full-size local with one constant
 // definition and no aliases is safe to replace wherever rustc permits a read.
-__global__ void simplify(Image x, U *words, Counts *stats) {
-    if (x.rejected() || blockIdx.x >= x.h().items)
+__device__ void simplify_block(U id, Image x, U *words, Counts *stats) {
+    if (x.rejected() || id >= x.h().items)
         return;
-    auto &f = x.item(blockIdx.x);
+    auto &f = x.item(id);
     if (f.kind != 1)
         return;
     U lane = threadIdx.x;
     __shared__ U def[1024], reached[1024];
-    auto code = reinterpret_cast<Ins *>(words + f.body);
+    auto code = x.rewrite(words, f);
     for (U i = lane; i < f.locals; i += blockDim.x)
         def[i] = 0;
     for (U i = lane; i < f.nblocks; i += blockDim.x)
         reached[i] = !i;
     __syncthreads();
     for (U i = lane; i < f.argc; i += blockDim.x) {
-        auto a = part(x, x.p[f.types + f.locals + 1], i).value;
+        auto a = part(x, x.layouts(f)[f.locals + 1], i).value;
         if (a.tag == 8)
             atomicExch(def + a.a, ~0u);
     }
@@ -83,7 +83,7 @@ __global__ void simplify(Image x, U *words, Counts *stats) {
         }
     }
     __syncthreads();
-    auto limit = [&](U i) { return i + 1 < f.nblocks ? x.p[f.blocks + i + 1] : f.count; };
+    auto limit = [&](U i) { return i + 1 < f.nblocks ? x.block_map(f)[i + 1] : f.count; };
     for (;;) {
         bool progress = false;
         for (U i = lane; i < f.nblocks; i += blockDim.x) {
@@ -105,7 +105,7 @@ __global__ void simplify(Image x, U *words, Counts *stats) {
     }
     for (U i = lane; i < f.nblocks; i += blockDim.x) {
         if (!reached[i]) {
-            for (U k = x.p[f.blocks + i]; k < limit(i); k++)
+            for (U k = x.block_map(f)[i]; k < limit(i); k++)
                 code[k].op = Dead;
             atomicAdd(&stats->unreachable, 1u);
         } else {
@@ -120,6 +120,10 @@ __global__ void simplify(Image x, U *words, Counts *stats) {
         atomicAdd(&stats->blocks, f.nblocks);
         atomicAdd(&stats->locals, f.locals);
     }
+}
+
+__global__ void simplify(Image x, U *words, Counts *stats) {
+    simplify_block(blockIdx.x, x, words, stats);
 }
 
 // Select the most frequently referenced scalar locals for dedicated
@@ -142,7 +146,7 @@ __device__ void allocate(Image x, const Item &f, alloc::Registers &regs, bool en
             atomicAdd(weight + a.a, 1u);
     };
     for (U i = lane; i < f.argc; i += blockDim.x)
-        touch(part(x, x.p[f.types + f.locals + 1], i).value, true);
+        touch(part(x, x.layouts(f)[f.locals + 1], i).value, true);
     for (U pc = lane; pc < f.count; pc += blockDim.x) {
         auto &s = x.ins(f, pc);
         if (s.op == Dead)
@@ -578,7 +582,7 @@ struct Lower : Selector {
         auto &s = x.ins(f, pc);
         Arg a = s.args[0], b = s.args[1], d = s.args[2];
         U n = bytes(d);
-        U ret = x.p[f.types + f.locals];
+        U ret = x.layouts(f)[f.locals];
         out.n = out.nr = 0;
         if (!pc) {
             out.save(regs.saved);
@@ -587,7 +591,7 @@ struct Lower : Selector {
             out.emit(0x910043fd); // add x29,sp,#16 (saved FP/LR)
             if (ret == Indirect)
                 access(false, 8, 31, 8, 32);
-            arguments(x.p[f.types + f.locals + 1], f.argc, false, frame + 16 * regs.saved);
+            arguments(x.layouts(f)[f.locals + 1], f.argc, false, frame + 16 * regs.saved);
         }
         out.entry = out.n;
         if (scalar_emit(*this,s,true)) return;
@@ -793,10 +797,9 @@ struct Lower : Selector {
     }
 };
 
-__global__ void lower_wide(Image x, MemoryFragment *code, SectionPiece *layout, bool enabled) {
-    if (x.rejected() || blockIdx.x >= x.h().items)
+__device__ void lower_wide_block(U id, Image x, MemoryFragment *code, SectionPiece *layout, bool enabled) {
+    if (x.rejected() || id >= x.h().items)
         return;
-    U id = blockIdx.x;
     const Item &f = x.item(id);
     if (f.kind != 1)
         return;
@@ -848,5 +851,9 @@ __global__ void lower_wide(Image x, MemoryFragment *code, SectionPiece *layout, 
         else if (x.unwind())
             s.lsda_size = cfi::lsda(nullptr, x, f, fragments);
     }
+}
+
+__global__ void lower_wide(Image x, MemoryFragment *code, SectionPiece *layout, bool enabled) {
+    lower_wide_block(blockIdx.x, x, code, layout, enabled);
 }
 } // namespace wide

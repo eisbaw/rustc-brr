@@ -5,7 +5,7 @@
 namespace ssa {
 constexpr U None = ~0u;
 __device__ U end(Image x, const Item &f, U bb) {
-    return bb + 1 == f.nblocks ? f.count : x.p[f.blocks + bb + 1];
+    return bb + 1 == f.nblocks ? f.count : x.block_map(f)[bb + 1];
 }
 __device__ bool direct(Image x, const Item &f, Arg a) {
     return a.tag == 8 && a.a < f.locals && !a.b && !a.c && scalar(bytes(a)) &&
@@ -248,15 +248,15 @@ struct Facts {
     }
 };
 
-__global__ void transform(Image x, U *input, const Ins *table) {
-    U id = blockIdx.x, lane = threadIdx.x, stride = blockDim.x;
+__device__ void transform_block(U id, Image x, U *input, const Ins *table) {
+    U lane = threadIdx.x, stride = blockDim.x;
     if (x.rejected() || id >= x.h().items)
         return;
     auto &f = x.item(id);
     if (f.kind != 1)
         return;
     __shared__ Facts facts;
-    Ins *ops = reinterpret_cast<Ins *>(input + f.body);
+    Ins *ops = x.rewrite(input, f);
     for (U j = lane; j < f.locals; j += stride)
         facts.uses[j] = facts.defs[j] = 0;
     for (U bb = lane; bb < f.nblocks; bb += stride) {
@@ -266,7 +266,7 @@ __global__ void transform(Image x, U *input, const Ins *table) {
             substitute(x, f, s, table, bb);
         if (f.nblocks <= 1024) {
             U jump = None;
-            if (last == x.p[f.blocks + bb]) {
+            if (last == x.block_map(f)[bb]) {
                 if (s.op == Goto)
                     jump = s.aux;
                 if (s.op == Dead && bb + 1 < f.nblocks)
@@ -279,7 +279,7 @@ __global__ void transform(Image x, U *input, const Ins *table) {
     if (x.policy & Scalars) {
         if (x.h().magic == WideMir)
             for (U j = lane; j < f.argc; j += stride)
-                facts.use(wide::part(x, x.p[f.types + f.locals + 1], j).value, true);
+                facts.use(wide::part(x, x.layouts(f)[f.locals + 1], j).value, true);
         for (U pc = lane; pc < f.count; pc += stride)
             facts.scan(x, f, ops[pc], pc);
         __syncthreads();
@@ -302,7 +302,7 @@ __global__ void transform(Image x, U *input, const Ins *table) {
         __syncthreads();
     }
     for (U bb = lane; bb < f.nblocks; bb += stride) {
-        U begin = x.p[f.blocks + bb], last = end(x, f, bb) - 1;
+        U begin = x.block_map(f)[bb], last = end(x, f, bb) - 1;
         if (x.policy & Loops) {
             // Thread empty latches and preheaders. No block deletion or
             // renumbering, no motion across panic or observable memory.
@@ -332,5 +332,9 @@ __global__ void transform(Image x, U *input, const Ins *table) {
         if (x.policy & Schedule)
             schedule(x, f, ops, begin, last);
     }
+}
+
+__global__ void transform(Image x, U *input, const Ins *table) {
+    transform_block(blockIdx.x, x, input, table);
 }
 } // namespace ssa

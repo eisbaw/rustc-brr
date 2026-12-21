@@ -303,10 +303,19 @@ def build(
     probe=False,
     profile=False,
     timed=False,
+    preparation=None,
+    lld=None,
 ):
     folder.mkdir()
     worker = mode in flat.WORKERS
     env = environment(name, target, mode, mask)
+    if preparation:
+        require(set(preparation) <= {"RUSTC_GPU_FRONTEND", "RUSTC_GPU_RANK"},
+                "unsupported preparation override")
+        env.update(preparation)
+    if lld:
+        require(not profile and not env["RUSTFLAGS"], "LLD requires uninstrumented builds")
+        env["RUSTFLAGS"] = f"-Clink-arg=-B{lld.parent} -Clink-arg=-fuse-ld=lld"
     if profile:
         env["RUSTFLAGS"] = f"-Zself-profile={folder}"
     command = corpus.build_command(name, "release")

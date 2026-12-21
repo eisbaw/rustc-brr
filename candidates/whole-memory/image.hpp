@@ -19,7 +19,7 @@ __host__ __device__ inline U alignment_of(U layout) { return (layout >> 8) & 127
 __host__ __device__ inline U first_size(U layout) { return (layout >> 16) & 255; }
 __host__ __device__ inline U second_size(U layout) { return (layout >> 24) & 15; }
 __host__ __device__ inline U second_offset(U layout) { return layout >> 28; }
-__host__ __device__ inline U local_type(Image x, const Item &f, U i) { return x.p[f.types + i]; }
+__host__ __device__ inline U local_type(Image x, const Item &f, U i) { return x.layouts(f)[i]; }
 __host__ __device__ inline const Field &field(Image x, const Item &f, U i) {
     return ((const Field *)(x.p + f.types + f.locals))[i];
 }

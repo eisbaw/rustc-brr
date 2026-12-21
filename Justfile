@@ -362,3 +362,13 @@ resident-cargo *suite: resident-rustc
 resident-concurrency: resident-rustc
     bash candidates/resident-concurrency/build.sh
     PYTHONPATH=runs/resident-rustc/engine /usr/bin/python3 candidates/resident-concurrency/check.py
+
+# Build the matched GPU7 layout and scheduling candidates on GX10.
+[group('compiler')]
+performance-worker:
+    bash candidates/performance-screen/build.sh
+
+# Screen native backend layouts and schedules alongside clean Cargo controls.
+[group('benchmarks')]
+performance-screen: whole-worker source-flat-worker performance-worker
+    python3 candidates/performance-screen/run.py
