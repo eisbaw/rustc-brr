@@ -14,29 +14,48 @@ __host__ __device__ inline bool intrinsic(U op) {
 
 // Trusted compiler supplies semantic facts. Check shapes and all indices
 // before launching any kernels, including variable-size side tables.
-inline size_t validate(Image x) {
+[[noreturn]] __host__ __device__ inline void fail(const char *reason) {
+#ifdef __CUDA_ARCH__
+    // Only the trusted device compiler creates these images. Corruption
+    // invalidates the batch, including any subsequently queued kernels.
+    printf("invalid device rustc output: %s\n", reason);
+    asm volatile("trap;");
+    __builtin_unreachable();
+#else
+    ::fail(reason);
+#endif
+}
+
+__host__ __device__ inline size_t validate(Image x) {
     auto h = x.h();
     const U start = 6 + x.slots() * 13 + (x.unwind() ? 3 : 0);
     if (!h.items || h.items > 1024 || h.words < start || !h.ops || !h.cgus || h.globals > h.items)
         fail("wide envelope");
     // MIR words are rewritten in place. No other function, block map,
     // symbol or variable-length descriptor may alias mutable storage.
-    std::vector<std::pair<U, U>> bodies;
+    struct Extent { U begin, end; } bodies[1024];
+    U nbody = 0;
     for (U i = 0; i < h.items; ++i) {
         auto &f = x.item(i);
         if (f.kind != 1)
             continue;
         if (f.body < start || f.body + 20ull * f.count > h.words ||
-            (!bodies.empty() && bodies.back().second > f.body))
+            (nbody && bodies[nbody - 1].end > f.body))
             fail("wide body extent");
-        bodies.emplace_back(f.body, f.body + 20 * f.count);
+        bodies[nbody++] = {f.body, f.body + 20 * f.count};
     }
     auto range = [&](U at, Wide n) {
         if (at < start || at + n > h.words)
             fail("wide image index");
-        auto after = std::lower_bound(bodies.begin(), bodies.end(), at,
-                                      [](auto pair, U k) { return pair.second <= k; });
-        if (n && after != bodies.end() && after->first < at + n)
+        U lo = 0, hi = nbody;
+        while (lo < hi) {
+            U mid = (lo + hi) / 2;
+            if (bodies[mid].end <= at)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        if (n && lo < nbody && bodies[lo].begin < at + n)
             fail("wide mutable alias");
     };
     auto key = [&](U i) {

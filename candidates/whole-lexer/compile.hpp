@@ -7,6 +7,8 @@ namespace wide {
 // Per-function parallel propagation. A full-size local with one constant
 // definition and no aliases is safe to replace wherever rustc permits a read.
 __global__ void simplify(Image x, U *words, Counts *stats) {
+    if (x.rejected() || blockIdx.x >= x.h().items)
+        return;
     auto &f = x.item(blockIdx.x);
     if (f.kind != 1)
         return;
@@ -792,6 +794,8 @@ struct Lower : Selector {
 };
 
 __global__ void lower_wide(Image x, MemoryFragment *code, SectionPiece *layout, bool enabled) {
+    if (x.rejected() || blockIdx.x >= x.h().items)
+        return;
     U id = blockIdx.x;
     const Item &f = x.item(id);
     if (f.kind != 1)

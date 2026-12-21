@@ -4,7 +4,7 @@ title: Harden source compilation, metadata and concurrent native publication
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:41:00Z'
-updated_date: '2026-12-21T17:56:00Z'
+updated_date: '2026-12-21T18:34:00Z'
 labels:
   - wave4
   - whole-crate
@@ -52,4 +52,8 @@ GPU7 virtual calls encode a method slot 3..4095. For unsized dynamic Drop explic
 TASK-055.01 review. Check that the first virtual argument matches the complete receiver descriptor so the data and vtable belong together. Exercise zero-count and zero-sized copies plus other strides for overlap-safe moves and fills. Caller fixture currently checks slot 32, invalid slots 2 and 4096, typed u64 overlapping copies in both directions, nonzero fill and saturation. Selector and driver trust type and ABI facts from rustc.
 
 TASK-055.02 review follow-up. Ownership.linked currently compares nonrelocated instruction bytes and symbol extents. Verify resolved CALL26 destinations and all other relocated words independently, including TLSLE and linker relaxation. Reject an ELF with a patched call destination but intact nonrelocated bytes. Harden wide::validate to reject direct local and constant copy extents beyond the actual allocation, including large copies, before launching any kernel. GPU7 now stores x29/x30 at [sp,#16] while x29 names sp for local addressing. DWARF CFI follows this layout. Make frame-pointer-only walking canonical and verify using an independent walker across calls with stack arguments, changes in saved pair count and cleanup paths.
+
+TASK-059 hardening. Add a mixed graph regression for resident-rustc with one valid tiny and one dependency failing type checking. Demand trap=106, steps=0 and no publication for its blocked consumer while the independent graph links and runs. Keep canonical output alias rejection, per-guest diagnostic attribution, and embedded Wasm bytes matched to the independent Wasmtime reference. Extend bounded early-exhaustion memcheck to the complete interpreter path.
+
+Resource note from GX10. A two-graph run allocates roughly 10 GiB on GB10. Do not start overlapping independent stress processes without checking available unified memory. With two such jobs and an unrelated 89 GiB GPU workload, a third diagnostic process returned cudaErrorMemoryAllocation. The optional extra mixed graph sanitizer process was terminated to relieve pressure and supplies no validation evidence. Only the bounded 50000-step CUDA memcheck and CPU VM ASan/UBSan smoke are established by TASK-059.
 <!-- SECTION:NOTES:END -->

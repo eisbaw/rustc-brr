@@ -331,3 +331,13 @@ source-args: whole-worker source-flat-worker
 [group('benchmarks')]
 source-itertools: whole-worker source-flat-worker
     python3 candidates/source-itertools/check_itertools.py
+
+# Build the pinned Rust compiler and embed it in CUDA and CPU launchers on GX10.
+[group('compiler')]
+resident-rustc:
+    bash candidates/resident-rustc/build.sh
+
+# Check raw crate graphs, diagnostics and the resident native path on GX10.
+[group('test')]
+resident-rustc-check: resident-rustc
+    python3 candidates/resident-rustc/check.py
