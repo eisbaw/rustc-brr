@@ -46,9 +46,12 @@ int main(int argc, char **argv) {
     size_t bytes = words.size() * 4;
     size_t capacity = validate({words.data()}, words.size());
     auto *input = device<U>(h.words);
+    bool regalloc = !getenv("GPU_STACK_ONLY");
+    auto *live = regalloc ? device<alloc::Block>(h.ops) : nullptr;
     auto *pieces = device<SectionPiece>(h.items);
     bool memory = h.magic == Memory;
-    auto *code = device<unsigned char>(h.ops * (memory ? sizeof(MemoryFragment) : sizeof(Fragment)));
+    auto *code =
+        device<unsigned char>(h.ops * (memory ? sizeof(MemoryFragment) : sizeof(Fragment)));
     auto *output = reinterpret_cast<Object *>(device<unsigned char>(capacity));
     unsigned char *reply = nullptr, *mapped = nullptr;
     bool early = h.magic == Early;
@@ -73,16 +76,18 @@ int main(int argc, char **argv) {
     }
     CUDA(cudaEventRecord(ev[2]));
     if (memory)
-        lower_memory<<<h.items, 128>>>({input}, reinterpret_cast<MemoryFragment *>(code), pieces);
+        lower_memory<<<h.items, 128>>>({input}, reinterpret_cast<MemoryFragment *>(code), pieces,
+                                       live);
     else
-        lower<<<h.items, 128>>>({input}, reinterpret_cast<Fragment *>(code), pieces);
+        lower<<<h.items, 128>>>({input}, reinterpret_cast<Fragment *>(code), pieces, live);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[3]));
     plan<<<1, plan_threads>>>({input}, pieces, output);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[4]));
     if (memory)
-        write_object<<<h.items, 128>>>({input}, pieces, reinterpret_cast<MemoryFragment *>(code), output);
+        write_object<<<h.items, 128>>>({input}, pieces, reinterpret_cast<MemoryFragment *>(code),
+                                       output);
     else
         write_object<<<h.items, 128>>>({input}, pieces, reinterpret_cast<Fragment *>(code), output);
     CUDA(cudaGetLastError());
@@ -100,6 +105,8 @@ int main(int argc, char **argv) {
         CUDA(cudaFree(space));
         CUDA(cudaFree(counts));
     }
+    if (live)
+        CUDA(cudaFree(live));
     CUDA(cudaFree(input));
     CUDA(cudaFree(code));
     CUDA(cudaFree(pieces));
@@ -118,11 +125,11 @@ int main(int argc, char **argv) {
             "GPU whole cgus=%u items=%u ops=%u grid=%u threads=128 upload=%zu reserved=%zu "
             "readback=%zu elf=%u plan_threads=%u folded=%u copies=%u branches=%u proved=%u "
             "dead=%u unreachable=%u fallthrough=%u locals=%u packed=%u blocks=%u "
-            "removed_blocks=%u times_ms=%.6f,%.6f,%.6f,%.6f,%.6f,%.6f\n",
+            "removed_blocks=%u regalloc=%u times_ms=%.6f,%.6f,%.6f,%.6f,%.6f,%.6f\n",
             h.cgus, h.items, h.ops, h.items, bytes, capacity, obj->size + 8 + counters, obj->size,
             plan_threads, stats.folded, stats.copies, stats.branches, stats.proved, stats.dead,
             stats.unreachable, stats.fallthrough, stats.locals, stats.packed, stats.blocks,
-            stats.removed_blocks, ms[0], ms[1], ms[2], ms[3], ms[4], ms[5]);
+            stats.removed_blocks, unsigned(regalloc), ms[0], ms[1], ms[2], ms[3], ms[4], ms[5]);
     if (fwrite(&obj->header, 1, obj->size, stdout) != obj->size ||
         fwrite(receipt, sizeof(receipt), 1, stdout) != 1 || fflush(stdout))
         fail("output failed");

@@ -1,5 +1,6 @@
 #pragma once
 #include "image.hpp"
+#include "../whole-regalloc/allocate.hpp"
 #include <elf.h>
 
 // Each lane selects a single MIR operation into a bounded fragment. Offsets
@@ -31,19 +32,45 @@ template <U Words, U Relocs> struct BasicFragment {
     }
     // Local zero is the return place. Each local has space for both limbs.
     __device__ static U slot(U l) { return 2 * (l + 1); }
-    __device__ void load(U reg, U offset) { emit(0xf94003e0 | (offset << 10) | reg); }
-    __device__ void store(U reg, U offset) { emit(0xf90003e0 | (offset << 10) | reg); }
+    __device__ void move(U dst, U src) { emit(0xaa0003e0 | (src << 16) | dst); }
+    // AAPCS64 nonvolatile register pairs. The frame pointer still points at
+    // the saved fp/lr. Push x19..x28 before allocating the fixed local frame.
+    __device__ void save(U count) {
+        for (U i = 0; i < count; ++i)
+            emit(0xa9bf03e0 | ((20 + 2 * i) << 10) | (19 + 2 * i)); // stp [sp,#-16]!
+    }
+    __device__ void restore(U count) {
+        while (count) {
+            U i = --count;
+            emit(0xa8c103e0 | ((20 + 2 * i) << 10) | (19 + 2 * i)); // ldp [sp],#16
+        }
+    }
+    __device__ void load(const alloc::Registers &regs, U reg, U offset) {
+        U phys = regs.reg[offset / 2 - 1];
+        if (phys)
+            move(reg, phys + (offset & 1));
+        else
+            emit(0xf94003e0 | (offset << 10) | reg);
+    }
+    __device__ void store(const alloc::Registers &regs, U reg, U offset) {
+        U phys = regs.reg[offset / 2 - 1];
+        if (phys)
+            move(phys + (offset & 1), reg);
+        else
+            emit(0xf90003e0 | (offset << 10) | reg);
+    }
     __device__ void narrow(U reg, U bits) {
         if (bits < 64)
             emit(0xd3400000 | ((bits - 1) << 10) | (reg << 5) | reg);
     }
-    __device__ void operand(Image x, const Item &d, const Arg &a, U reg, bool wide = false) {
+    __device__ void operand(const alloc::Registers &regs, Image x, const Item &d, const Arg &a,
+                            U reg, bool wide = false) {
         switch (a.tag) {
         case 0:
-            load(reg, slot(a.a));
+            load(regs, reg, slot(a.a));
             if (wide) {
                 if (x.p[d.types + a.a] == 128)
-                    load(reg + 2, slot(a.a) + 1);
+                    load(regs, reg + 2, slot(a.a) + 1);
                 else
                     constant(reg + 2, 0, 0);
             }
@@ -62,23 +89,23 @@ template <U Words, U Relocs> struct BasicFragment {
                 constant(reg + 2, a.b, 0); // direct static array unsized to a byte slice
             break;
         case 3: // dereference byte
-            load(reg, slot(a.a));
+            load(regs, reg, slot(a.a));
             emit(0x39400000 | (reg << 5) | reg);
             if (wide)
                 constant(reg + 2, 0, 0);
             break;
         case 6: // Slice metadata
-            load(reg, slot(a.a) + 1);
+            load(regs, reg, slot(a.a) + 1);
             break;
         case 7: // &[u8; N] -> &[u8]
-            load(reg, slot(a.a));
+            load(regs, reg, slot(a.a));
             constant(reg + 2, a.b, 0);
             break;
         case 4:
         case 5: // Address of byte at dynamic or constant index
-            load(reg, slot(a.a));
+            load(regs, reg, slot(a.a));
             if (a.tag == 4)
-                load(14, slot(a.b));
+                load(regs, 14, slot(a.b));
             else
                 constant(14, a.b, 0);
             emit(0x8b0e0000 | (reg << 5) | reg);
@@ -155,17 +182,18 @@ template <U Words, U Relocs> struct BasicFragment {
         }
     }
 
-    __device__ void select(Image x, const Item &d, U pc) {
+    __device__ void select(const alloc::Registers &regs, Image x, const Item &d, U pc) {
         const Ins &s = x.ins(d, pc);
         n = nr = 0;
         U frame = 16 * (d.locals + 1);
         if (!pc) {
+            save(regs.saved);
             emit(0xd10003ff | (frame << 10)); // sub sp,sp,frame
             emit(0xa9007bfd);                 // stp x29,x30,[sp]
             emit(0x910003fd);                 // mov x29,sp
             for (U i = 0; i < d.argc; i++) {
                 narrow(i, x.p[d.types + i + 1]);
-                store(i, slot(i + 1));
+                store(regs, i, slot(i + 1));
             }
         }
         entry = n;
@@ -176,33 +204,34 @@ template <U Words, U Relocs> struct BasicFragment {
             return;
         }
         if (s.op < Return) {
-            operand(x, d, s.args[0], 9, s.width == 128 || s.aux == 128);
+            operand(regs, x, d, s.args[0], 9, s.width == 128 || s.aux == 128);
             if (s.op != Copy)
-                operand(x, d, s.args[1], 10, s.aux == 128);
+                operand(regs, x, d, s.args[1], 10, s.aux == 128);
             arithmetic(s);
             narrow(9, s.width);
-            store(9, slot(s.dst));
+            store(regs, 9, slot(s.dst));
             if (s.width == 128)
-                store(11, slot(s.dst) + 1);
+                store(regs, 11, slot(s.dst) + 1);
         } else if (s.op == Return) {
-            load(0, slot(0));
+            load(regs, 0, slot(0));
             emit(0xa9407bfd);
             emit(0x910003ff | (frame << 10));
+            restore(regs.saved);
             emit(0xd65f03c0);
         } else {
             if (s.op == Branch) {
-                operand(x, d, s.args[0], 9);
-                operand(x, d, s.args[1], 10);
+                operand(regs, x, d, s.args[0], 9);
+                operand(regs, x, d, s.args[1], 10);
                 emit(0xeb0a013f);
                 emit(0x54000041); // b.ne +8
                 emit(s.aux);
             } else if (s.op == Call) {
                 for (U i = 0; i < s.width; i++)
-                    operand(x, d, s.args[i], i);
+                    operand(regs, x, d, s.args[i], i);
                 relocate(s.other, R_AARCH64_CALL26);
                 emit(0x94000000);
                 narrow(0, x.p[d.types + s.dst]);
-                store(0, slot(s.dst));
+                store(regs, 0, slot(s.dst));
             }
             emit(s.op == Branch ? s.other : s.aux);
         }
@@ -213,8 +242,7 @@ using Fragment = BasicFragment<48, 6>;
 struct SectionPiece {
     U offset, size, reloc, count, name;
 };
-template <class F>
-__device__ void finish_offsets(U id, const Item &d, F *f, SectionPiece *layout) {
+template <class F> __device__ void finish_offsets(U id, const Item &d, F *f, SectionPiece *layout) {
     __syncthreads();
     if (!threadIdx.x) {
         U offset = 0, rels = 0;
@@ -229,13 +257,15 @@ __device__ void finish_offsets(U id, const Item &d, F *f, SectionPiece *layout) 
     }
 }
 
-__global__ void lower(Image x, Fragment *code, SectionPiece *layout) {
+__global__ void lower(Image x, Fragment *code, SectionPiece *layout, alloc::Block *space) {
     U id = blockIdx.x;
     auto &d = x.item(id);
     if (d.kind != 1)
         return;
+    __shared__ alloc::Registers regs;
+    alloc::allocate(x, d, space, regs, false);
     auto *f = code + d.first;
     for (U pc = threadIdx.x; pc < d.count; pc += blockDim.x)
-        f[pc].select(x, d, pc);
+        f[pc].select(regs, x, d, pc);
     finish_offsets(id, d, f, layout);
 }

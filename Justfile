@@ -226,3 +226,8 @@ whole-memory: whole-worker
 [group('test')]
 whole-check: whole-worker
     python3 candidates/whole-backend/harden.py
+
+# Compare register allocation and stack-only execution for whole libraries on GX10.
+[group('benchmarks')]
+whole-regalloc: whole-worker
+    python3 candidates/whole-regalloc/measure.py

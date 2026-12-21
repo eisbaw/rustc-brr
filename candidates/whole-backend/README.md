@@ -4,7 +4,7 @@ This experiment replaces code generation for every mono item in a selected rlib.
 The submitted program is the crate being compiled. CUDA executes the compiler
 on GX10, and the resulting native code runs on its AArch64 CPU.
 
-See [resident-opt](../resident-opt/README.md) for the earlier cut with GPU MIR optimization.
+See [whole-regalloc](../whole-regalloc/README.md) for the default device register allocator and [resident-opt](../resident-opt/README.md) for the earlier cut with GPU MIR optimization.
 
 ## Reproduce
 
@@ -60,8 +60,9 @@ in the same upload. The compiler checks semantic restrictions at this boundary.
 The worker checks framing, ranges and limits. Use a trusted local worker.
 The response checksum guards against stale data, and provides no authentication.
 
-* `lower` assigns a block per item. Lanes lower MIR operations using 16-byte
-  local slots, fixed temporary registers, two limbs for wide integer locals
+* `lower` assigns a block per item. Lanes solve register liveness,
+  allocate registers and lower MIR operations using 16-byte spill slots,
+  fixed temporary registers, two limbs for wide integer locals
   and a saved frame pointer and link register. A per-function scan determines
   instruction and relocation offsets.
 * `plan` uses a 128-thread ordered prefix scan for section and symbol layout.
@@ -90,8 +91,7 @@ a subset of 128-bit operations, binary branches, loops and direct local calls.
 Unsupported MIR, generic instances, duplicate definitions, foreign calls,
 unwind cleanups and mixed crate output fail the selected build. The frame
 limit is 250 locals and the image limit is 8,192 items and 64 MiB. There is
-no debug info, unwind table generation, register allocator beyond fixed
-temporary registers and spill slots, or cross-crate LTO. Selector and worker
+no debug info, unwind table generation or cross-crate LTO. Selector and worker
 settings are experimental and should be used with fresh Cargo targets.
 
 ## Stress checks

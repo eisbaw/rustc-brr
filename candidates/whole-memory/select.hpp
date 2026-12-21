@@ -10,6 +10,7 @@ struct Selector {
     const Item &f;
     const U *slots;
     MemoryFragment &out;
+    const alloc::Registers &regs;
 
     __device__ void access(bool read, U reg, U base, U width, U offset = 0) {
         // LDUR/STUR variants take byte offsets, including unaligned fields.
@@ -26,16 +27,24 @@ struct Selector {
         out.emit(0x91000000 | (reg << 5) | reg);
     }
     __device__ void address(const Arg &p) {
-        local(p.a, 15);
-        if (p.tag == 9)
-            access(true, 15, 15, 8);
+        if (p.tag == 9 && regs.reg[p.a])
+            out.move(15, regs.reg[p.a]);
+        else {
+            local(p.a, 15);
+            if (p.tag == 9)
+                access(true, 15, 15, 8);
+        }
         if (p.b) {
             out.constant(16, p.b, 0);
             out.emit(0x8b1001ef); // add x15,x15,x16
         }
         if (p.c) {
-            local(p.c - 1, 16);
-            access(true, 16, 16, 8);
+            if (regs.reg[p.c - 1])
+                out.move(16, regs.reg[p.c - 1]);
+            else {
+                local(p.c - 1, 16);
+                access(true, 16, 16, 8);
+            }
             out.constant(17, p.d >> 16, 0);
             out.emit(0x9b113e0f); // madd x15,x16,x17,x15
         }
@@ -56,6 +65,9 @@ struct Selector {
                 if (n == 16)
                     out.constant(reg + 1, a.b, a.c);
             }
+        } else if (a.tag == 8 && regs.reg[a.a]) {
+            for (U i = 0; i < n; i += 8)
+                out.move(reg + i / 8, regs.reg[a.a] + (offset + i) / 8);
         } else {
             address(a);
             for (U i = 0; i < n; i += 8)
@@ -66,9 +78,38 @@ struct Selector {
         for (U i = 0; i < n; i += 8)
             access(false, reg + i / 8, 15, min(n, 8u), offset + i);
     }
+    __device__ void write(const Arg &dst, U reg) {
+        U n = bytes(dst);
+        if (dst.tag == 8 && regs.reg[dst.a]) {
+            for (U i = 0; i < n; i += 8) {
+                out.narrow(reg + i / 8, min(n, 8u) * 8);
+                out.move(regs.reg[dst.a] + i / 8, reg + i / 8);
+            }
+        } else {
+            address(dst);
+            store(reg, n);
+        }
+    }
     __device__ void abi_local(bool load, U slot, U t, U &reg) {
         if (!first_size(t))
             return;
+        if (U phys = regs.reg[slot]) {
+            if (load)
+                out.move(reg, phys);
+            else {
+                out.narrow(reg, first_size(t) * 8);
+                out.move(phys, reg);
+            }
+            ++reg;
+            if (second_size(t)) {
+                if (load)
+                    out.move(reg, phys + 1);
+                else
+                    out.move(phys + 1, reg);
+                ++reg;
+            }
+            return;
+        }
         local(slot, 15);
         access(load, reg++, 15, first_size(t));
         if (second_size(t))
@@ -83,6 +124,7 @@ struct Selector {
         const Arg &a = s.args[0], &b = s.args[1], &dst = s.args[2];
         out.n = out.nr = 0;
         if (!pc) {
+            out.save(regs.saved);
             out.emit(0xd10003ff | (frame << 10));
             out.emit(0xa9007bfd);
             out.emit(0x910003fd);
@@ -112,26 +154,24 @@ struct Selector {
         case Copy:
             if (n) {
                 read(a, 0, min(n, bytes(a)));
-                address(dst);
-                store(0, n);
+                write(dst, 0);
             }
             break;
         case Address:
             address(a);
             out.emit(0xaa0f03e9); // mov x9,x15
-            address(dst);
-            store(9, n);
+            write(dst, 9);
             break;
         case Metadata:
             read(a, 9, 8, 8);
-            address(dst);
-            store(9, n);
+            write(dst, 9);
             break;
         case Return: {
             U reg = 0;
             abi_local(true, 0, local_type(x, f, 0), reg);
             out.emit(0xa9407bfd);
             out.emit(0x910003ff | (frame << 10));
+            out.restore(regs.saved);
             out.emit(0xd65f03c0);
             break;
         }
@@ -192,17 +232,19 @@ struct Selector {
                 out.emit(0x9b0b2549); // madd x9,x10,x11,x9
             } else
                 out.arithmetic(s);
-            address(dst);
-            store(9, n);
+            write(dst, 9);
         }
     }
 };
 
-__global__ void lower_memory(Image x, MemoryFragment *code, SectionPiece *layout) {
+__global__ void lower_memory(Image x, MemoryFragment *code, SectionPiece *layout,
+                             alloc::Block *space) {
     U id = blockIdx.x;
     const Item &f = x.item(id);
     if (f.kind != 1)
         return;
+    __shared__ alloc::Registers regs;
+    alloc::allocate(x, f, space, regs, true);
     __shared__ U slots[1024], frame;
     if (!threadIdx.x) {
         U cursor = 16;
@@ -217,6 +259,6 @@ __global__ void lower_memory(Image x, MemoryFragment *code, SectionPiece *layout
     __syncthreads();
     auto *fragments = code + f.first;
     for (U pc = threadIdx.x; pc < f.count; pc += blockDim.x)
-        Selector{x, f, slots, fragments[pc]}.select(pc, frame);
+        Selector{x, f, slots, fragments[pc], regs}.select(pc, frame);
     finish_offsets(id, f, fragments, layout);
 }
