@@ -7,7 +7,10 @@ constexpr U Indirect = 65535;
 __host__ __device__ inline const Field &part(Image x, U at, U i) {
     return reinterpret_cast<const Field *>(x.p + at)[i];
 }
-__host__ __device__ inline bool intrinsic(U op) { return op >= Distance && op <= Minimum; }
+__host__ __device__ inline bool intrinsic(U op) {
+    return (op >= Distance && op <= Minimum) || op == MoveBytes || op == FillBytes ||
+           op == SaturatingAdd;
+}
 
 // Trusted compiler supplies semantic facts. Check shapes and all indices
 // before launching any kernels, including variable-size side tables.
@@ -162,7 +165,7 @@ inline size_t validate(Image x) {
         }
         for (U j = 0; j < f.count; j++) {
             auto &s = x.ins(f, j);
-            if (!s.op || s.op > CheckedMul || s.op == Call || s.op == Assert || s.op == Branch ||
+            if (!s.op || s.op > SaturatingAdd || s.op == Call || s.op == Assert || s.op == Branch ||
                 s.op == Panic)
                 fail("wide operation");
             operand(s.args[0]);
@@ -176,8 +179,12 @@ inline size_t validate(Image x) {
             operand(s.args[2]);
             if (s.op == Address || s.op == Drop || s.op == Discriminant)
                 place(s.args[0]);
-            if (s.op < Return || (s.op >= Aggregate && s.op <= Zero) ||
-                (s.op >= Distance && s.op <= Invoke) || s.op >= Subslice)
+            bool copy_statement = s.op == MoveBytes && s.aux == ~0u;
+            if (copy_statement) {
+                if (s.args[2].tag)
+                    fail("wide copy statement destination");
+            } else if (s.op < Return || (s.op >= Aggregate && s.op <= Zero) ||
+                       (s.op >= Distance && s.op <= Invoke) || s.op >= Subslice)
                 place(s.args[2]);
             if ((s.op == CheckedAdd || s.op == CheckedMul) && s.other >= bytes(s.args[2]))
                 fail("wide overflow flag");
@@ -212,8 +219,8 @@ inline size_t validate(Image x) {
                 if ((s.op != Forward || s.other != ~0u) && x.item(key(s.other)).kind == 2)
                     fail("bad runtime call");
             }
-            if (s.op == Goto || (s.op >= Switch && s.op <= Invoke)) {
-                if (s.op != Invoke || s.aux != ~0u)
+            if (s.op == Goto || (s.op >= Switch && s.op <= Invoke) || intrinsic(s.op)) {
+                if (!copy_statement && (s.op != Invoke || s.aux != ~0u))
                     block(s.aux);
             }
             if (s.op == Switch) {
@@ -230,7 +237,9 @@ inline size_t validate(Image x) {
                 if (unwind && unwind != ~0u)
                     block(unwind - 1);
                 if (s.op == Invoke && s.other == ~0u) {
-                    if (bytes(s.args[0]) != 8 || s.width || s.dst)
+                    U slot = s.args[1].a;
+                    if (slot ? (slot < 3 || slot > 4095 || bytes(s.args[0]) != 16 || !s.width)
+                             : bytes(s.args[0]) != 8)
                         fail("indirect call type");
                 } else if (x.item(key(s.other)).kind == 2)
                     fail("wide target");
@@ -240,6 +249,8 @@ inline size_t validate(Image x) {
                     fields(s.args[1].tag, s.width, false, true);
                     for (U k = 0; k < s.width; k++) {
                         auto v = part(x, s.args[1].tag, k);
+                        if (!k && s.op == Invoke && s.other == ~0u && s.args[1].a && v.offset != 8)
+                            fail("virtual receiver ABI");
                         if (v.offset == Indirect &&
                             (s.op == Check ||
                              (v.value.tag != 3 && v.value.tag != 8 && v.value.tag != 9)))
@@ -248,9 +259,20 @@ inline size_t validate(Image x) {
                 }
             }
             if (intrinsic(s.op)) {
-                if (s.width != (s.op == CompareBytes ? 3 : 2))
+                bool memory = s.op == MoveBytes || s.op == FillBytes;
+                if (s.width != (s.op == CompareBytes || memory ? 3 : 2))
                     fail("wide intrinsic");
                 fields(s.other, s.width);
+                if (s.op == SaturatingAdd &&
+                    (bytes(s.args[2]) != 8 || bytes(part(x, s.other, 0).value) != 8 ||
+                     bytes(part(x, s.other, 1).value) != 8))
+                    fail("wide saturating add");
+                if (memory) {
+                    if (s.dst > 128 || bytes(s.args[2]) || bytes(part(x, s.other, 0).value) != 8 ||
+                        bytes(part(x, s.other, 1).value) != (s.op == MoveBytes ? 8 : 1) ||
+                        bytes(part(x, s.other, 2).value) != 8)
+                        fail("wide memory intrinsic");
+                }
             }
         }
     }

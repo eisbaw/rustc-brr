@@ -4,7 +4,7 @@ title: Harden source compilation, metadata and concurrent native publication
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:41:00Z'
-updated_date: '2026-12-21T17:08:00Z'
+updated_date: '2026-12-21T17:30:00Z'
 labels:
   - wave4
   - whole-crate
@@ -46,4 +46,8 @@ TASK-053 hardening handoff. Require a typed CFG register-pressure test combining
 TASK-054 review. Bind the complete transformation-counter row to its physical nonce for concurrent submissions so an exchange between two active requests fails independently of object identity. The current gate compares sorted counter multisets per clean Cargo run. Also test simultaneous malformed bundle errors on CPU and GPU to determine whether the earliest diagnostic is stable across schedules.
 
 TASK-055 review follow-up. Reject mixed RUSTC_GPU_HIR on executable GPU7 requests even when WHOLE selects a different crate. Audit structural validation for device EH output before native publication. Driver currently checks e_shnum==11 on program receipt, TASK-055 independently validates CIE/FDE, PREL32, LSDA and call padding against instructions and tests unwind through GPU code. Stress bad role indices, stale records, malformed adapters, panic=abort and oversized control-flow limits. Existing executable support is for normal Rust fn() indirect calls and standard unwind only.
+
+GPU7 virtual calls encode a method slot 3..4095. For unsized dynamic Drop explicitly reject any path that escapes the current missing-definition or ABI guards. Nullable vtable slot 0 is a separate protocol (rustc_codegen_ssa/src/mir/block.rs:681–723), outside TASK-055.01.
+
+TASK-055.01 review. Check that the first virtual argument matches the complete receiver descriptor so the data and vtable belong together. Exercise zero-count and zero-sized copies plus other strides for overlap-safe moves and fills. Caller fixture currently checks slot 32, invalid slots 2 and 4096, typed u64 overlapping copies in both directions, nonzero fill and saturation. Selector and driver trust type and ABI facts from rustc.
 <!-- SECTION:NOTES:END -->

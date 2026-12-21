@@ -59,7 +59,10 @@ enum : U {
     Entry,
     Forward,
     Subslice,
-    CheckedMul
+    CheckedMul,
+    MoveBytes,
+    FillBytes,
+    SaturatingAdd
 };
 }
 struct Ins {

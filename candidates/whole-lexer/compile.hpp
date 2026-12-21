@@ -92,7 +92,7 @@ __global__ void simplify(Image x, U *words, Counts *stats) {
             if ((s.op == Check || s.op == Drop || s.op == Invoke) && s.args[1].d &&
                 s.args[1].d != ~0u)
                 atomicCAS(reached + s.args[1].d - 1, 0, 1);
-            if ((s.op == Goto || (s.op >= Switch && s.op <= Invoke)) && s.aux != ~0u)
+            if ((s.op == Goto || (s.op >= Switch && s.op <= Invoke) || intrinsic(s.op)) && s.aux != ~0u)
                 atomicCAS(reached + s.aux, 0, 1);
             if (s.op == Switch)
                 for (U j = 0; j < s.width; j++)
@@ -403,9 +403,44 @@ struct Lower : Selector {
         }
         if (s.op == ExactDiv)
             out.emit(0x9aca0929);
+        if (s.op == SaturatingAdd) {
+            out.emit(0xab0a0129); // adds x9,x9,x10
+            out.emit(0xda9f3129); // csinv x9,x9,xzr,lo
+        }
         if (s.op == Minimum) {
             out.emit(0xeb0a013f);
-            out.emit(0x9a8a9129);
+            out.emit(s.dst ? 0x9a8a2129 : 0x9a8a9129); // csel hs or ls
+        }
+        if (s.op == FillBytes || s.op == MoveBytes) {
+            // x11 is a count of T. Copy backwards when dst is above src
+            // so that overlapping moves observe the original bytes.
+            out.constant(12, s.dst, 0);
+            out.emit(0x9b0c7d6b); // mul x11,x11,x12
+            U empty = out.n;
+            out.emit(0);
+            if (s.op == FillBytes) {
+                out.emit(0x3800152a); // strb w10,[x9],#1
+                out.emit(0xf100056b); // subs x11,x11,#1
+                out.emit(0x54ffffc1); // b.ne -8
+            } else {
+                out.emit(0xeb09015f); // cmp x10,x9
+                out.emit(0x54000109); // b.ls forward
+                out.emit(0x8b0b0129); // add x9,x9,x11
+                out.emit(0x8b0b014a); // add x10,x10,x11
+                out.emit(0x385ffd2c); // ldrb w12,[x9,#-1]!
+                out.emit(0x381ffd4c); // strb w12,[x10,#-1]!
+                out.emit(0xf100056b);
+                out.emit(0x54ffffa1); // b.ne -12
+                out.emit(0x14000005); // b done
+                out.emit(0x3840152c); // ldrb w12,[x9],#1
+                out.emit(0x3800154c); // strb w12,[x10],#1
+                out.emit(0xf100056b);
+                out.emit(0x54ffffa1);
+            }
+            out.patch(empty, 0xb400000b | ((out.n - empty) << 5));
+            if (s.aux != ~0u)
+                branch(s.aux);
+            return;
         }
         if (s.op == CompareBytes) {
             out.move(12, 9);
@@ -500,7 +535,11 @@ struct Lower : Selector {
             if (s.dst == Indirect)
                 result(d, s.dst, false);
             if (s.other == ~0u) {
-                get(a, 14, 8);
+                if (b.a) {
+                    get(a, 14, 8, 8);
+                    out.emit(0xf94001ce | (b.a << 10)); // ldr x14,[x14,#slot*8]
+                } else
+                    get(a, 14, 8);
                 out.emit(0xd63f01c0); // blr x14
             } else
                 call(wide_symbol(x, s.other));
@@ -539,6 +578,9 @@ struct Lower : Selector {
             }
             branch(s.aux);
             return;
+        case SaturatingAdd:
+        case MoveBytes:
+        case FillBytes:
         case Distance:
         case ExactDiv:
         case Minimum:

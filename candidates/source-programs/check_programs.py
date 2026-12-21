@@ -73,7 +73,7 @@ def constant(stderr, path, width, value):
     request = message + source.ljust(4 * words - 56, b"\0")
     interface = struct.pack("<4s32sIIIQ", b"API5", scope, source.index(b"BIAS"), 4, width, value)
     require(
-        one(stderr, "scalar") == dict(name="BIAS", type=f"u{8*width}", value=str(value))
+        one(stderr, "scalar") == dict(name="BIAS", type=f"u{8 * width}", value=str(value))
         and info["crate"] == LIB
         and info["request"] == graph.fingerprint(request)
         and info["interface"] == graph.fingerprint(interface),
@@ -103,7 +103,7 @@ def physical(row, stderr, requests, source, mask, width=4, value=1):
             <= row["end_us"],
             event,
         )
-        line = f"GPU resident nonce={event['nonce']} bytes={event[size]+16}"
+        line = f"GPU resident nonce={event['nonce']} bytes={event[size] + 16}"
         require(stderr.splitlines().count(line) == 1, line)
     require(
         "elf" not in requests[0]
@@ -126,9 +126,9 @@ def execute(program, args):
     return p.returncode, p.stdout, re.sub(rb"\(\d+\)", b"(pid)", p.stderr)
 
 
-def outputs(binary, stock):
+def outputs(binary, stock, cases=None):
     rows = []
-    for arg in [
+    for arg in cases or [
         [],
         ["x"],
         ["-1"],
@@ -211,7 +211,9 @@ subprocess.run([cmd], input=data, check=True)
         env = (
             environment(target, wrapper, mask)
             if mode == "device"
-            else environment(target, "llvm") if mode == "llvm" else graph.env(target, "stock")
+            else environment(target, "llvm")
+            if mode == "llvm"
+            else graph.env(target, "stock")
         )
         env["RUSTFLAGS"] = "-Csave-temps -Zprint-mono-items=yes"
         if mode == "llvm":
@@ -273,6 +275,36 @@ def reject(action, expected):
     raise RuntimeError(f"negative control passed: {expected}")
 
 
+def timed_build(folder, work, mode, service, target, mask, profile, dirty, package, environment):
+    folder.mkdir(exist_ok=True)
+    lifecycle = Service(folder / "daemon") if mode == "cold" else nullcontext(service)
+    with lifecycle as service:
+        if service:
+            if mode != "cold":
+                service.check_identity()
+            start = len(service.rows())
+            env = dict(environment(target, mask=mask), **service.env)
+        elif mode == "llvm":
+            env = environment(target, "llvm")
+        else:
+            env = graph.env(target, mode)
+        if profile:
+            env["RUSTFLAGS"] = f"-Zself-profile={folder}"
+        begin = time.monotonic_ns() // 1000
+        row = baseline.invoke(corpus.build_command(package, "release"), work, env, folder / "cargo")
+        row.update(start_us=begin, end_us=time.monotonic_ns() // 1000)
+    if mode == "cold":
+        row.update(service=service.stats, cold_ns=service.stats["elapsed_ns"])
+    units = [
+        m
+        for m in map(json.loads, (folder / "cargo.jsonl").read_text().splitlines())
+        if m["reason"] == "compiler-artifact"
+    ]
+    stderr = (folder / "cargo.stderr").read_text()
+    requests = service.completed(start + len(dirty))[start:] if service else []
+    return row, units, stderr, service, requests
+
+
 def build(
     folder,
     work,
@@ -288,39 +320,16 @@ def build(
     value=1,
     delta=0,
 ):
-    folder.mkdir(exist_ok=True)
     target = target or folder / "target"
-    lifecycle = Service(folder / "daemon") if mode == "cold" else nullcontext(service)
-    with lifecycle as service:
-        if service:
-            if mode != "cold":
-                service.check_identity()
-            start = len(service.rows())
-            env = dict(environment(target, mask=mask), **service.env)
-        elif mode == "llvm":
-            env = environment(target, "llvm")
-        else:
-            env = graph.env(target, mode)
-        if profile:
-            env["RUSTFLAGS"] = f"-Zself-profile={folder}"
-        begin = time.monotonic_ns() // 1000
-        row = baseline.invoke(corpus.build_command(BIN, "release"), work, env, folder / "cargo")
-        row.update(start_us=begin, end_us=time.monotonic_ns() // 1000)
-    if mode == "cold":
-        row.update(service=service.stats, cold_ns=service.stats["elapsed_ns"])
-    units = [
-        m
-        for m in map(json.loads, (folder / "cargo.jsonl").read_text().splitlines())
-        if m["reason"] == "compiler-artifact"
-    ]
+    row, units, stderr, service, requests = timed_build(
+        folder, work, mode, service, target, mask, profile, dirty, BIN, environment
+    )
     require(
         [u["target"]["name"] for u in units] == [LIB, BIN]
         and [u["target"]["name"] for u in units if not u["fresh"]] == list(dirty),
         units,
     )
-    stderr = (folder / "cargo.stderr").read_text()
     if service:
-        requests = service.completed(start + len(dirty))[start:]
         if len(dirty) == 2:
             physical(row, stderr, requests, work / SOURCE, mask, width, value)
             if owner:
@@ -417,19 +426,22 @@ def cleanups(root):
     return runs
 
 
-def host_profile(folder, row):
+def host_profile(folder, row, binary=BIN, libraries=()):
     crox = control.ROOT / "runs/measureme/target/release/crox"
     subprocess.run([crox, "--dir", folder, "--minimum-duration", "0"], cwd=folder, check=True)
     data = json.loads((folder / "chrome_profiler.json").read_text())
     names = {r["pid"]: r["args"]["name"] for r in data if r["name"] == "process_name"}
-    counters = {n: Counter() for n in [LIB, BIN]}
+    counters = {n: Counter() for n in [LIB, *libraries, binary]}
     times = {n: Counter() for n in counters}
+    intervals = []
     for event in data:
         if event["ph"] != "X" or names[event["pid"]] not in counters:
             continue
         name = names[event["pid"]]
         counters[name][event["name"]] += 1
         times[name][event["name"]] += event["dur"]
+        if event["name"] in ("gpu_worker", "gpu_pack"):
+            intervals.append((event["ts"], event["ts"] + event["dur"], event["name"]))
     for name, count in counters.items():
         require(
             count["gpu_worker"] == 1
@@ -448,16 +460,28 @@ def host_profile(folder, row):
     require(
         not frontend.intersection(counters[LIB])
         and counters[LIB]["generate_crate_metadata"]
-        and counters[BIN]["gpu_pack"] == 1
-        and counters[BIN]["run_linker"]
-        and counters[BIN]["optimized_mir"],
+        and counters[binary]["run_linker"]
+        and all(
+            counters[n]["gpu_pack"] == 1 and counters[n]["optimized_mir"]
+            for n in (*libraries, binary)
+        ),
         "wrong compiler boundary",
     )
-    # These intervals are disjoint: tiny consumes the metadata from bench_input.
-    worker = sum(t["gpu_worker"] for t in times.values())
-    pipeline = worker + times[BIN]["gpu_pack"]
+
+    # Different rustc processes can overlap. Sum only disjoint spans.
+    def covered(pack):
+        total = end = 0
+        for start, stop, kind in sorted(intervals):
+            if pack or kind == "gpu_worker":
+                total += max(0, stop - max(start, end))
+                end = max(end, stop)
+        return total
+
+    worker, pipeline = covered(False), covered(True)
     wall = row["wall_ns"] / 1000
     return dict(
+        worker_us=worker,
+        pipeline_us=pipeline,
         inclusive_us=times,
         counts=counters,
         worker_ceiling=wall / (wall - worker),
@@ -606,13 +630,15 @@ def edits(root, owners):
     return dict(rows=rows, requests=s.rows(), bad_status=p.returncode, bad_stderr=p.stderr.decode())
 
 
-def compare(root, work, owners, cold):
+def compare(root, work, owners, cold, *, package=BIN, run=build):
+    args, value = corpus.cases()[package]
     root.mkdir()
     modes = ["stock", "cold"] if cold else ["stock", "disabled", "llvm", "gpu", "flat", "off"]
     rounds = []
-    with nullcontext() if cold else Service(root / "gpu", warm=True) as gpu, (
-        nullcontext() if cold else Service(root / "flat", warm=True, executable=FLAT)
-    ) as flat:
+    with (
+        nullcontext() if cold else Service(root / "gpu", warm=True) as gpu,
+        nullcontext() if cold else Service(root / "flat", warm=True, executable=FLAT) as flat,
+    ):
         for index, order in enumerate(confirmation.orders(random.Random(520023), modes)):
             block = {}
             for mode in order:
@@ -620,9 +646,11 @@ def compare(root, work, owners, cold):
                 mask = 0 if mode == "off" else 31
                 folder = root / f"{index}-{mode}"
                 owner = owners[mask] if service or mode == "cold" else None
-                row = build(folder, work, mode, owner, service, mask=mask)
+                row = run(folder, work, mode, owner, service, mask=mask)
                 row["elapsed_ns"] = row.get("cold_ns", row["wall_ns"])
-                row["native"] = confirmation.native(folder / "target/release" / BIN, ARGS, VALUE)
+                row["native"] = confirmation.native(
+                    folder / "target/release" / package, args, value
+                )
                 save(folder / "result.json", row)
                 block[mode] = row
             if not cold:

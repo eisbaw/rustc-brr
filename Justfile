@@ -321,3 +321,8 @@ source-flat-cpu: whole-worker source-flat-worker
 [group('benchmarks')]
 source-programs: whole-worker source-flat-worker
     python3 candidates/source-programs/check_programs.py
+
+# Verify resident option parsing, native definitions and panic cleanup on GX10.
+[group('benchmarks')]
+source-args: whole-worker source-flat-worker
+    python3 candidates/source-args/check_args.py

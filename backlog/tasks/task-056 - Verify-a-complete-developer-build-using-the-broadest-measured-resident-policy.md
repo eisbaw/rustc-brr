@@ -4,7 +4,7 @@ title: Verify a complete developer build using the broadest measured resident po
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:41:00Z'
-updated_date: '2026-12-21T17:08:00Z'
+updated_date: '2026-12-21T17:30:00Z'
 labels:
   - wave4
   - whole-crate
@@ -44,4 +44,6 @@ Adapt whole-confirmation/confirm.py collect/summarize, replacing PACKAGE, hard-c
 E-35ad31e2 compiler stock/GPU 0.6683 cold, 1.3488 warm, flat/GPU 0.4900/0.9736. Generated 2.4516/3.3185 is outside denominator. At compiler’s observed ratio and derive-json parity the other three need geometric mean 3.63× cold or 2.87× warm. Rerun 048 DAG savings and isolate service startup, remaining host/LLVM, selection and quality. E-ce6c45a8 lexer/Unicode inner loops 25.72×/5.03× slower require separate qualification even if process launch masks them. Configuration comparisons only on any new boundary lacking exact flat parity.
 
 For tiny use RUSTC_GPU_PROGRAM=tiny RUSTC_GPU_SOURCE_RLIB=bench_input RUSTC_GPU_SOURCE_CONSTANT=bench_input with GPU_SSA_MASK=31 or 0. Bench_input receipt is SRC5 metadata only, never ELF. Matched LLVM clears both raw selectors. Source-programs handles raw/interface FNV, independent symbol and unwind audit, duplicate private std names via contiguous text offsets. Do not mix GPU_HIR into executable requests.
+
+For args-cli see candidates/source-args/check_args.py. Cargo package and binary file args-cli, rustc selector args_cli. Combine SRC5 bench_input with GPU7 indexed pico_args and args_cli at mask 31. Use RUSTC_GPU_WHOLE=pico_args RUSTC_GPU_WIDE=pico_args RUSTC_GPU_INSTANCES=1 RUSTC_GPU_UNWIND=pico_args RUSTC_GPU_PROGRAM=args_cli plus both bench_input source selectors. Preserve all but the source selectors in matched LLVM. In the clean graph the two independent library requests can arrive in either order. Match by fingerprints and reconcile physical rows, counters, archive objects, final bodies and executable with captures. See Ownership(anchor=...) for library offset, default main for program and diagnostic single-body CPU substitution.
 <!-- SECTION:NOTES:END -->

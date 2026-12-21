@@ -78,8 +78,9 @@ checks rejection and verifies subsequent replies. Do not select this
 path for arbitrary Rust, foreign ABIs, float arithmetic, general dynamic
 dispatch, trait upcasting, inline assembly, arbitrary drops or statics.
 
-The unwind contract allows ordinary propagation through generated frames.
-The compiler rejects active cleanup edges and termination landing pads.
+The default library unwind contract allows ordinary propagation through generated frames.
+It rejects active cleanup edges and termination landing pads. The separate
+[source-args](../source-args/README.md) selector enables active library cleanup.
 It can remove cleanup chains classified as no-ops by rustc or proven
 inert by following simple instantiated destructor paths. This covers
 the iterator of booleans. A negative fixture drops a guard with an

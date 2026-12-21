@@ -4,7 +4,7 @@ title: Port the highest-cost additional dependency selected from frozen traces
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:43:00Z'
-updated_date: '2026-12-21T17:08:00Z'
+updated_date: '2026-12-21T17:30:00Z'
 labels:
   - wave4
   - whole-crate
@@ -39,4 +39,6 @@ TASK-055.02 read-only review at 616db92ce. gpu.rs:139–144 skips binaries even 
 055.02 is explicitly mixed downstream. Emit all itertools CGUs in one indexed submission, plus a separate submission in generic keyed by concrete Instance, original DefId crate, owner and required support-shim closure. Keep either, bench_input and remaining generic caller bodies CPU-owned. Extend rustc_codegen_ssa/src/mono_item.rs:28,68 BOTH predefine and define. Cross-owner internal/linkonce placements need canonical hidden external symbols on the defining side and declarations elsewhere. wide.rs:162 currently rejects missing local defs and :841 rejects static items; add explicit cross-owner import sets, static/vtable handling (rustc_codegen_llvm/src/common.rs:212,258). Block selected-to-CPU MIR inlining before collection via rustc_mir_transform/src/inline.rs:543 and match the policy for LLVM controls. Reconcile all 16 CGUs, inspect inlined scopes, trap an actual tuple/unique specialization in the final binary. Preserve the preregistered O3 and original features even if rankings drift. Independent expected outputs for n = 0, 4, 5, 25, 30, 100 are 1, 1, 13, 307, 449, 449. At 30, eleven triples yield ten distinct perimeters, exposing missed deduplication.
 
 GPU7 program unwind and allocator support landed in fork 37402e7ca. Extend independently to active library cleanups without emitting program entry, and select raw bench_input together with indexed requests. Test mixed graph mask=31 vs 0. Reuse source-programs checks, including independent pristine mono inventory and matched LLVM symbol diagnosis.
+
+Clarification from TASK-055.01. Follow preregistration H-3f98e00f and keep bench_input CPU-side in generic. The earlier recommendation to select raw bench_input does not apply here. Fork a181ce00c provides GPU7 RUSTC_GPU_UNWIND=<crate> for a selected wide library, sharing program LSDA indices without entry adapters. For coverage and timing reuse candidates/source-args/check_args.py and source-programs/native_owner.py. The release mono list can change when helpers move from caller to library. Reconcile this explicitly against pristine, matched LLVM placements, emitted definitions and inlining scopes.
 <!-- SECTION:NOTES:END -->

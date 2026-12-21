@@ -18,7 +18,7 @@ def section(path, name):
     return address, data
 
 
-def code(path, names, expected=None):
+def code(path, names, expected=None, anchor="main"):
     base, data = section(path, ".text")
     result = {}
     records = [
@@ -27,8 +27,9 @@ def code(path, names, expected=None):
     if expected:
         # The linker can retain a private std copy of a monomorphization.
         # All definitions in this module occupy one contiguous text section.
-        (main,) = [int(f[0], 16) for f in records if f[-1] == "main"]
-        offset = main - base - expected["main"][0]
+        addresses = [int(f[0], 16) for f in records if f[-1] == anchor]
+        require(len(addresses) == 1, f"missing or duplicate anchor {anchor}")
+        offset = addresses[0] - base - expected[anchor][0]
     for fields in records:
         if fields[-1] in names:
             address, size, kind, name = fields
@@ -41,7 +42,7 @@ def code(path, names, expected=None):
                 f"invalid code extent {name}",
             )
             result[name] = (start, data[start:end])
-    require(result.keys() == names, f"missing definitions {names-result.keys()}")
+    require(result.keys() == names, f"missing definitions {names - result.keys()}")
     return result
 
 
@@ -116,16 +117,17 @@ def unwind(obj, functions, reloc):
 class Ownership:
     """Compare every nonrelocated instruction with the captured device reply."""
 
-    def __init__(self, path):
+    def __init__(self, path, anchor="main"):
+        self.anchor = anchor
         symbols = graph.text_symbols(path)
         self.names = set(symbols)
-        require(len(self.names) == len(symbols) and "main" in self.names, symbols)
+        require(len(self.names) == len(symbols) and anchor in self.names, symbols)
         self.functions = code(path, self.names)
         self.reloc = relocations(path)
         self.obj = graph.fingerprint(path.read_bytes())
 
     def linked(self, binary):
-        linked = code(binary, self.names, self.functions)
+        linked = code(binary, self.names, self.functions, self.anchor)
         for name, (start, data) in self.functions.items():
             body = linked[name][1]
             require(len(body) == len(data), f"substituted function length {name}")
@@ -135,7 +137,10 @@ class Ownership:
                         body[i : i + 4] == data[i : i + 4], f"substituted instruction {name} + {i}"
                     )
 
-    def audit(self, root, obj, binary, request, oracle, count):
+    def audit(
+        self, root, obj, binary, request, oracle, count, *, crate="tiny", args=("123",), probes=()
+    ):
+        program = self.anchor == "main"
         words = array("I", request)
         require(words[0] == 0x37555047 and words[1] * 4 == len(request), "GPU7")
         names = {
@@ -148,29 +153,33 @@ class Ownership:
             sorted(definitions) == sorted(self.names) == sorted(oracle),
             f"independent LLVM definitions differ: {self.names ^ oracle}",
         )
-        require(len(self.names) == count + 6, "missing entry or allocator adapters")
+        require(
+            len(self.names) == count + (6 if program else 0), "missing entry or allocator adapters"
+        )
         extern = [line.split()[-1] for line in control.output("nm", "-u", obj).splitlines()]
         require(
             sorted(extern) == sorted(imports)
             and "rust_eh_personality" in imports
             and "_Unwind_Resume" in imports
-            and any("lang_start_internal" in s for s in imports),
-            "imports",
+            and (not program or any("lang_start_internal" in s for s in imports)),
+            f"imports {set(extern) ^ set(imports)}",
         )
         linked_names = {
             line.split()[-1].split("@")[0] for line in control.output("nm", binary).splitlines()
         }
-        require(set(imports) <= linked_names, f"missing imports {set(imports)-linked_names}")
+        require(set(imports) <= linked_names, f"missing imports {set(imports) - linked_names}")
         self.linked(binary)
-        (rust_main,) = [s for s in self.names if s.endswith("4tiny4main")]
-        (start,) = [
-            s
-            for s in self.names
-            if "10lang_start" in s and "closure" not in s and s.startswith("_RINv")
-        ]
+        if program:
+            (rust_main,) = [s for s in self.names if s.endswith(f"{len(crate)}{crate}4main")]
+            (start,) = [
+                s
+                for s in self.names
+                if "10lang_start" in s and "closure" not in s and s.startswith("_RINv")
+            ]
+            probes = ("main", start, rust_main, *probes)
         probes = [
-            graph.require_trap(binary, root / f"trap-{i}", symbol, ["123"])
-            for i, symbol in enumerate(("main", start, rust_main))
+            graph.require_trap(binary, root / f"trap-{i}", symbol, args)
+            for i, symbol in enumerate(probes)
         ]
         return dict(
             text=sorted(self.names),

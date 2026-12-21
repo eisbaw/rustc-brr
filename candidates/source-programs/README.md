@@ -49,8 +49,9 @@ which save the exception pointer for `_Unwind_Resume`. The external caller in
 `catcher.rs` tests recovery outside GPU frames. Standard release unwind,
 ordinary Rust `fn()` indirect calls and the bounded [wide MIR
 subset](../whole-lexer/README.md) are the tested scope. This is not a general
-LLVM replacement. Active library cleanups, arbitrary indirect call signatures,
-unbounded modules and general Rust source parsing remain outside this path.
+LLVM replacement. The [source-args](../source-args/README.md) graph also
+selects library cleanups and typed indirect calls. Unbounded modules and
+general Rust source parsing remain outside this path.
 
 ## Interpreting the checks
 
