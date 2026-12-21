@@ -184,7 +184,7 @@ class Service:
         return lines
 
 
-def verify(rows, stderr, receipts):
+def verify(rows, stderr, receipts, *, expected_flags=0):
     """Match physical requests to fresh compiler invocations and archive receipts."""
     nonces = re.findall(r"^GPU resident nonce=(\d+) bytes=(\d+)$", stderr, re.M)
     require(len(nonces) == len(receipts) == len(rows) and
@@ -192,4 +192,4 @@ def verify(rows, stderr, receipts):
             sorted((r["nonce"], r["elf"]+16) for r in rows), "physical request mismatch")
     require(Counter((r["request"], r["object"]) for r in receipts) ==
             Counter((r["request"], r["object"]) for r in rows), "resident object mismatch")
-    require(not any(r["flags"] for r in rows), "unexpected worker settings")
+    require(all(r["flags"] == expected_flags for r in rows), "unexpected worker settings")

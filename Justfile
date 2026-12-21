@@ -415,3 +415,9 @@ analysis-journey:
 native-quality: whole-worker source-flat-worker
     bash candidates/native-quality/build.sh
     python3 candidates/native-quality/run.py
+
+# Compare native GPU7 scheduling policies on live Cargo submissions.
+[group('benchmarks')]
+stage-service: whole-worker source-flat-worker
+    bash candidates/stage-service/build.sh
+    python3 candidates/stage-service/run.py

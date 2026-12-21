@@ -1,11 +1,11 @@
 ---
 id: TASK-071
 title: Compare concurrent crate pipelines with stage batching on live submissions
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-21T23:47:00Z'
+updated_date: '2026-12-21T23:58:00Z'
 labels:
   - wave5
   - research
@@ -26,8 +26,8 @@ Use candidates/stage-service. Extend the native GPU7 burst experiment to real su
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Measure one independent library batch and one dependency chain. Show the observed batch sizes, queue time, first and last completion and kernel overlap, including the serial control. Require correct crate-specific native output. Detect a switched reply.
-- [ ] #2 Never wait for units blocked on the current metadata release. Include a bounded flush and one failed peer. Record build wall, per-unit tail delay and throughput. Report when there was no grouping opportunity.
+- [x] #1 Measure one independent library batch and one dependency chain. Show the observed batch sizes, queue time, first and last completion and kernel overlap, including the serial control. Require correct crate-specific native output. Detect a switched reply.
+- [x] #2 Never wait for units blocked on the current metadata release. Include a bounded flush and one failed peer. Record build wall, per-unit tail delay and throughput. Report when there was no grouping opportunity.
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -44,4 +44,12 @@ TASK-063 observed no overlap in 24 natural requests, with tens to hundreds of mi
 H-943d6531. Prior E-7869b21c physical generic arrivals were separated by 146–177 ms (excluding warmup). Use a real independent Cargo graph as a separate test. Separate artificial burst claims from real arrivals.
 
 E-5b9e298b measured eight independent GPU7 libraries from actual Cargo. Use generated graphs.extra with graphs.CRATES probe0..probe7, MODELS 512, and a RUSTC_WRAPPER setting RUSTC_GPU_WIDE only for the chosen name per process. Matching archives and linked symbols verified. Live kernel peak 8,3,3 requests vs 1,1,1 serial. Kernel union / Cargo wall 0.254%. Try 100–250 us budget from first full receive. See arr2.sh and arr3.sh in D-55c20e85. No conclusions on stage batching until live mixed grids.
+
+E-5d5fbda1. H-943d6531 supported on its directional criterion alone. At review changed admission to first ready job after validation and staging, avoiding unbounded waits for unprepared peers. Corrected GX10 release 50 fresh targets including warmup and diagnostics. 105 separate bursts. Actual independent groups up to 5, diagnostic peak concurrent lowering 3 vs serial 1. Independent serial 788.842, streams 809.810, compact 792.895 ms. Real generic chain had zero grouping. All crossed envelopes rejected. Healthy peer shared compact grid with a rejected job. Forced burst widths all favored streams vs compact. Default unchanged.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Implemented and measured five policies including compact and work-sorted native stage grids with a bounded 200 µs admission window. The independent graph demonstrated live grouping. No reliable Cargo win.
+<!-- SECTION:FINAL_SUMMARY:END -->

@@ -6,8 +6,12 @@ int main(int argc, char **argv) try {
         puts(WHOLE_VERSION);
         return 0;
     }
-    if (argc == 4 && !strcmp(argv[1], "--serve"))
-        return serve(argv[2], argv[3]);
+    if (argc == 4 && !strcmp(argv[1], "--serve")) {
+        auto single = [](Arena &arena, std::vector<U> &words, U flags, Wide nonce, int64_t) {
+            return compile(arena, words, flags, nonce);
+        };
+        return serve(argv[2], argv[3], single);
+    }
     if (argc != 1)
         fail("expected no arguments");
     Header h;

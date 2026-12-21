@@ -18,7 +18,8 @@ void stop(int) {
     errno = saved;
 }
 
-struct Service {
+template<class Compiler> struct Service {
+    Compiler &compiler;
     int listener;
     bool serial;
     std::mutex gate;
@@ -43,7 +44,7 @@ struct Service {
             lock.lock();
         auto begin = now();
         U magic = words[0], size = h.bytes;
-        auto [obj, request, hash] = compile(arena, words, h.flags, h.nonce);
+        auto [obj, request, hash] = compiler(arena, words, h.flags, h.nonce, received);
         auto complete = now();
         if (serial)
             lock.unlock();
@@ -99,7 +100,7 @@ struct Service {
     }
 };
 } // namespace server
-int serve(const char *slots, const char *mode) {
+template<class Compiler> int serve(const char *slots, const char *mode, Compiler &compiler) {
     using namespace server;
     if (strlen(slots) != 1 || *slots < '1' || *slots > '8' ||
         (strcmp(mode, "live") && strcmp(mode, "serial")))
@@ -108,7 +109,7 @@ int serve(const char *slots, const char *mode) {
     size_t bytes = getenv("GPU_WHOLE_LARGE") ? 640ull << 20 : 16ull << 20;
     umask(0077);
     auto addr = ipc::address();
-    Service s{};
+    Service<Compiler> s{compiler};
     s.serial = !strcmp(mode, "serial");
     s.listener = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (s.listener < 0 || bind(s.listener, (sockaddr *)&addr, sizeof(addr)) ||

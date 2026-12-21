@@ -4,7 +4,7 @@ title: Harden native analysis, ABI and concurrent metadata publication
 status: To Do
 assignee: []
 created_date: '2026-12-21T20:55:00Z'
-updated_date: '2026-12-21T23:46:00Z'
+updated_date: '2026-12-21T23:56:00Z'
 labels:
   - wave5
   - research
@@ -47,4 +47,6 @@ Early re-plan route per TASK-078. Both analysis paths failed the release Cargo j
 GX10 E-12124500 is a correctness blocker. Stock E0382 at byte 68 of runs/semantic77/move/lib.rs. Both QIN2/3 emitted the same ELF on CPU and CUDA. Bindings track moves for generic Param but fieldless enums are treated like Copy. H-34090dd5 requires fixing per-binding ownership with branch state joins, preserving non-consuming discriminant matches. Exercise double move, branch-exclusive transfer, conditional use after move and valid controls. Check the existing Mode and direct loan cases. Negative witness and command in Hyp D-2658dc4e.
 
 E-712ce9ca fixed SRC1 code 13 on daebd531d and verified same cycle rejected before and after with correct line and column on the fixed release. E-54535cf8 identified the respected release overflow policy in rustc_codegen_ssa was absent from GPU7. Matched release repeat now checks wrapping, explicit checked_mul, mandatory division panic and unsupported checked mode. The shared driver message alone does not distinguish every flag that can reject a checked session.
+
+H-b28ccfdb and pretest E-062eaf52. GX10 projection77-bnqmrty7 admitted an independently changed constant parent, elided lifetime tag and unicode_xid stable ID and hash (four changes in isolation). Read Lifetime syntax from upstream HIR, anon-const parent from definition paths, plus external identity and hash from dev rustc -Zls=root on the actual input rmeta. Validate in the diagnostic inventory. Keep harness-only comparisons out of the measured path.
 <!-- SECTION:NOTES:END -->

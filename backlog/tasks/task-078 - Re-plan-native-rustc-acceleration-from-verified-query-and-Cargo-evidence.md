@@ -4,7 +4,7 @@ title: Re-plan native rustc acceleration from verified query and Cargo evidence
 status: To Do
 assignee: []
 created_date: '2026-12-21T20:55:00Z'
-updated_date: '2026-12-21T23:45:00Z'
+updated_date: '2026-12-21T23:52:00Z'
 labels:
   - wave5
   - research
@@ -36,4 +36,6 @@ E-61bdd16b remeasured five clean Cargo packages on commit 1d1772a, 484 builds. 0
 Take early re-plan branch. E-0dbf5144 release Cargo journey failed on both pre-MIR paths. TASK-073 to TASK-076 deferred via TASK-073 dependencies. E-d61477b9 only 114/2190 expressions fall under accepted roots. Cursor mutation and nth, match/loop, derived and generic methods, closures, checked metadata, dependency identity all need a coherent design. Use results from independent TASK-070 to TASK-072 and current-coverage hardening TASK-077.
 
 H-48df2795 supported by E-6b46fdf7. Three fresh paired traces. Even with all eligible work free, only resolved HIR across all four crates leaves positive median budget to halve the compiler package (10.12 ms stock, 11.08 ms disabled). Typed graph-wide misses by 25.52 ms stock, resolved lexer-only misses by 29.07 ms. These are replay bounds. Optimize packing and widen the scope beyond the lexer for any performance claim.
+
+E-e2b89060-4a62-409c-aa1c-6505fbf82137 Nsight replay of failed Cargo journey. Six kernels per submission with no intermediate round trips. Combined graph construction and solver account for 80.31% of typed and 55.96% of resolved kernel time. Attribute those components separately on successful inputs before optimizing the solver.
 <!-- SECTION:NOTES:END -->
