@@ -93,8 +93,8 @@ __device__ void reduce(Ins &s, Counts *counts) {
     atomicAdd(&counts->reductions, 1);
 }
 
-__global__ void optimize(U *p, Counts *counts) {
-    Image x{p};
+__global__ void optimize(Image x, U *p, Counts *counts) {
+    if (x.rejected()) return;
     const Item &f = x.item(blockIdx.x);
     if (f.kind != 1)
         return;

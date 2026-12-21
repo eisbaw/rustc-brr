@@ -4,7 +4,7 @@ title: Harden the complete compiler and reproduce the GX10 workflow
 status: To Do
 assignee: []
 created_date: '2026-12-21T00:25:00Z'
-updated_date: '2026-12-21T07:48:00Z'
+updated_date: '2026-12-21T08:03:00Z'
 labels:
   - wave3
   - whole-crate
@@ -35,4 +35,8 @@ Audit the stabilized compiler and measurement paths. Include deferred review fin
 From TASK-038 review. Test very long (bounded) chains with tail live values for fixed-point liveness performance and classify timeouts. Track 512-byte scratch per input instruction and retained stack frame size. GPU_STACK_ONLY replay control uses fresh targets, assert activation in any Cargo measurement. x8 must not conflict with future indirect-result ABI. Check actual x19 through x28 saves AND restores independently and caller canary survival through generated functions. Highest save pair is currently a proxy. SP-relative access count excludes typed loads via x15.
 
 From TASK-039 QA. Verify catch_unwind through a >4 KiB frame with callee saves and Drop, not merely separate tests for stack probes and unwinding. Confirm malformed bounds Assert with both extra tags zero cannot select a different panic call ABI. Tie each panic import to its type, mutate actual call shape. Confirm explicit cleanup refusal or proper support. Stale non-unwind comment in driver whole.rs.
+
+From TASK-044 nested review. Validate HIR declared signatures before tcx.symbol_name to avoid triggering host type recovery on unsupported placeholder returns. Confirm pending host diagnostic errors/delayed bugs cannot install a resident object after a failing build.
+
+TASK-044 HIR parent review. Add direct overlapping sibling &mut arguments (device code 5) and a separate valid two-phase reborrow like take(p,*p) currently rejected by a conservative reservation mask. Keep kernel check_lower_ms nested in times_ms interval 2, not added to it.
 <!-- SECTION:NOTES:END -->

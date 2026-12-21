@@ -224,7 +224,7 @@ def execute(rlib, client):
     return output
 
 
-def profile(record, info, *, early=False, memory=False):
+def profile(record, info, *, early=False, memory=False, hir=False):
     report = record / "profile"
     report.mkdir()
     run(report, ["nsys", "profile", "--trace=cuda", "--sample=none", "--cpuctxsw=none",
@@ -243,6 +243,9 @@ def profile(record, info, *, early=False, memory=False):
     kernels = ["lower_memory" if memory else "lower", "plan", "write_object", "publish"]
     if early:
         kernels.insert(0, "optimize")
+    if hir:
+        kernels.insert(0, "compile")
+        require(ops and ops[0][1:3] == ((int(info["items"]) + 63) // 64, 64), ops)
     require([row[0] for row in ops] == kernels, ops)
     for kernel, grid, threads, _ in ops:
         if kernel in ("optimize", "lower", "lower_memory", "write_object"):

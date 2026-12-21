@@ -19,6 +19,7 @@ __device__ U align_up(U n, U a) { return (n + a - 1) & ~(a - 1); }
 // Only section offsets depend on every function. Compute this compact scan
 // once per crate, then construct the actual object in parallel.
 __global__ void plan(Image x, SectionPiece *pieces, Object *out) {
+    if (x.rejected()) return;
     U text = 0, data = 0, align = 1, rels = 0, str = 1;
     if (blockDim.x > 1) {
         Span total = parallel_layout(x, pieces);
@@ -119,6 +120,7 @@ __global__ void plan(Image x, SectionPiece *pieces, Object *out) {
 template <class F>
 __global__ void write_object(Image x, const SectionPiece *pieces, const F *code,
                              Object *out) {
+    if (x.rejected()) return;
     U id = blockIdx.x;
     auto &d = x.item(id);
     const auto &s = pieces[id];

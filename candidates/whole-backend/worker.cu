@@ -2,6 +2,7 @@
 #include "../whole-memory/select.hpp"
 #include "../typed-mir/optimize.hpp"
 #include <cuda_runtime.h>
+#include "../whole-hir/compile.hpp"
 
 #define CUDA(expr)                                                                                 \
     do {                                                                                           \
@@ -17,9 +18,24 @@ template <class T> T *device(size_t count) {
 // Final publication only. The output size stays on device until the ELF is complete.
 // On GB10 these mapped host pages support direct coalesced writes.
 __global__ void publish(const Object *obj, unsigned char *dest, const Counts *counts,
-                        size_t capacity) {
-    if (counts && !blockIdx.x && !threadIdx.x)
+                        size_t capacity, const hir::Status *error, const U *num_ops) {
+    if (counts && !blockIdx.x && !threadIdx.x) {
         *reinterpret_cast<Counts *>(dest + capacity) = *counts;
+        if (error)
+            *reinterpret_cast<U *>(dest + capacity + sizeof(Counts)) = *num_ops;
+    }
+    if (error && *error != ~0ull) {
+        if (!blockIdx.x && !threadIdx.x) {
+            U *response = reinterpret_cast<U *>(dest);
+            response[0] = 16;
+            response[1] = 0;
+            response[2] = hir::Diagnostic;
+            response[3] = *error & 255;
+            response[4] = U(*error) >> 8;
+            response[5] = U(*error >> 32);
+        }
+        return;
+    }
     auto src = reinterpret_cast<const unsigned char *>(obj);
     for (U i = blockDim.x * blockIdx.x + threadIdx.x; i < obj->size + 8;
          i += gridDim.x * blockDim.x)
@@ -44,8 +60,25 @@ int main(int argc, char **argv) {
         ferror(stdin))
         fail("framing");
     size_t bytes = words.size() * 4;
-    size_t capacity = validate({words.data()}, words.size());
-    auto *input = device<U>(h.words);
+    bool from_hir = h.magic == hir::Magic;
+    size_t capacity = from_hir ? hir::validate({words.data()}) : validate({words.data()}, words.size());
+    auto *input = device<U>(from_hir ? hir::words(h) : h.words);
+    U *upload = from_hir ? input + hir::prefix(h.items) : input;
+    hir::Status *error = nullptr;
+    hir::Frame *frames = nullptr;
+    U *num_ops = nullptr;
+    U nodes = h.ops;
+    if (from_hir) {
+        error = device<hir::Status>(1);
+        frames = device<hir::Frame>(nodes);
+        num_ops = device<U>(1);
+        CUDA(cudaMemset(error, 255, sizeof(*error)));
+        CUDA(cudaMemset(num_ops, 0, sizeof(U)));
+        h.ops = hir::capacity(nodes, h.items);
+        h.magic = Typed;
+        h.cgus = 1;
+    }
+    Image image{input, error};
     bool regalloc = !getenv("GPU_STACK_ONLY");
     auto *live = regalloc ? device<alloc::Block>(h.ops) : nullptr;
     auto *pieces = device<SectionPiece>(h.items);
@@ -61,6 +94,7 @@ int main(int argc, char **argv) {
     size_t counters = early ? sizeof(Counts) : 0;
     if (early)
         CUDA(cudaMemset(counts, 0, counters));
+    if (from_hir) counters += sizeof(U);
     CUDA(cudaHostAlloc(&reply, capacity + counters, cudaHostAllocMapped));
     CUDA(cudaHostGetDevicePointer(&mapped, reply, 0));
     cudaEvent_t ev[7];
@@ -68,10 +102,17 @@ int main(int argc, char **argv) {
         CUDA(cudaEventCreate(&e));
     CUDA(cudaMemset(output, 0, capacity));
     CUDA(cudaEventRecord(ev[0]));
-    CUDA(cudaMemcpy(input, words.data(), bytes, cudaMemcpyHostToDevice));
+    CUDA(cudaMemcpy(upload, words.data(), bytes, cudaMemcpyHostToDevice));
     CUDA(cudaEventRecord(ev[1]));
+    cudaEvent_t lowered;
+    if (from_hir) {
+        CUDA(cudaEventCreate(&lowered));
+        hir::compile<<<(h.items + 63) / 64, 64>>>({upload}, input, frames, error, num_ops);
+        CUDA(cudaGetLastError());
+        CUDA(cudaEventRecord(lowered));
+    }
     if (typed && !getenv("GPU_TYPED_NO_OPT")) {
-        typed::optimize<<<h.items, 128>>>(input, counts);
+        typed::optimize<<<h.items, 128>>>(image, input, counts);
         CUDA(cudaGetLastError());
     } else if (h.magic == Early) {
         optimize<<<h.items, 128>>>(input, space, counts);
@@ -79,29 +120,42 @@ int main(int argc, char **argv) {
     }
     CUDA(cudaEventRecord(ev[2]));
     if (memory)
-        lower_memory<<<h.items, 128>>>({input}, reinterpret_cast<MemoryFragment *>(code), pieces,
+        lower_memory<<<h.items, 128>>>(image, reinterpret_cast<MemoryFragment *>(code), pieces,
                                        live);
     else
-        lower<<<h.items, 128>>>({input}, reinterpret_cast<Fragment *>(code), pieces, live);
+        lower<<<h.items, 128>>>(image, reinterpret_cast<Fragment *>(code), pieces, live);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[3]));
-    plan<<<1, plan_threads>>>({input}, pieces, output);
+    plan<<<1, plan_threads>>>(image, pieces, output);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[4]));
     if (memory)
-        write_object<<<h.items, 128>>>({input}, pieces, reinterpret_cast<MemoryFragment *>(code),
+        write_object<<<h.items, 128>>>(image, pieces, reinterpret_cast<MemoryFragment *>(code),
                                        output);
     else
-        write_object<<<h.items, 128>>>({input}, pieces, reinterpret_cast<Fragment *>(code), output);
+        write_object<<<h.items, 128>>>(image, pieces, reinterpret_cast<Fragment *>(code), output);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[5]));
-    publish<<<min(h.ops, 1024u), 256>>>(output, mapped, counts, capacity);
+    publish<<<min(h.ops, 1024u), 256>>>(output, mapped, counts, capacity, error, num_ops);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[6]));
     CUDA(cudaEventSynchronize(ev[6]));
     float ms[6];
     for (int i = 0; i < 6; i++)
         CUDA(cudaEventElapsedTime(&ms[i], ev[i], ev[i + 1]));
+    if (from_hir) {
+        float check_ms;
+        CUDA(cudaEventElapsedTime(&check_ms, ev[1], lowered));
+        CUDA(cudaEventDestroy(lowered));
+        U reserved = h.ops;
+        memcpy(&h.ops, reply + capacity + sizeof(Counts), sizeof(U));
+        fprintf(stderr, "GPU HIR nodes=%u functions=%u grid=%u lanes=64 mir_ops=%u "
+                "reserved_ops=%u check_lower_ms=%.6f\n",
+                nodes, h.items, (h.items + 63) / 64, h.ops, reserved, check_ms);
+        CUDA(cudaFree(error));
+        CUDA(cudaFree(frames));
+        CUDA(cudaFree(num_ops));
+    }
     for (auto &e : ev)
         CUDA(cudaEventDestroy(e));
     if (early) {

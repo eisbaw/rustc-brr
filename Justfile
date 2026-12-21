@@ -236,3 +236,8 @@ whole-regalloc: whole-worker
 [group('benchmarks')]
 typed-mir: whole-worker
     python3 candidates/typed-mir/check_typed.py
+
+# Check HIR diagnostics, native clients, sanitizer results and GX10 traces.
+[group('benchmarks')]
+whole-hir: whole-worker
+    python3 candidates/whole-hir/check_hir.py

@@ -51,6 +51,8 @@ struct Header {
 static_assert(sizeof(Ins) == 80 && sizeof(Item) == 48 && sizeof(Header) == 24);
 struct Image {
     const U *p;
+    const unsigned long long *error = nullptr;
+    __device__ bool rejected() const { return error && *error != ~0ull; }
     __host__ __device__ const Header &h() const { return *(const Header *)p; }
     __host__ __device__ const Item &item(U id) const { return ((const Item *)(p + 6))[id]; }
     __host__ __device__ const Ins &ins(const Item &d, U pc) const {

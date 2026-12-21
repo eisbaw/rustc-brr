@@ -293,6 +293,7 @@ struct Selector {
 
 __global__ void lower_memory(Image x, MemoryFragment *code, SectionPiece *layout,
                              alloc::Block *space) {
+    if (x.rejected()) return;
     U id = blockIdx.x;
     const Item &f = x.item(id);
     if (f.kind != 1)
