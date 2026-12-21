@@ -3,10 +3,11 @@ id: TASK-060
 title: >-
   Build Cargo libraries and executables through the actual device-resident rustc
   driver
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@codex'
 created_date: '2026-12-21T18:21:00Z'
-updated_date: '2026-12-21T18:28:00Z'
+updated_date: '2026-12-21T19:13:00Z'
 labels:
   - research
   - gpu
@@ -27,10 +28,16 @@ The user requests all rustc compilation on GPU. Move from direct TASK-059 experi
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Build unchanged frozen tiny including bench_input, plus a Rust library with executable bodies and an ordinary dependent binary, through Cargo on GX10. Use the actual whole driver artifact with the full query engine on GPU, GPU7 on-device native emission, normal dep-info, genuine .rmeta and .rlib and native linking. Verify independent stock imports, constant provenance, execution and a native substitution or trap.
-- [ ] #2 Verify clean, metadata-only, no-op, library private and public edits, invalid and repaired clients. Reconcile physical GPU receipts, request identity, Cargo fingerprints, guest/compiler/worker changes, process traces, no leaked compiler IR and error behavior. Reject unsupported modes and CPU substitutes.
-- [ ] #3 Profile the end-to-end route on GX10 separately from the mixed-boundary contender. Disclose all host work, input coverage, compiler identity and output quality, measure wall time and report full compiler gaps and concrete next bottlenecks in Hyp.
+- [x] #1 Build unchanged frozen tiny including bench_input, plus a Rust library with executable bodies and an ordinary dependent binary, through Cargo on GX10. Use the actual whole driver artifact with the full query engine on GPU, GPU7 on-device native emission, normal dep-info, genuine .rmeta and .rlib and native linking. Verify independent stock imports, constant provenance, execution and a native substitution or trap.
+- [x] #2 Verify clean, metadata-only, no-op, library private and public edits, invalid and repaired clients. Reconcile physical GPU receipts, request identity, Cargo fingerprints, guest/compiler/worker changes, process traces, no leaked compiler IR and error behavior. Reject unsupported modes and CPU substitutes.
+- [x] #3 Profile the end-to-end route on GX10 separately from the mixed-boundary contender. Disclose all host work, input coverage, compiler identity and output quality, measure wall time and report full compiler gaps and concrete next bottlenecks in Hyp.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Run actual WASI rustc through native Cargo linking with an in-device graph and unmodified pinned linker. Verify edits, provenance and diagnostics.
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
@@ -40,4 +47,10 @@ Set RUSTC to a strict router (or RUSTC_WRAPPER with a separate fingerprint). All
 .rlink includes actual used_crate_source paths (base.rs:1094). Guest must see pinned sysroot .rlib as well as .rmeta for native dependency formats. Preserve original source path spelling when possible (file!(), diagnostic paths), or record explicit path remapping. Private per-unit temp path for GPU object, avoid -Zlink-only deleting shared paths. Buffer artifact notifications until outputs are installed. Cargo pipelining may consume the library's .rmeta immediately on notification. Match Cargo freshness to physical request IDs and timestamps. Cargo can replay cached stderr. Reject stale outputs, swapped metadata, missing dispatch, GPU loss, unsupported flags and host compiler fallback.
 
 TASK-059 fork d43700d9e proves rustc guest metadata is accepted by stock stage 1, and direct device --extern bench_input metadata suffices for unchanged tiny. The private WASI branch in compiler_entrypoint currently insists on exactly one output, runs finish_and_emit_metadata before GPU7 packing and report_unused_features plus delayed-error checks before writing /program.idx. Preserve those guards when extending for -Zno-link. No subprocess, native proc-macro dylib, or guest thread support. Cargo JSON and multiple outputs will require new VFS publication controls and fresh isolated destinations. Test emitted binaries with a coherent system linker PATH to avoid mixing a Nix glibc rpath with the system loader.
+
+Fork 7fbfed3f1 serializes real link requests and genuine metadata from the WASI driver. Bundle restored from only the base pin in a clean bare repository, 32 commits and connectivity verified. Both GX10 fork checkouts fast-forwarded. Built release candidate, CUDA workers and guest. Caught two regressions during tests. Binary cargo check requires zero-byte lib<stem>.rmeta and Cargo can delete a stale binary before a failing rebuild. Added narrow metadata handling and retired missing outputs of failed units only. Bounded memcheck, racecheck and synccheck reached the intended fuel trap with zero reported errors.
+
+GX10 optional extension passed with the published pico-args 0.5.0 source unchanged. Fresh args-cli release including bench_input, pico_args and args_cli took 391292 ms versus 484.600 ms control. All units ran as complete device guests. No-op launched none. Additional independent stock pico_args import returned 42 and instrumenting either from_env or finish in private executable copies produced SIGTRAP. Data D-ff791877 in H-77b7a43f. No acceleration or universal Rust coverage claimed.
+
+Final GX10 nix-shell just resident-cargo graph passed including repaired negative probe cwd, Cargo check, no-op, private and public edits, expected E0061, repair, generic-only rlib, strace and Nsight checks. Fresh tiny and args-cli suites exited 0, as did prior resident-rustc modes and native checks. Clean graph Nsight wall 38.012 s with serial execute kernels 15.178 s and 18.768 s, about 482 MB uploaded per guest. Single-lane guest, real host packaging and native linking, prebuilt target std, fixed release ABI and no compiler residency between crates. H-77b7a43f records red runs, corrected results and raw evidence. TASK-057 holds follow-ups.
 <!-- SECTION:NOTES:END -->

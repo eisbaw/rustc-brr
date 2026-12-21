@@ -7,7 +7,7 @@
 #endif
 // Deterministic, in-memory preview1 services. Trusted compiler only, no
 // native handles or syscall forwarding. Files use normalized absolute paths.
-constexpr U PathSize = 256, MaxNodes = 192, MaxArgs = 48, MaxFD = 128;
+constexpr U PathSize = 256, MaxNodes = 192, MaxArgs = 96, MaxFD = 128;
 constexpr U OutputCapacity = 8 << 20, OutputSlots = 12;
 struct Node {
     char path[PathSize];

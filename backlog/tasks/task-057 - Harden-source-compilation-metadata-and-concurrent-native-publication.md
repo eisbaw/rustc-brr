@@ -4,7 +4,7 @@ title: Harden source compilation, metadata and concurrent native publication
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:41:00Z'
-updated_date: '2026-12-21T18:34:00Z'
+updated_date: '2026-12-21T19:10:00Z'
 labels:
   - wave4
   - whole-crate
@@ -56,4 +56,10 @@ TASK-055.02 review follow-up. Ownership.linked currently compares nonrelocated i
 TASK-059 hardening. Add a mixed graph regression for resident-rustc with one valid tiny and one dependency failing type checking. Demand trap=106, steps=0 and no publication for its blocked consumer while the independent graph links and runs. Keep canonical output alias rejection, per-guest diagnostic attribution, and embedded Wasm bytes matched to the independent Wasmtime reference. Extend bounded early-exhaustion memcheck to the complete interpreter path.
 
 Resource note from GX10. A two-graph run allocates roughly 10 GiB on GB10. Do not start overlapping independent stress processes without checking available unified memory. With two such jobs and an unrelated 89 GiB GPU workload, a third diagnostic process returned cudaErrorMemoryAllocation. The optional extra mixed graph sanitizer process was terminated to relieve pressure and supplies no validation evidence. Only the bounded 50000-step CUDA memcheck and CPU VM ASan/UBSan smoke are established by TASK-059.
+
+TASK-060 hardening. The resident WASI compiler currently mounts only RUSTC_ICE=0. Before expanding beyond the verified graphs, support Cargo compile-time environment variables via a bounded allowlist, test env! and option_env! changes including CARGO_PKG_NAME against direct rustc, and reject inaccessible compile-time inputs instead of silently substituting missing values. Probe include! and file! path remapping, untrusted target directories and intermediate Cargo crashes. Retain the CPU-substitution guard with a valid fresh output parent.
+
+TASK-060 review. Extend the ledger to Cargo’s top-level release executable and test its substitution while the hashed release/deps executable remains intact. Test real launcher identity replacement under an isolated manifest and establish that no stale Cargo product can be reused after a compiler change. The current checks compare fingerprints, run the CPU launcher negative with a fresh output, and audit release/deps.
+
+GX10 just resident-cargo graph rebuilt the CUDA executable to eb857a97 from bb053768 using the same Wasm guest e635ed00. Only the worker digest changed in the compiler identity map. The target key correctly switched from 0ac154f0 to e65cb997. Investigate native launcher binary reproducibility and verify the full stale-object replacement case with a prior target in place.
 <!-- SECTION:NOTES:END -->

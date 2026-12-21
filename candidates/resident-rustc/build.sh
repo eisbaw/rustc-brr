@@ -52,4 +52,4 @@ ld -r -b binary resident.wasm -o image.o
 objcopy --rename-section .data=.rodata,alloc,load,readonly,data,contents image.o
 nvcc -ccbin /usr/bin/g++ -arch=sm_121 -O3 -std=c++17 --fmad=false -lineinfo "$src/run.cu" "$src/native.cu" image.o -o gpu
 g++ -std=c++17 -O3 -ffp-contract=off -x c++ "$src/run.cu" -x none image.o -o cpu
-sha256sum resident.wasm gpu cpu
+sha256sum resident.wasm gpu cpu | tee launchers.sha256

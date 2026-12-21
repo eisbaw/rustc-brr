@@ -341,3 +341,9 @@ resident-rustc:
 [group('test')]
 resident-rustc-check: resident-rustc
     python3 candidates/resident-rustc/check.py
+
+# Verify ordinary Cargo graphs and native linking through the resident driver on GX10.
+[group('test')]
+[positional-arguments]
+resident-cargo *suite: resident-rustc
+    python3 candidates/resident-cargo/check.py "$@"
