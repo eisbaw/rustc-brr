@@ -122,7 +122,7 @@ __global__ void plan(Image x, SectionPiece *pieces, Object *out) {
 template <class F>
 __global__ void write_object(Image x, const SectionPiece *pieces, const F *code,
                              Object *out) {
-    if (x.rejected()) return;
+    if (x.rejected() || blockIdx.x >= x.h().items) return;
     U id = blockIdx.x;
     auto &d = x.item(id);
     const auto &s = pieces[id];

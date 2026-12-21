@@ -63,17 +63,18 @@ struct Builder {
 // One independent lane per function, including type inference, ownership,
 // structured control flow and construction of typed MIR. The subsequent
 // passes use a whole CTA per function, parallel over operations and blocks.
-__global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_ops) {
+__global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_ops, U source_prefix = 0) {
     U id = blockIdx.x * blockDim.x + threadIdx.x;
     const Header &h = tree.header();
     if (id >= h.items)
         return;
     if (id == 0)
-        *reinterpret_cast<Header *>(p) = {Typed, words(h), h.items, capacity(h.ops, h.items), 1, 0};
+        *reinterpret_cast<Header *>(p) = {Typed, words(h) + (source_prefix ? source_prefix - prefix(h.items) : 0), h.items, capacity(h.ops, h.items), 1, 0};
     const Function &def = tree.func(id);
     U first = capacity(def.first, id), bound = capacity(def.count, 1);
-    U base = prefix(h.items) + h.words + first * 22;
-    Item f{1, prefix(h.items) + def.name, def.length, 0, base + 2 * bound, 0,
+    U start = source_prefix ? source_prefix : prefix(h.items);
+    U base = start + h.words + first * 22;
+    Item f{1, start + def.name, def.length, source_prefix ? def.mutable_args >> 16 : 0, base + 2 * bound, 0,
            first, 0, def.argc, base + bound, 0, base};
     Builder mir{f, p, reinterpret_cast<Ins *>(p + f.body)};
     Frame *frames = scratch + def.first;
@@ -82,7 +83,8 @@ __global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_
     U level = 0, reserved = 0, current = def.count;
     auto reject = [&](U code) {
         // The lowest source function wins independently of scheduling.
-        Status error = (Status(id) << 32) | (Status(def.first + current - 1) << 8) | code;
+        U pos = source_prefix ? tree.node(def, current).span : def.first + current - 1;
+        Status error = (Status(id) << 32) | (Status(pos) << 8) | code;
         atomicMin(status, error);
     };
     if (reference(def.result)) return reject(Unsupported);
@@ -167,6 +169,17 @@ __global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_
             }
             if (!integer(left.type) && !(left.type == Bool && n.a >= 4))
                 return reject(Mismatch);
+            // The raw-source path cannot rely on rustc's host overflow lint.
+            // Check direct unsigned literal arithmetic at its inferred width.
+            Arg right = value(n.c).arg;
+            if (source_prefix && n.a <= 3 && left.arg.tag == 1 && right.tag == 1) {
+                Wide a = (Wide(left.arg.b) << 32) | left.arg.a;
+                Wide b = (Wide(right.b) << 32) | right.a;
+                Wide limit = left.type == U32 ? 0xffffffffu : ~Wide(0);
+                if ((n.a == 1 && a > limit - b) || (n.a == 2 && a < b) ||
+                    (n.a == 3 && b && a > limit / b))
+                    return reject(12);
+            }
             result = mir.local(n.a < 7 ? left.type : Bool);
             mir.binary(n.a, result.arg, left.arg, value(n.c).arg);
             break;

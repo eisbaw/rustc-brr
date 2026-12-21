@@ -4,7 +4,7 @@ title: Compile concurrent whole rlibs in a single GPU context per Cargo build
 status: To Do
 assignee: []
 created_date: '2026-12-21T00:25:00Z'
-updated_date: '2026-12-21T08:06:00Z'
+updated_date: '2026-12-21T08:55:00Z'
 labels:
   - wave3
   - whole-crate
@@ -37,4 +37,6 @@ Forward-carried from user's TASK-038..047 request for many concurrent crates. Re
 TASK-039 GPU4 E-e53bd143. Cold per-rlib process times 335–360 ms on small crates versus matched early LLVM 36–61 ms. Preserve GPU4 and GPU_TYPED_NO_OPT toggles per request. Counters at final publication include reductions and add 48 bytes after the mapped result capacity. In a shared process measure launch, queue, startup, copies and compile time separately.
 
 Include actual whole-hir submissions across many crates to test the user priority directly. TASK-044 E-5d318373 scale 512 functions cold GPU 525 ms vs pristine 285 ms, 0.588 ms kernels. HIR graph needs one root consumer with independent execution check of all selected libraries. Reuse 512 seeded models or similar differing outputs. Distinguish timings from frozen suite. Measure actual memory footprint and overlap, 120,741,912 bytes output reservation per 512-function request.
+
+Include raw Rust source→ELF in resident service, major user priority. runs/whole-source-zdjlfan3 cold direct 512-function 131,850 B raw source → 219,352 B ELF with ~442 MB reserved output. GPU kernels 1.762 ms but GPU 572 ms vs CPU 276 ms cold. Look at worker.cu full memset/host mapped allocation/startup; preallocate/reuse arenas per stream, reset only necessary ranges on device, preserve deterministic padding/ELF bytes. Profile source-only bulk compile vs serial worker and rustc native materialized objects (add prepared 10 balanced paired wall timings if feasible), aim to exceed 2× here but distinguish throughput stress from frozen suite. Perform genuine multi-crate concurrent overlap of raw source requests in addition to Cargo graphs, no intermediate count readbacks or CPU codegen.
 <!-- SECTION:NOTES:END -->

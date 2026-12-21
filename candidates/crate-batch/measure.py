@@ -36,7 +36,8 @@ def digest(path):
 
 def clear_worker_settings():
     """Keep shell overrides out of named benchmark modes and their controls."""
-    for key in ("RUSTC_GPU_BACKEND", "RUSTC_GPU_RLIB", "RUSTC_GPU_WHOLE", "RUSTC_GPU_OPTIMIZE",
+    for key in ("RUSTC_GPU_SOURCE", "RUSTC_GPU_REQUIRE_SOURCE",
+                "RUSTC_GPU_BACKEND", "RUSTC_GPU_RLIB", "RUSTC_GPU_WHOLE", "RUSTC_GPU_OPTIMIZE",
                 "RUSTC_GPU_WIDE", "RUSTC_GPU_INSTANCES", "RUSTC_GPU_HIR", "RUSTC_GPU_MEMORY", "RUSTC_GPU_TYPED", "GPU_TYPED_NO_OPT",
                 "GPU_CLEANUP", "GPU_UNIT_SCHEDULE", "GPU_IR_SCHEDULE",
                 "GPU_BATCH_SOCKET", "GPU_BATCH_ORIGINAL_SELECTOR", "FLAT_THREADS",

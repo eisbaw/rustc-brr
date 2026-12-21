@@ -94,7 +94,7 @@ __device__ void reduce(Ins &s, Counts *counts) {
 }
 
 __global__ void optimize(Image x, U *p, Counts *counts) {
-    if (x.rejected()) return;
+    if (x.rejected() || blockIdx.x >= x.h().items) return;
     const Item &f = x.item(blockIdx.x);
     if (f.kind != 1)
         return;

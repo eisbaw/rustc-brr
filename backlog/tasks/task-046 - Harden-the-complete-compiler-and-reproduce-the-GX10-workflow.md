@@ -4,7 +4,7 @@ title: Harden the complete compiler and reproduce the GX10 workflow
 status: To Do
 assignee: []
 created_date: '2026-12-21T00:25:00Z'
-updated_date: '2026-12-21T08:40:00Z'
+updated_date: '2026-12-21T08:54:00Z'
 labels:
   - wave3
   - whole-crate
@@ -47,4 +47,8 @@ TASK-041 nested review. Confirm unsized trait-object upcast rejection. wide.rs:3
 TASK-041 parent QA. Reconcile all data relocation offsets, remapped symbols and addends with captured indexed requests beyond counting ABS64 and checking import names. Mutate a valid in-range target or addend to prove the gate. Verify outgoing ABI register pair limits and overwritten aliases.
 
 TASK-041 parent architecture. Pin panic BRK specifically at first_token/advance_token, enforce ABI shape, register count and symbol-map bijection on malformed requests, and test overlapping 16-byte raw-pointer pair assignment (wide compile.hpp:224–231 forward copy could overwrite the second source limb, MIR permits initialized scalar pair overlap at rustc_middle/src/mir/syntax.rs:333–338).
+
+TASK-043.01 nested review. Bound source.rs reads with .take(LIMIT+1) before allocation, reject source/output alias via symlink, strengthen ELF shape checks beyond trusted worker header. Verify driver tripwire and GPU worker trace separately. Include malformed source, lexical/semantic boundaries, bounded buffer stress with no CPU fallback or intermediate D2H count.
+
+TASK-043.01 parent. Test nested constant expressions e.g. (1u64-1)-1, direct and indirect lint parity, precise diagnostic offsets, catalog cap and line-boundary negatives. Retain distinction between standalone worker replay, driver tripwire + byte capture and end-to-end process tree trace. Distinguish padded and active grids.
 <!-- SECTION:NOTES:END -->

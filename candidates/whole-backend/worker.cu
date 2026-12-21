@@ -2,7 +2,7 @@
 #include "../whole-memory/select.hpp"
 #include "../typed-mir/optimize.hpp"
 #include <cuda_runtime.h>
-#include "../whole-hir/compile.hpp"
+#include "../whole-source/parse.hpp"
 #include "../whole-instances/specialize.hpp"
 #include "../whole-lexer/compile.hpp"
 
@@ -20,11 +20,12 @@ template <class T> T *device(size_t count) {
 // Final publication only. The output size stays on device until the ELF is complete.
 // On GB10 these mapped host pages support direct coalesced writes.
 __global__ void publish(const Object *obj, unsigned char *dest, const Counts *counts,
-                        size_t capacity, const hir::Status *error, const U *num_ops) {
+                        size_t capacity, const hir::Status *error, const U *num_ops, U num_sizes) {
     if (counts && !blockIdx.x && !threadIdx.x) {
         *reinterpret_cast<Counts *>(dest + capacity) = *counts;
         if (error && num_ops)
-            *reinterpret_cast<U *>(dest + capacity + sizeof(Counts)) = *num_ops;
+            for (U i = 0; i < num_sizes; ++i)
+                reinterpret_cast<U *>(dest + capacity + sizeof(Counts))[i] = num_ops[i];
     }
     if (error && *error != ~0ull) {
         if (!blockIdx.x && !threadIdx.x) {
@@ -62,17 +63,31 @@ int main(int argc, char **argv) {
         ferror(stdin))
         fail("framing");
     size_t bytes = words.size() * 4;
-    bool from_hir = h.magic == hir::Magic;
+    bool source_mode = h.magic == source::SourceMagic;
+    bool from_hir = h.magic == hir::Magic || source_mode;
+    source::Limits limits;
+    source::Token *tokens = nullptr;
+    source::Entry *entries = nullptr;
+    source::Context *contexts = nullptr;
+    if (source_mode) {
+        limits = source::Limits(h);
+        h = {hir::Magic, limits.tree_words, limits.items, limits.nodes, 0, 0};
+        tokens = device<source::Token>(limits.bytes);
+        entries = device<source::Entry>(h.items);
+        contexts = device<source::Context>(h.items * source::Depth);
+    }
     bool instantiate = h.magic == instances::Magic;
     const Wide request = digest(words.data(), bytes);
     instances::Key *keys = nullptr;
     U scratch = 0;
     bool wide_mir = h.magic == WideMir;
-    size_t capacity = wide_mir ? wide::validate({words.data()}) :
+    size_t capacity = source_mode ? limits.output : wide_mir ? wide::validate({words.data()}) :
                       instantiate ? instances::validate({words.data()}, scratch) :
                       from_hir ? hir::validate({words.data()}) : validate({words.data()}, words.size());
     auto *input = device<U>(from_hir ? hir::words(h) : h.words + scratch);
     U *upload = from_hir ? input + hir::prefix(h.items) : input;
+    U *raw = source_mode ? device<U>(words.size()) : upload;
+    U num_sizes = source_mode ? 3 : 1;
     hir::Status *error = nullptr;
     hir::Frame *frames = nullptr;
     U *num_ops = nullptr;
@@ -80,9 +95,9 @@ int main(int argc, char **argv) {
     if (from_hir) {
         error = device<hir::Status>(1);
         frames = device<hir::Frame>(nodes);
-        num_ops = device<U>(1);
+        num_ops = device<U>(num_sizes);
         CUDA(cudaMemset(error, 255, sizeof(*error)));
-        CUDA(cudaMemset(num_ops, 0, sizeof(U)));
+        CUDA(cudaMemset(num_ops, 0, num_sizes * sizeof(U)));
         h.ops = hir::capacity(nodes, h.items);
         h.magic = Typed;
         h.cgus = 1;
@@ -111,15 +126,19 @@ int main(int argc, char **argv) {
     size_t counters = early ? sizeof(Counts) : 0;
     if (early)
         CUDA(cudaMemset(counts, 0, counters));
-    if (from_hir) counters += sizeof(U);
+    if (from_hir) counters += num_sizes * sizeof(U);
     CUDA(cudaHostAlloc(&reply, capacity + counters, cudaHostAllocMapped));
     CUDA(cudaHostGetDevicePointer(&mapped, reply, 0));
     cudaEvent_t ev[7];
     for (auto &e : ev)
         CUDA(cudaEventCreate(&e));
     CUDA(cudaMemset(output, 0, capacity));
+    if (source_mode) {
+        CUDA(cudaMemset(upload, 0, sizeof(Header)));
+        CUDA(cudaMemset(tokens, 0, limits.bytes * sizeof(source::Token)));
+    }
     CUDA(cudaEventRecord(ev[0]));
-    CUDA(cudaMemcpy(upload, words.data(), bytes, cudaMemcpyHostToDevice));
+    CUDA(cudaMemcpy(raw, words.data(), bytes, cudaMemcpyHostToDevice));
     CUDA(cudaEventRecord(ev[1]));
     if (instantiate) {
         instances::discover<<<1, 128>>>(image, keys, error);
@@ -129,10 +148,22 @@ int main(int argc, char **argv) {
         instances::check_typed<<<(h.items+63)/64, 64>>>(input, error);
         CUDA(cudaGetLastError());
     }
+    if (source_mode) {
+        auto *text = reinterpret_cast<const char *>(raw + 6) + words[3];
+        source::lex_lines<<<(limits.bytes + 255) / 256, 256>>>(text, limits.bytes, tokens);
+        CUDA(cudaGetLastError());
+        source::catalog<<<1, source::Threads>>>(raw, tokens, entries, upload, limits, error);
+        CUDA(cudaGetLastError());
+        source::parse_bodies<<<(h.items + 63) / 64, 64>>>(raw, tokens, entries, upload, contexts, limits, error);
+        CUDA(cudaGetLastError());
+        source::seal<<<1, 1>>>(upload, limits, error, num_ops);
+        CUDA(cudaGetLastError());
+    }
     cudaEvent_t lowered;
     if (from_hir) {
         CUDA(cudaEventCreate(&lowered));
-        hir::compile<<<(h.items + 63) / 64, 64>>>({upload}, input, frames, error, num_ops);
+        hir::compile<<<(h.items + 63) / 64, 64>>>({upload}, input, frames, error, num_ops,
+                                                    source_mode ? hir::prefix(h.items) : 0);
         CUDA(cudaGetLastError());
         CUDA(cudaEventRecord(lowered));
     }
@@ -165,7 +196,7 @@ int main(int argc, char **argv) {
         write_object<<<h.items, 128>>>(image, pieces, reinterpret_cast<Fragment *>(code), output);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[5]));
-    publish<<<min(h.ops, 1024u), 256>>>(output, mapped, counts, capacity, error, num_ops);
+    publish<<<min(h.ops, 1024u), 256>>>(output, mapped, counts, capacity, error, num_ops, num_sizes);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[6]));
     CUDA(cudaEventSynchronize(ev[6]));
@@ -178,6 +209,15 @@ int main(int argc, char **argv) {
         CUDA(cudaEventDestroy(lowered));
         U reserved = h.ops;
         memcpy(&h.ops, reply + capacity + sizeof(Counts), sizeof(U));
+        if (source_mode) {
+            U *sizes = reinterpret_cast<U *>(reply + capacity + sizeof(Counts));
+            nodes = sizes[2];
+            fprintf(stderr, "GPU source active=%u bytes=%u slots=%u\n", sizes[1], limits.bytes, h.items);
+            CUDA(cudaFree(raw));
+            CUDA(cudaFree(tokens));
+            CUDA(cudaFree(entries));
+            CUDA(cudaFree(contexts));
+        }
         fprintf(stderr, "GPU HIR nodes=%u functions=%u grid=%u lanes=64 mir_ops=%u "
                 "reserved_ops=%u check_lower_ms=%.6f\n",
                 nodes, h.items, (h.items + 63) / 64, h.ops, reserved, check_ms);

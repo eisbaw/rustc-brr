@@ -251,3 +251,8 @@ whole-instances: whole-worker
 [group('benchmarks')]
 whole-lexer: whole-worker
     python3 candidates/whole-lexer/check_lexer.py
+
+# Compile raw Rust source to AArch64 objects before rustc session creation on GX10.
+[group('benchmarks')]
+whole-source: whole-worker
+    python3 candidates/whole-source/check_source.py
