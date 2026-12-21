@@ -62,7 +62,20 @@ enum : U {
     CheckedMul,
     MoveBytes,
     FillBytes,
-    SaturatingAdd
+    SaturatingAdd,
+    SliceSize,
+    SaturatingSub,
+    ArithmeticOffset,
+    Popcount,
+    LeadingZeros,
+    TrailingZeros,
+    FunnelLeft,
+    ExtractLane,
+    SplatByte,
+    EqualBytes,
+    OrBytes,
+    SignedGeBytes,
+    SignedLtBytes
 };
 }
 struct Ins {
@@ -84,7 +97,8 @@ struct Image {
     U policy = 0;
     ssa::Counts *stats = nullptr;
     __host__ __device__ bool unwind() const { return h().magic == 0x37555047 && (h().cgus >> 31); }
-    __host__ __device__ U runtime(U i) const { return p[6 + 512 * 13 + i]; }
+    __host__ __device__ U slots() const { return h().items > 512 ? 1024 : 512; }
+    __host__ __device__ U runtime(U i) const { return p[6 + slots() * 13 + i]; }
     __device__ bool rejected() const { return error && *error != ~0ull; }
     __host__ __device__ const Header &h() const { return *(const Header *)p; }
     __host__ __device__ const Item &item(U id) const { return ((const Item *)(p + 6))[id]; }

@@ -65,9 +65,11 @@ This is a research compiler for a restricted subset of optimized MIR
 on little-endian Linux AArch64. Its [wire checks](image.hpp) bound index
 access for the trusted local compiler. This protocol assumes correct
 Rust typing and ABI facts. There is no hostile-worker isolation. Limits
-include 512 symbols, 1024 locals and blocks per body, 128-byte value
-layouts with up to 16-byte alignment, 32 switch cases and up to eight
-integer argument registers. The device counts all instructions and
+include 512 or 1024 symbols, 1024 locals and blocks per body, 128-byte
+ordinary operands with up to 16-byte alignment, 32 switch cases, eight
+integer argument registers, two integer stack slots and eight SIMD
+argument registers. The [iterator extension](../source-itertools/README.md)
+permits local storage and byte copies through 8192 bytes. The device counts all instructions and
 relocations, including variable-length constant loads, entry prologues
 and argument copies. If any fragment exceeds 192 words or 16 relocations,
 the compiler returns a capacity error before object layout. No partial

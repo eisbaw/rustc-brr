@@ -90,7 +90,7 @@ __global__ void simplify(Image x, U *words, Counts *stats) {
             progress = true;
             auto &s = code[limit(i) - 1];
             if ((s.op == Check || s.op == Drop || s.op == Invoke) && s.args[1].d &&
-                s.args[1].d != ~0u)
+                !(s.args[1].d >> 31))
                 atomicCAS(reached + s.args[1].d - 1, 0, 1);
             if ((s.op == Goto || (s.op >= Switch && s.op <= Invoke) || intrinsic(s.op)) && s.aux != ~0u)
                 atomicCAS(reached + s.aux, 0, 1);
@@ -212,6 +212,13 @@ struct Lower : Selector {
                 addr(a);
                 out.move(reg, 15);
             }
+        } else if (a.tag == 4) {
+            U id = wide_symbol(x, a.a);
+            out.emit(0xd53bd040 | reg); // mrs reg,tpidr_el0
+            out.relocate(id, R_AARCH64_TLSLE_ADD_TPREL_HI12);
+            out.emit(0x91400000 | reg << 5 | reg);
+            out.relocate(id, R_AARCH64_TLSLE_ADD_TPREL_LO12_NC);
+            out.emit(0x91000000 | reg << 5 | reg);
         } else if (a.tag == 8 && regs.reg[a.a]) {
             out.move(reg, regs.reg[a.a]);
         } else {
@@ -232,12 +239,46 @@ struct Lower : Selector {
     }
     __device__ static U chunk(U n) { return n >= 8 ? 8 : n >= 4 ? 4 : n >= 2 ? 2 : 1; }
     __device__ void copy_mem(U to, U from, U n) {
+        // LDUR/STUR have signed 9-bit displacements. Large copies
+        // (including x8 indirect results) must use address updates.
+        if (n > 128) {
+            out.move(9, from);
+            out.move(10, to);
+            out.constant(11, n, 0);
+            transfer_bytes(false);
+            return;
+        }
         for (U j = 0; j < n;) {
             U w = chunk(n - j);
             access(true, 12, from, w, j);
             access(false, 12, to, w, j);
             j += w;
         }
+    }
+    // x9 source, x10 destination (byte value for fill), x11 length.
+    __device__ void transfer_bytes(bool fill) {
+        U empty = out.n;
+        out.emit(0);
+        if (fill) {
+            out.emit(0x3800152a); // strb w10,[x9],#1
+            out.emit(0xf100056b); // subs x11,x11,#1
+            out.emit(0x54ffffc1); // b.ne -8
+        } else {
+            out.emit(0xeb09015f); // cmp x10,x9
+            out.emit(0x54000109); // b.ls forward
+            out.emit(0x8b0b0129); // add x9,x9,x11
+            out.emit(0x8b0b014a); // add x10,x10,x11
+            out.emit(0x385ffd2c); // ldrb w12,[x9,#-1]!
+            out.emit(0x381ffd4c); // strb w12,[x10,#-1]!
+            out.emit(0xf100056b);
+            out.emit(0x54ffffa1); // b.ne -12
+            out.emit(0x14000005); // b done
+            out.emit(0x3840152c); // ldrb w12,[x9],#1
+            out.emit(0x3800154c); // strb w12,[x10],#1
+            out.emit(0xf100056b);
+            out.emit(0x54ffffa1);
+        }
+        out.patch(empty, 0xb400000b | ((out.n - empty) << 5));
     }
     __device__ void copy(Arg d, Arg a, bool sign) {
         U n = bytes(d);
@@ -282,9 +323,21 @@ struct Lower : Selector {
             copy_mem(15, 13, n);
         }
     }
-    __device__ void transfer(Arg a, U abi, U &r, bool load, U &scratch) {
+    __device__ void transfer(Arg a, U abi, U &r, bool load, U &scratch, U &v, U caller) {
         if (!abi)
             return;
+        if (abi == 0x20008) {
+            // AAPCS64 allocates SIMD registers independently of GPRs.
+            if (load) {
+                get(a, 9, 8);
+                out.emit(0x9e670120 | v); // fmov dN,x9
+            } else {
+                out.emit(0x9e660009 | (v << 5)); // fmov x9,dN
+                put(a, 9, 8);
+            }
+            ++v;
+            return;
+        }
         if (abi == Indirect) {
             addr(a);
             if (load) {
@@ -298,10 +351,24 @@ struct Lower : Selector {
             return;
         }
         auto component = [&](U n, U off) {
-            if (load)
+            if (r >= 8) {
+                // Outgoing stack arguments occupy [sp,sp+16). The incoming
+                // area is above the frame and saved register pairs.
+                if (load) {
+                    get(a, 9, n, off);
+                    access(false, 9, 29, n, 8 * (r - 8));
+                } else {
+                    out.constant(10, caller, 0);
+                    out.emit(0x8b0a03aa); // add x10,x29,x10
+                    access(true, 9, 10, n, 8 * (r - 8));
+                    if (abi == 0x10001 || (off && (abi & 0x40000)))
+                        out.narrow(9, 1);
+                    put(a, 9, n, off);
+                }
+            } else if (load)
                 get(a, r, n, off);
             else {
-                if (abi == 0x10001)
+                if (abi == 0x10001 || (off && (abi & 0x40000)))
                     out.narrow(r, 1);
                 put(a, r, n, off);
             }
@@ -311,17 +378,17 @@ struct Lower : Selector {
         if ((abi >> 8) & 15)
             component((abi >> 8) & 15, (abi >> 12) & 15);
     }
-    __device__ void arguments(U at, U count, bool load) {
-        U r = 0, scratch = 32;
+    __device__ void arguments(U at, U count, bool load, U caller = 0) {
+        U r = 0, scratch = 48, v = 0;
         for (U i = 0; i < count; i++) {
             auto &a = part(x, at, i);
-            transfer(a.value, a.offset, r, load, scratch);
+            transfer(a.value, a.offset, r, load, scratch, v, caller);
         }
     }
     __device__ void result(Arg d, U abi, bool outgoing) {
         if (abi == Indirect) {
             if (outgoing) {
-                access(true, 13, 29, 8, 16);
+                access(true, 13, 29, 8, 32);
                 addr(d);
                 copy_mem(13, 15, bytes(d));
             } else {
@@ -329,8 +396,8 @@ struct Lower : Selector {
                 out.move(8, 15);
             }
         } else {
-            U r = 0, unused = 0;
-            transfer(d, abi, r, outgoing, unused);
+            U r = 0, v = 0, unused = 0;
+            transfer(d, abi, r, outgoing, unused, v, 0);
         }
     }
     __device__ void aggregate(const Ins &s, Arg dst) {
@@ -341,7 +408,7 @@ struct Lower : Selector {
             for (U j = 0; j < bytes(a);) {
                 U n = chunk(bytes(a) - j);
                 get(a, 9, n, j);
-                access(false, 9, 29, n, 32 + scratch);
+                access(false, 9, 29, n, 48 + scratch);
                 j += n;
                 scratch += n;
             }
@@ -352,7 +419,7 @@ struct Lower : Selector {
             auto &v = part(x, s.aux, i);
             for (U j = 0; j < bytes(v.value);) {
                 U n = chunk(bytes(v.value) - j);
-                access(true, 9, 29, n, 32 + scratch);
+                access(true, 9, 29, n, 48 + scratch);
                 access(false, 9, 15, n, v.offset + j);
                 j += n;
                 scratch += n;
@@ -390,9 +457,64 @@ struct Lower : Selector {
         out.emit(0x9a8a9129); // csel x9,x9,x10,ls
     }
     __device__ void inline_call(const Ins &s) {
+        if (s.op == SliceSize) {
+            get(part(x, s.other, 0).value, 9, 8, 8);
+            out.constant(10, s.dst, 0);
+            out.emit(0x9b0a7d29); // mul x9,x9,x10
+            put(s.args[2], 9, 8);
+            branch(s.aux);
+            return;
+        }
+        if (s.op == SaturatingSub) {
+            get(part(x, s.other, 0).value, 9, 8);
+            get(part(x, s.other, 1).value, 10, 8);
+            out.emit(0xeb0a0129); // subs x9,x9,x10
+            out.emit(0x9a9f2129); // csel x9,x9,xzr,hs
+            put(s.args[2], 9, 8);
+            branch(s.aux);
+            return;
+        }
         for (U i = 0; i < s.width; i++) {
             Arg a = part(x, s.other, i).value;
             get(a, 9 + i, bytes(a));
+        }
+        if (s.op == ArithmeticOffset) {
+            out.constant(11, s.dst, 0);
+            out.emit(0x9b0b2549); // madd x9,x10,x11,x9
+        }
+        if (s.op == Popcount) {
+            out.emit(0x9e670120); // fmov d0,x9
+            out.emit(0x0e205800); // cnt v0.8b,v0.8b
+            out.emit(0x0e31b800); // addv b0,v0.8b
+            out.emit(0x0e013c09); // umov w9,v0.b[0]
+        }
+        if (s.op == LeadingZeros || s.op == TrailingZeros) {
+            U wide = bytes(part(x, s.other, 0).value) == 8 ? 0x80000000 : 0;
+            if (s.op == TrailingZeros)
+                out.emit(0x5ac00129 | wide); // rbit
+            out.emit(0x5ac01129 | wide); // clz
+        }
+        if (s.op == FunnelLeft) {
+            out.emit(0x9acb2129); // lsl x9,x9,x11
+            out.emit(0xcb0b03eb); // neg x11,x11
+            out.emit(0x9acb254a); // lsr x10,x10,x11
+            out.emit(0xf100017f);
+            out.emit(0x9a9f114a); // zero second term at shift zero
+            out.emit(0xaa0a0129);
+        }
+        // A sole 64-bit lane already occupies x9 for ExtractLane.
+        if (s.op == OrBytes)
+            out.emit(0xaa0a0129);
+        if (s.op == SplatByte) {
+            out.emit(0x0e010d20); // dup v0.8b,w9
+            out.emit(0x9e660009);
+        }
+        if (s.op == EqualBytes || s.op == SignedGeBytes || s.op == SignedLtBytes) {
+            out.emit(0x9e670120);
+            out.emit(0x9e670141);
+            out.emit(s.op == EqualBytes ? 0x2e218c00 :
+                     s.op == SignedGeBytes ? 0x0e213c00 : 0x0e203420); // cmeq, cmge, reversed cmgt
+            out.emit(0x9e660009);
         }
         if (s.op == Distance) {
             out.emit(0xcb0a0129);
@@ -416,28 +538,7 @@ struct Lower : Selector {
             // so that overlapping moves observe the original bytes.
             out.constant(12, s.dst, 0);
             out.emit(0x9b0c7d6b); // mul x11,x11,x12
-            U empty = out.n;
-            out.emit(0);
-            if (s.op == FillBytes) {
-                out.emit(0x3800152a); // strb w10,[x9],#1
-                out.emit(0xf100056b); // subs x11,x11,#1
-                out.emit(0x54ffffc1); // b.ne -8
-            } else {
-                out.emit(0xeb09015f); // cmp x10,x9
-                out.emit(0x54000109); // b.ls forward
-                out.emit(0x8b0b0129); // add x9,x9,x11
-                out.emit(0x8b0b014a); // add x10,x10,x11
-                out.emit(0x385ffd2c); // ldrb w12,[x9,#-1]!
-                out.emit(0x381ffd4c); // strb w12,[x10,#-1]!
-                out.emit(0xf100056b);
-                out.emit(0x54ffffa1); // b.ne -12
-                out.emit(0x14000005); // b done
-                out.emit(0x3840152c); // ldrb w12,[x9],#1
-                out.emit(0x3800154c); // strb w12,[x10],#1
-                out.emit(0xf100056b);
-                out.emit(0x54ffffa1);
-            }
-            out.patch(empty, 0xb400000b | ((out.n - empty) << 5));
+            transfer_bytes(s.op == FillBytes);
             if (s.aux != ~0u)
                 branch(s.aux);
             return;
@@ -462,11 +563,11 @@ struct Lower : Selector {
         U target = s.args[1].d;
         if (!target)
             return;
-        if (target == ~0u) {
-            call(wide_symbol(x, x.runtime(2)));
+        if (target >> 31) {
+            call(wide_symbol(x, target == ~0u ? x.runtime(2) : target & 0x7fffffff));
             out.emit(0xd4200000);
         } else {
-            access(false, 0, 29, 8, 24);
+            access(false, 0, 29, 8, 40);
             branch(target - 1);
         }
     }
@@ -480,11 +581,11 @@ struct Lower : Selector {
         if (!pc) {
             out.save(regs.saved);
             adjust(frame, true);
-            out.emit(0xa9007bfd);
+            out.emit(0xa9017bfd);
             out.emit(0x910003fd);
             if (ret == Indirect)
-                access(false, 8, 29, 8, 16);
-            arguments(x.p[f.types + f.locals + 1], f.argc, false);
+                access(false, 8, 29, 8, 32);
+            arguments(x.p[f.types + f.locals + 1], f.argc, false, frame + 16 * regs.saved);
         }
         out.entry = out.n;
         if (scalar_emit(*this,s,true)) return;
@@ -499,7 +600,7 @@ struct Lower : Selector {
             return;
         case Return:
             result({8, 0, 0, 0, size_of(local_type(x, f, 0))}, ret, true);
-            out.emit(0xa9407bfd);
+            out.emit(0xa9417bfd);
             adjust(frame, false);
             out.restore(regs.saved);
             out.emit(0xd65f03c0);
@@ -516,7 +617,7 @@ struct Lower : Selector {
                 call(wide_symbol(x, s.other));
             return;
         case Resume:
-            access(true, 0, 29, 8, 24);
+            access(true, 0, 29, 8, 40);
             call(wide_symbol(x, s.other));
             out.emit(0xd4200000);
             return;
@@ -578,6 +679,19 @@ struct Lower : Selector {
             }
             branch(s.aux);
             return;
+        case ArithmeticOffset:
+        case Popcount:
+        case LeadingZeros:
+        case TrailingZeros:
+        case FunnelLeft:
+        case ExtractLane:
+        case SplatByte:
+        case EqualBytes:
+        case OrBytes:
+        case SignedGeBytes:
+        case SignedLtBytes:
+        case SaturatingSub:
+        case SliceSize:
         case SaturatingAdd:
         case MoveBytes:
         case FillBytes:
@@ -660,7 +774,11 @@ struct Lower : Selector {
         default:
             get(a, 9, bytes(a));
             get(b, 10, bytes(b));
-            if (s.dst && s.op >= Lt && s.op <= Ge) {
+            if (s.dst && s.op == Shr) {
+                extend(9, bytes(a));
+                out.narrow(10, bytes(a) == 8 ? 6 : bytes(a) == 4 ? 5 : bytes(a) == 2 ? 4 : 3);
+                out.emit(0x9aca2929);
+            } else if (s.dst && s.op >= Lt && s.op <= Ge) {
                 extend(9, bytes(a));
                 extend(10, bytes(b));
                 out.emit(0xeb0a013f);
@@ -697,7 +815,7 @@ __global__ void lower_wide(Image x, MemoryFragment *code, SectionPiece *layout, 
             }
             scratch = max(total, scratch);
         }
-        U cursor = 32 + scratch;
+        U cursor = 48 + scratch;
         for (U j = 0; j < f.locals; j++) {
             if (regs.reg[j] && (x.policy & ssa::Registers)) continue;
             U t = local_type(x, f, j);

@@ -97,7 +97,10 @@ def unwind(obj, functions, reloc):
             i * 4
             for i, (word,) in enumerate(struct.iter_unpack("<I", body))
             if word in (0x94000000, 0xD63F01C0)
-            and "panic_in_cleanup" not in reloc[".rela.text"].get(start + i * 4, ("", ""))[1]
+            and not any(
+                handler in reloc[".rela.text"].get(start + i * 4, ("", ""))[1]
+                for handler in ("panic_in_cleanup", "panic_cannot_unwind")
+            )
         ]
         actual = []
         for pc, span, target, action in struct.iter_unpack("<IIIB", tables[cursor : cursor + size]):

@@ -1,10 +1,11 @@
 ---
 id: TASK-055.02
 title: Port the highest-cost additional dependency selected from frozen traces
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@codex'
 created_date: '2026-12-21T10:43:00Z'
-updated_date: '2026-12-21T17:30:00Z'
+updated_date: '2026-12-21T18:03:00Z'
 labels:
   - wave4
   - whole-crate
@@ -26,9 +27,15 @@ Use the TASK-048 preregistered dependency from generic or derive-json. Cover the
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Verify every selected native definition and caller-owned specialization against an independent pinned inventory. Confirm a consumer reaches GPU-produced code and compare frozen and additional valid and invalid inputs with pristine.
-- [ ] #2 A missing dispatch, changed feature set or CPU-generated copy of a selected item must fail. Report host stages, dependency releases, quality and measured GX10 costs in Hyp.
+- [x] #1 Verify every selected native definition and caller-owned specialization against an independent pinned inventory. Confirm a consumer reaches GPU-produced code and compare frozen and additional valid and invalid inputs with pristine.
+- [x] #2 A missing dispatch, changed feature set or CPU-generated copy of a selected item must fail. Report host stages, dependency releases, quality and measured GX10 costs in Hyp.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Audit locked caller/library mono inventory and inlining. Compile selected instances as one GPU7 unit per crate with explicit cross-owner calls. Validate linked ownership, behavior, controls and profile GX10.
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
@@ -41,4 +48,9 @@ TASK-055.02 read-only review at 616db92ce. gpu.rs:139–144 skips binaries even 
 GPU7 program unwind and allocator support landed in fork 37402e7ca. Extend independently to active library cleanups without emitting program entry, and select raw bench_input together with indexed requests. Test mixed graph mask=31 vs 0. Reuse source-programs checks, including independent pristine mono inventory and matched LLVM symbol diagnosis.
 
 Clarification from TASK-055.01. Follow preregistration H-3f98e00f and keep bench_input CPU-side in generic. The earlier recommendation to select raw bench_input does not apply here. Fork a181ce00c provides GPU7 RUSTC_GPU_UNWIND=<crate> for a selected wide library, sharing program LSDA indices without entry adapters. For coverage and timing reuse candidates/source-args/check_args.py and source-programs/native_owner.py. The release mono list can change when helpers move from caller to library. Reconcile this explicitly against pristine, matched LLVM placements, emitted definitions and inlining scopes.
+
+Superseding boundary per user steering before measurement. Retain the same selected dependency, features, optimized MIR boundary, and evidence obligations, but emit ALL generic executable definitions (including all caller-owned itertools specializations, entry and allocator shims) as one GPU7 unit. Emit all itertools definitions as a second whole unit. No split function routing. Bench_input and either remain CPU controls. Count host costs in full.
+
+Fork 80b05f2d85c42351e2401b27aa7873dd74f48eae and regenerated bundle verified locally and against GX10 pristine pin. GX10 just candidate and just worker batch flat whole-worker source-flat-worker exited 0. Final nix-shell just source-itertools exited 0 in runs/source-itertools-c84uqcqm. All 78/355 placements, 56/302 functions (including entry and shims), 8/47 imports, 120/639 call sites, Inline scopes and exact helper delta reconciled. One GPU7 per complete selected unit, all 16 pristine and 8 independent oracle cases, traps, substituted CPU code, altered features, stale archive, lost dispatch, wrong-output and 320-byte return guards passed. CUDA memcheck, synccheck and racecheck passed on both captures. See H-4e62ffd0, E-b42af5ae, raw D-fe787fd2 and D-92a4699b. Cold paired 0.898× warm 1.090×, shared CPU/GPU 1.012 [0.985,1.079], native program 10.67× slower warm. No 2× and severe quality failure. Host frontend through optimized MIR, mono collection, substitution, ABI, packing, metadata, archiving, runtime and link remain. Host-profile removal ceiling including pack 1.063×. Two GPU uploads, no intermediate D2H, one active stream, no inter-crate overlap. Reviewed limitations in TASK-057.
+Earlier dev unsupported errors exited 101 and prompted NEON, TLS, stack arguments, bounded large storage, intrinsics and unwind changes. The first release harness exited 1 when LLVM O3 inlined the substitution witness. Fixed using saved matched diagnostic LLVM code. Regressions check_args.py and check_programs.py exited 0 in runs/source-args-q0dh2m5a and runs/source-programs-e815ik5u. check_lexer.py first exited 1 because nine integer arguments now fit. Corrected negative to eleven integers and nine SIMD arguments, rerun exited 0 in runs/whole-lexer-r07hiqhk. Local Nix just e2e and test passed through coordinating QA, 42 tests. No skipped acceptance gates.
 <!-- SECTION:NOTES:END -->

@@ -5,8 +5,7 @@
 constexpr U Memory = 0x33555047u;
 constexpr U Typed = 0x34555047u;
 constexpr U WideMir = 0x37555047u;
-constexpr U WideMap = 6 + 512 * 12;
-__host__ __device__ inline U wide_symbol(Image x, U i) { return x.p[WideMap + i]; }
+__host__ __device__ inline U wide_symbol(Image x, U i) { return x.p[6 + x.slots() * 12 + i]; }
 __host__ __device__ inline bool memory_mode(U magic) { return magic == Memory || magic == Typed || magic == WideMir; }
 constexpr U Reciprocal = ~0u; // internal device-only division hint
 enum MemoryOp : U { Aggregate = 24, Address, Offset, Metadata, Panic };
@@ -15,8 +14,8 @@ struct Field {
     Arg value;
 };
 __host__ __device__ inline U bytes(const Arg &a) { return a.tag == 10 ? 16 : a.d & 65535; }
-__host__ __device__ inline U size_of(U layout) { return layout & 255; }
-__host__ __device__ inline U alignment_of(U layout) { return (layout >> 8) & 255; }
+__host__ __device__ inline U size_of(U layout) { return layout & 0x8000 ? layout >> 16 : layout & 255; }
+__host__ __device__ inline U alignment_of(U layout) { return (layout >> 8) & 127; }
 __host__ __device__ inline U first_size(U layout) { return (layout >> 16) & 255; }
 __host__ __device__ inline U second_size(U layout) { return (layout >> 24) & 15; }
 __host__ __device__ inline U second_offset(U layout) { return layout >> 28; }

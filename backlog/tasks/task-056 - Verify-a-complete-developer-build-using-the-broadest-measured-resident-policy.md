@@ -4,7 +4,7 @@ title: Verify a complete developer build using the broadest measured resident po
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:41:00Z'
-updated_date: '2026-12-21T17:30:00Z'
+updated_date: '2026-12-21T18:01:00Z'
 labels:
   - wave4
   - whole-crate
@@ -46,4 +46,6 @@ E-35ad31e2 compiler stock/GPU 0.6683 cold, 1.3488 warm, flat/GPU 0.4900/0.9736. 
 For tiny use RUSTC_GPU_PROGRAM=tiny RUSTC_GPU_SOURCE_RLIB=bench_input RUSTC_GPU_SOURCE_CONSTANT=bench_input with GPU_SSA_MASK=31 or 0. Bench_input receipt is SRC5 metadata only, never ELF. Matched LLVM clears both raw selectors. Source-programs handles raw/interface FNV, independent symbol and unwind audit, duplicate private std names via contiguous text offsets. Do not mix GPU_HIR into executable requests.
 
 For args-cli see candidates/source-args/check_args.py. Cargo package and binary file args-cli, rustc selector args_cli. Combine SRC5 bench_input with GPU7 indexed pico_args and args_cli at mask 31. Use RUSTC_GPU_WHOLE=pico_args RUSTC_GPU_WIDE=pico_args RUSTC_GPU_INSTANCES=1 RUSTC_GPU_UNWIND=pico_args RUSTC_GPU_PROGRAM=args_cli plus both bench_input source selectors. Preserve all but the source selectors in matched LLVM. In the clean graph the two independent library requests can arrive in either order. Match by fingerprints and reconcile physical rows, counters, archive objects, final bodies and executable with captures. See Ownership(anchor=...) for library offset, default main for program and diagnostic single-body CPU substitution.
+
+TASK-055.02 on GX10. Use candidates/source-itertools/check_itertools.py environment for whole generic: RUSTC_GPU_WHOLE=itertools, RUSTC_GPU_WIDE=itertools, RUSTC_GPU_UNWIND=itertools, RUSTC_GPU_INSTANCES=1, RUSTC_GPU_PROGRAM=generic, shared service backend and mask 31. Bench_input and either remained stock CPU controls in this package-only protocol. For a combined graph disambiguate by actual unit and declaration policy. Monitor native quality before selecting generic as a default. Whole itertools plus caller compiled correctly, but warm runtime regressed 10.67× [8.99,17.85], .text 402868 vs 238712. Cold Cargo 0.898× warm 1.090× with equivalent shared CPU schedule indistinguishable. Host type checking and optimized MIR dominate. See H-4e62ffd0 E-b42af5ae.
 <!-- SECTION:NOTES:END -->

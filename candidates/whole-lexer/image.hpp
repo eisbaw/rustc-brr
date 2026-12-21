@@ -9,15 +9,15 @@ __host__ __device__ inline const Field &part(Image x, U at, U i) {
 }
 __host__ __device__ inline bool intrinsic(U op) {
     return (op >= Distance && op <= Minimum) || op == MoveBytes || op == FillBytes ||
-           op == SaturatingAdd;
+           (op >= SaturatingAdd && op <= SignedLtBytes);
 }
 
 // Trusted compiler supplies semantic facts. Check shapes and all indices
 // before launching any kernels, including variable-size side tables.
 inline size_t validate(Image x) {
     auto h = x.h();
-    const U start = WideMap + 512 + (x.unwind() ? 3 : 0);
-    if (!h.items || h.items > 512 || h.words < start || !h.ops || !h.cgus || h.globals > h.items)
+    const U start = 6 + x.slots() * 13 + (x.unwind() ? 3 : 0);
+    if (!h.items || h.items > 1024 || h.words < start || !h.ops || !h.cgus || h.globals > h.items)
         fail("wide envelope");
     // MIR words are rewritten in place. No other function, block map,
     // symbol or variable-length descriptor may alias mutable storage.
@@ -44,7 +44,7 @@ inline size_t validate(Image x) {
             fail("wide symbol");
         return wide_symbol(x, i);
     };
-    bool used[512]{};
+    bool used[1024]{};
     for (U i = 0; i < h.items; ++i) {
         U slot = key(i);
         if (used[slot]) fail("duplicate wide symbol");
@@ -67,7 +67,7 @@ inline size_t validate(Image x) {
             fail("wide symbol name");
         extra += f.length;
         if (f.kind == 3) {
-            if (f.count || f.first != 1 || i < h.globals)
+            if (f.locals > 1 || f.count || f.first != 1 || i < h.globals)
                 fail("wide import");
             continue;
         }
@@ -94,7 +94,7 @@ inline size_t validate(Image x) {
         U space = 0;
         for (U j = 0; j < f.locals; j++) {
             U t = local_type(x, f, j), a = alignment_of(t);
-            if (!a || a > 16 || (a & (a - 1)) || size_of(t) > 128)
+            if (!a || a > 16 || (a & (a - 1)) || size_of(t) > 8192)
                 fail("wide layout");
             space += size_of(t) + a;
         }
@@ -116,6 +116,12 @@ inline size_t validate(Image x) {
             case 3:
                 key(a.a);
                 break;
+            case 4: {
+                const auto &tls = x.item(key(a.a));
+                if (tls.kind != 3 || !tls.locals || bytes(a) != 8 || a.b || a.c)
+                    fail("wide TLS");
+                break;
+            }
             case 8:
             case 9:
                 if (a.a >= f.locals || a.c > f.locals)
@@ -133,7 +139,8 @@ inline size_t validate(Image x) {
             if (!abi) return 0u; // ignored ZST or uninhabited
             if (abi == Indirect) return 1u;
             U lo = abi & 255, hi = (abi >> 8) & 15, offset = (abi >> 12) & 15;
-            if ((abi > 65535 && abi != 0x10001) || !scalar(lo) || lo > size ||
+            if ((abi > 65535 && abi != 0x10001 && abi != 0x20008 &&
+                 !(abi >> 16 == 4 && hi == 1)) || !scalar(lo) || lo > size ||
                 (hi ? (!scalar(hi) || offset < lo || offset + hi > size) : offset != 0))
                 fail("wide register ABI");
             return hi ? 2u : 1u;
@@ -143,11 +150,14 @@ inline size_t validate(Image x) {
             if (count > 16)
                 fail("wide argument count");
             range(at, 6ull * count);
-            U used_regs = 0;
+            U used_regs = 0, simd_regs = 0;
             for (U k = 0; k < count; k++) {
                 auto v = part(x, at, k);
                 operand(v.value);
-                if ((incoming || arguments) && (used_regs += abi_parts(v.offset, bytes(v.value))) > 8)
+                if ((incoming || arguments) && (v.offset == 0x20008
+                        ? (simd_regs += abi_parts(v.offset, bytes(v.value))) > 8
+                        : (used_regs += abi_parts(v.offset, bytes(v.value))) > 10 ||
+                              (used_regs > 8 && v.offset == Indirect)))
                     fail("wide register count");
                 if (incoming && v.offset)
                     place(v.value);
@@ -165,10 +175,20 @@ inline size_t validate(Image x) {
         }
         for (U j = 0; j < f.count; j++) {
             auto &s = x.ins(f, j);
-            if (!s.op || s.op > SaturatingAdd || s.op == Call || s.op == Assert || s.op == Branch ||
+            if (!s.op || s.op > SignedLtBytes || s.op == Call || s.op == Assert || s.op == Branch ||
                 s.op == Panic)
                 fail("wide operation");
-            operand(s.args[0]);
+            bool large_copy = s.op == Copy && bytes(s.args[2]) > 128;
+            if (large_copy && (bytes(s.args[0]) != bytes(s.args[2]) ||
+                               bytes(s.args[2]) > 8192 ||
+                               (s.args[0].tag != 3 && s.args[0].tag != 8 && s.args[0].tag != 9)))
+                fail("wide copy width");
+            if ((s.op == Address || large_copy) && bytes(s.args[0]) > 128) {
+                Arg base = s.args[0];
+                base.d &= ~65535u;
+                operand(base);
+            } else
+                operand(s.args[0]);
             if (s.op == Drop) {
                 auto reserved = s.args[1];
                 if (reserved.tag || reserved.a || reserved.b || reserved.c)
@@ -176,7 +196,10 @@ inline size_t validate(Image x) {
             } else if (s.op != Check && s.op != Invoke) {
                 operand(s.args[1]);
             }
-            operand(s.args[2]);
+            auto dst = s.args[2];
+            if (large_copy)
+                dst.d &= ~65535u;
+            operand(dst);
             if (s.op == Address || s.op == Drop || s.op == Discriminant)
                 place(s.args[0]);
             bool copy_statement = s.op == MoveBytes && s.aux == ~0u;
@@ -234,8 +257,12 @@ inline size_t validate(Image x) {
                 U unwind = s.args[1].d;
                 if (unwind && !x.unwind())
                     fail("unexpected cleanup");
-                if (unwind && unwind != ~0u)
-                    block(unwind - 1);
+                if (unwind && unwind != ~0u) {
+                    if (!(unwind >> 31))
+                        block(unwind - 1);
+                    else if (x.item(key(unwind & 0x7fffffff)).kind != 3)
+                        fail("wide ABI panic handler");
+                }
                 if (s.op == Invoke && s.other == ~0u) {
                     U slot = s.args[1].a;
                     if (slot ? (slot < 3 || slot > 4095 || bytes(s.args[0]) != 16 || !s.width)
@@ -260,10 +287,23 @@ inline size_t validate(Image x) {
             }
             if (intrinsic(s.op)) {
                 bool memory = s.op == MoveBytes || s.op == FillBytes;
-                if (s.width != (s.op == CompareBytes || memory ? 3 : 2))
+                bool bits = s.op >= Popcount && s.op <= TrailingZeros;
+                bool one = s.op == SliceSize || bits || s.op == SplatByte;
+                bool three = s.op == CompareBytes || memory || s.op == FunnelLeft;
+                if (s.width != (one ? 1 : three ? 3 : 2))
                     fail("wide intrinsic");
                 fields(s.other, s.width);
-                if (s.op == SaturatingAdd &&
+                auto width = [&](U k) { return bytes(part(x, s.other, k).value); };
+                if (bits && ((width(0) != 8 && width(0) != 4) || bytes(s.args[2]) != 4))
+                    fail("wide bit count");
+                if ((s.op >= ArithmeticOffset && !bits) &&
+                    (bytes(s.args[2]) != 8 || width(0) != (s.op == SplatByte ? 1 : 8) ||
+                     (!one && width(1) != (s.op == ExtractLane ? 4 : 8)) ||
+                     (s.op == FunnelLeft && width(2) != 4)))
+                    fail("wide bit operation");
+                if (s.op == SliceSize && (bytes(s.args[2]) != 8 || bytes(part(x, s.other, 0).value)!=16))
+                    fail("wide slice size");
+                if ((s.op == SaturatingAdd || s.op == SaturatingSub) &&
                     (bytes(s.args[2]) != 8 || bytes(part(x, s.other, 0).value) != 8 ||
                      bytes(part(x, s.other, 1).value) != 8))
                     fail("wide saturating add");

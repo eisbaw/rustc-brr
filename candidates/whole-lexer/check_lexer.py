@@ -277,7 +277,9 @@ def verify_object(folder, archive, oracle, rows, data):
     d = next(i for i in objects if w[i+7])
     malformed = [
         reject(call+1, [0x807], b"wide register ABI"),
-        reject(call+2, [9], b"wide register count", extra=[8, 1, 0, 0, 0, 8]*9),
+        # Eight GPRs plus two integer stack slots, or eight SIMD registers.
+        reject(call+2, [11], b"wide register count", extra=[8, 1, 0, 0, 0, 8]*11),
+        reject(call+2, [9], b"wide register count", extra=[0x20008, 1, 0, 0, 0, 8]*9),
         reject(6 + 512*12, [w[7 + 512*12]], b"duplicate wide symbol"),
         reject(w[d+8]+1, [w[2]], b"wide symbol"),
         reject(addr+5, [1, 0xffffffff, 0, 0, 8], b"wide place required"),

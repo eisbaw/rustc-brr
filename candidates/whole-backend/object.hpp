@@ -157,7 +157,8 @@ __global__ void write_object(Image x, const SectionPiece *pieces, const F *code,
         sym.st_value = d.kind == 3 ? 0 : s.offset;
         sym.st_size = s.size;
         sym.st_info = ELF64_ST_INFO(id < x.h().globals ? STB_LOCAL : STB_GLOBAL,
-                                    d.kind == 2 ? STT_OBJECT : STT_FUNC);
+                                    d.kind == 2 ? STT_OBJECT :
+                                    d.kind == 3 && x.h().magic == WideMir && d.locals ? STT_TLS : STT_FUNC);
         sym.st_other = d.visibility;
         sym.st_shndx = d.kind == 3 ? SHN_UNDEF : (d.kind == 1 ? Text : Data);
         if (x.unwind() && id == wide_symbol(x, x.runtime(1))) {

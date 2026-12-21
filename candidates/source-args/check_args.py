@@ -55,10 +55,10 @@ def environment(target, backend=CLIENT, mask=31):
     return env
 
 
-def recorder(folder):
+def recorder(folder, library=PICO, binary=BIN):
     """Distinguish diagnostic files by request type and entry. Always run the real worker."""
     folder.mkdir()
-    for name in ("SRC5", *NATIVE):
+    for name in ("SRC5", library, binary):
         (folder / name).mkdir()
         check.capture(folder / name)
     wrapper = folder / "record"
@@ -72,7 +72,7 @@ if data[:4] == b'SRC5':
 elif data[:4] == b'GPU7':
     w = array('I', data)
     names = [data[4*w[i+1]:4*w[i+1]+w[i+2]-1] for i in range(6,6+12*w[2],12) if w[i]==1]
-    name = '{BIN}' if b'main' in names else '{PICO}'
+    name = '{binary}' if b'main' in names else '{library}'
 else:
     raise ValueError(data[:4])
 subprocess.run([Path(__file__).parent / name / 'record'], input=data, check=True)
@@ -301,12 +301,12 @@ def caller(root, capture):
     )
 
 
-def physical(row, stderr, requests, source, mask, dirty, width, value):
+def physical(row, stderr, requests, source, mask, dirty, width, value, native=NATIVE):
     """Match by request because the independent libraries may submit in either order."""
     require(len(requests) == len(dirty), "missing or duplicate dispatch")
     if not requests:
         return {}
-    records = graph.receipts(stderr, NATIVE)
+    records = graph.receipts(stderr, native)
     if LIB in dirty:
         records[LIB], row["source"], data, interface = programs.constant(
             stderr, source, width, value

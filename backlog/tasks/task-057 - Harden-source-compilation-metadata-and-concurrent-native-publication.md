@@ -4,7 +4,7 @@ title: Harden source compilation, metadata and concurrent native publication
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:41:00Z'
-updated_date: '2026-12-21T17:30:00Z'
+updated_date: '2026-12-21T17:56:00Z'
 labels:
   - wave4
   - whole-crate
@@ -50,4 +50,6 @@ TASK-055 review follow-up. Reject mixed RUSTC_GPU_HIR on executable GPU7 request
 GPU7 virtual calls encode a method slot 3..4095. For unsized dynamic Drop explicitly reject any path that escapes the current missing-definition or ABI guards. Nullable vtable slot 0 is a separate protocol (rustc_codegen_ssa/src/mir/block.rs:681–723), outside TASK-055.01.
 
 TASK-055.01 review. Check that the first virtual argument matches the complete receiver descriptor so the data and vtable belong together. Exercise zero-count and zero-sized copies plus other strides for overlap-safe moves and fills. Caller fixture currently checks slot 32, invalid slots 2 and 4096, typed u64 overlapping copies in both directions, nonzero fill and saturation. Selector and driver trust type and ABI facts from rustc.
+
+TASK-055.02 review follow-up. Ownership.linked currently compares nonrelocated instruction bytes and symbol extents. Verify resolved CALL26 destinations and all other relocated words independently, including TLSLE and linker relaxation. Reject an ELF with a patched call destination but intact nonrelocated bytes. Harden wide::validate to reject direct local and constant copy extents beyond the actual allocation, including large copies, before launching any kernel. GPU7 now stores x29/x30 at [sp,#16] while x29 names sp for local addressing. DWARF CFI follows this layout. Make frame-pointer-only walking canonical and verify using an independent walker across calls with stack arguments, changes in saved pair count and cleanup paths.
 <!-- SECTION:NOTES:END -->

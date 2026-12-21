@@ -111,7 +111,8 @@ __device__ U record(unsigned char *dest, Image x, const Item &f, const SectionPi
     }
     w.adjust(s.frame, 16 * s.saved, true);
     w.advance();
-    w.pair(29, 16 * s.saved + s.frame);
+    // GPU7 reserves two outgoing AAPCS64 stack argument slots below FP/LR.
+    w.pair(29, 16 * s.saved + s.frame - (x.h().magic == WideMir ? 16 : 0));
     for (U i = 0; i < f.count; ++i) {
         if (x.ins(f, i).op != Return)
             continue;

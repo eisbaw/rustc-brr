@@ -426,12 +426,12 @@ def cleanups(root):
     return runs
 
 
-def host_profile(folder, row, binary=BIN, libraries=()):
+def host_profile(folder, row, binary=BIN, libraries=(), controls=()):
     crox = control.ROOT / "runs/measureme/target/release/crox"
     subprocess.run([crox, "--dir", folder, "--minimum-duration", "0"], cwd=folder, check=True)
     data = json.loads((folder / "chrome_profiler.json").read_text())
     names = {r["pid"]: r["args"]["name"] for r in data if r["name"] == "process_name"}
-    counters = {n: Counter() for n in [LIB, *libraries, binary]}
+    counters = {n: Counter() for n in [LIB, *libraries, binary, *controls]}
     times = {n: Counter() for n in counters}
     intervals = []
     for event in data:
@@ -443,6 +443,9 @@ def host_profile(folder, row, binary=BIN, libraries=()):
         if event["name"] in ("gpu_worker", "gpu_pack"):
             intervals.append((event["ts"], event["ts"] + event["dur"], event["name"]))
     for name, count in counters.items():
+        if name in controls:
+            require(not count["gpu_worker"] and count["parse_crate"], f"CPU control {name}")
+            continue
         require(
             count["gpu_worker"] == 1
             and not count["LLVM_module_codegen_emit_obj"]
@@ -458,7 +461,7 @@ def host_profile(folder, row, binary=BIN, libraries=()):
         "collect_and_partition_mono_items",
     }
     require(
-        not frontend.intersection(counters[LIB])
+        (LIB in controls or not frontend.intersection(counters[LIB]))
         and counters[LIB]["generate_crate_metadata"]
         and counters[binary]["run_linker"]
         and all(

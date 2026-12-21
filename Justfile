@@ -326,3 +326,8 @@ source-programs: whole-worker source-flat-worker
 [group('benchmarks')]
 source-args: whole-worker source-flat-worker
     python3 candidates/source-args/check_args.py
+
+# Audit both complete GPU7 units of the frozen generic graph and profile GX10 Cargo.
+[group('benchmarks')]
+source-itertools: whole-worker source-flat-worker
+    python3 candidates/source-itertools/check_itertools.py
