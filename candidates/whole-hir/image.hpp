@@ -8,9 +8,9 @@ namespace hir {
 constexpr U Magic = 0x31524948; // HIR1
 constexpr U Diagnostic = 0x21524948; // HIR!
 using Status = unsigned long long;
-enum Type : U { Infer, Bool, U32, U64, Usize, Shared, Unique, Unit };
+enum Type : U { Infer, Bool, U32, U64, Usize, Shared, Unique, Unit, U8, U16, AdtBase = 16 };
 enum Kind : U {
-    Literal = 1, Read, Binary, Let, Assign, Load, Store, Sequence, If, While, Invoke, Statement
+    Literal = 1, Read, Binary, Let, Assign, Load, Store, Sequence, If, While, Invoke, Statement, Construct, Project, IsVariant
 };
 enum Reason : U { Mismatch = 1, Uninitialized, Moved, Immutable, Overlap, Unsupported, Limit };
 

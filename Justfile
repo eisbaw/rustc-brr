@@ -286,3 +286,8 @@ coverage-model: whole-worker
 [group('benchmarks')]
 source-rlib: whole-worker
     python3 candidates/source-rlib/check_library.py
+
+# Compare source specialization, enum and record layouts and native calls against rustc.
+[group('benchmarks')]
+source-types: whole-worker
+    python3 candidates/source-types/check_types.py

@@ -49,6 +49,7 @@ enum Kind : U {
     AndEq,
     OrEq,
     XorEq,
+    PathSep,
     Invalid
 };
 __device__ inline bool digit(char c) { return c >= '0' && c <= '9'; }
@@ -90,7 +91,7 @@ __device__ inline U pair_kind(char a, char b) {
 }
 // No multiline tokens in this subset. Each line leader owns its byte
 // interval up to and including LF. Non-token bytes never become indices.
-__global__ void lex_lines(const char *s, U n, Token *tokens) {
+__global__ void lex_lines(const char *s, U n, Token *tokens, bool typed = false) {
     U i = blockDim.x * blockIdx.x + threadIdx.x;
     if (i >= n || (i && s[i - 1] != '\n'))
         return;
@@ -126,10 +127,13 @@ __global__ void lex_lines(const char *s, U n, Token *tokens) {
                 k = Fn;
             if (i - start == 3 && c == 'p' && next == 'u' && s[start + 2] == 'b')
                 k = Public;
+        } else if (typed && c == ':' && next == ':') {
+            k = PathSep;
+            ++i;
         } else if (U pair = pair_kind(c, next)) {
             k = pair;
             ++i;
-        } else if (!c || k >= 128 || c == '/' || c == '!' || c == '#' || c == '"')
+        } else if (!c || k >= 128 || c == '/' || (!typed && (c == '!' || c == '#')) || c == '"')
             k = Invalid;
         tokens[start] = {k, i - start};
     }

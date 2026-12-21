@@ -20,7 +20,7 @@ from check_memory import member
 
 
 def build(root, label, src, *, mode="gpu", metadata=False, record=False, trace=False,
-          stale=None, extra=(), error=None, sysroot=control.SYSROOT, emit=None):
+          stale=None, extra=(), error=None, sysroot=control.SYSROOT, emit=None, types=False):
     out = root / label
     out.mkdir()
     target = out / "libwarehouse.rlib"
@@ -31,6 +31,8 @@ def build(root, label, src, *, mode="gpu", metadata=False, record=False, trace=F
     gpu = mode in ("gpu", "native")
     worker = check.capture(out, stale) if record or stale else WORKER
     if gpu:
+        if types:
+            env["RUSTC_GPU_SOURCE_TYPES"] = "1"
         env.update(RUSTC_GPU_BACKEND=str(worker), RUSTC_GPU_SOURCE_RLIB="warehouse",
                    RUSTC_GPU_REQUIRE_SOURCE_RLIB="1")
     if mode == "trip":
@@ -61,20 +63,21 @@ def build(root, label, src, *, mode="gpu", metadata=False, record=False, trace=F
     for path in [rmeta, depinfo] + ([] if metadata else [target]):
         require(f"{path}: {src}" in deps, deps)
     if gpu:
-        require(f"bodies=0 mir_keys=0 linked={int(not metadata)}" in log, log)
+        inventory = "source_bodies=0 source_mir_keys=0" if types else "bodies=0 mir_keys=0"
+        require(f"{inventory} linked={int(not metadata)}" in log, log)
         require(f"{worker}:" in deps and "env-dep:RUSTC_GPU_SOURCE_RLIB=warehouse" in deps
                 and f"env-dep:RUSTC_GPU_BACKEND={worker}" in deps, deps)
     return (rmeta if metadata else target), ns
 
 
-def receipt(out, source):
+def receipt(out, source, magic=b"SRC2"):
     src = source.read_bytes()
     req = (out/"request").read_bytes()
     reply = (out/"reply").read_bytes()
     scope = req[24:56]
     words = (56 + len(src) + 3)//4
     require(re.fullmatch(b"[0-9a-f]{32}", scope) and
-            req == struct.pack("<4s5I", b"SRC2", words, len(src), 32, 0, 0) +
+            req == struct.pack("<4s5I", magic, words, len(src), 32, 0, 0) +
             scope + src.ljust(4*words-56, b"\0"), "host changed source or supplied facts")
     require(reply[-16:] == model.digest(req) + model.digest(reply[:-16]), "receipt mismatch")
     log = (out/"stderr").read_text()

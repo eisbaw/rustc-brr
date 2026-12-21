@@ -224,7 +224,7 @@ def execute(rlib, client):
     return output
 
 
-def profile(record, info, *, early=False, memory=False, hir=False, instances=False, wide=False, source=False):
+def profile(record, info, *, early=False, memory=False, hir=False, instances=False, wide=False, source=False, templates=False):
     report = record / "profile"
     report.mkdir()
     run(report, ["nsys", "profile", "--trace=cuda", "--sample=none", "--cpuctxsw=none",
@@ -252,6 +252,10 @@ def profile(record, info, *, early=False, memory=False, hir=False, instances=Fal
     if hir:
         kernels.insert(0, "compile")
         require(ops and ops[0][1:3] == ((int(info["items"]) + 63) // 64, 64), ops)
+    if templates:
+        kernels[:0] = ["lex_lines", "index_items", "instantiate_source", "seal", "compile"]
+        grid = (int(info["items"]) + 63) // 64
+        require([row[1:3] for row in ops[1:5]] == [(1, 1), (1, 128), (1, 1), (grid, 64)], ops)
     if source:
         kernels[:0] = ["lex_lines", "catalog", "parse_bodies", "seal", "compile"]
         grid = (int(info["items"]) + 63) // 64

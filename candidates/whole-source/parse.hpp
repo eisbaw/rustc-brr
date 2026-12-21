@@ -305,6 +305,13 @@ struct Parser : Cursor {
     __device__ void parse() {
         signature();
         push(Open);
+        expressions(*this);
+    }
+    __device__ bool postfix(Context &) { return false; }
+    __device__ void call(Context &c) {
+        c.lhs = node(Invoke, c.start, c.x, c.args[0], c.args[1], c.args[2]);
+    }
+    template<class P> __device__ void expressions(P &grammar) {
         while (depth && !err) {
             Context &c = stack[depth - 1];
             switch (c.step) {
@@ -336,9 +343,10 @@ struct Parser : Cursor {
                 }
                 break;
             case Operand:
-                primary(c);
+                grammar.primary(c);
                 break;
             case Infix: {
+                if (grammar.postfix(c)) break;
                 U op = binary(peek()), prec = precedence(op);
                 // In statement position a control-flow expression ends at
                 // its closing brace. A following '*' can start a new store.
@@ -375,7 +383,7 @@ struct Parser : Cursor {
                     break;
                 }
                 expect(')');
-                c.lhs = node(Invoke, c.start, c.x, c.args[0], c.args[1], c.args[2]);
+                grammar.call(c);
                 c.step = Infix;
                 break;
             }

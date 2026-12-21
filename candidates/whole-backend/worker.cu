@@ -4,6 +4,7 @@
 #include <cuda_runtime.h>
 #include "../whole-source/parse.hpp"
 #include "../whole-instances/specialize.hpp"
+#include "../source-types/instantiate.hpp"
 #include "../whole-lexer/compile.hpp"
 
 #define CUDA(expr)                                                                                 \
@@ -55,7 +56,9 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
     auto stream = arena.stream;
     arena.cursor = 0;
     size_t bytes = words.size() * 4;
-    bool library = h.magic == source::LibraryMagic;
+    bool templates = h.magic == types::Magic;
+    types::Program *program = nullptr;
+    bool library = h.magic == source::LibraryMagic || templates;
     if (library && h.ops != 32) fail("source namespace");
     bool source_mode = h.magic == source::SourceMagic || library;
     bool from_hir = h.magic == hir::Magic || source_mode;
@@ -65,6 +68,12 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
     source::Context *contexts = nullptr;
     if (source_mode) {
         limits = source::Limits(h);
+        if (templates) {
+            program = arena.device<types::Program>(1);
+            CUDA(cudaMemsetAsync(program, 0, sizeof(types::Program), stream));
+            limits.tree_words += types::MetaWords;
+            limits.output += types::MetaWords * 4;
+        }
         h = {hir::Magic, limits.tree_words, limits.items, limits.nodes, 0, 0};
         tokens = arena.device<source::Token>(limits.bytes);
         entries = arena.device<source::Entry>(h.items);
@@ -146,11 +155,17 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
     }
     if (source_mode) {
         auto *text = reinterpret_cast<const char *>(raw + 6) + words[3];
-        source::lex_lines<<<(limits.bytes + 255) / 256, 256, 0, stream>>>(text, limits.bytes, tokens);
+        source::lex_lines<<<(limits.bytes + 255) / 256, 256, 0, stream>>>(text, limits.bytes, tokens, templates);
         CUDA(cudaGetLastError());
-        source::catalog<<<1, source::Threads, 0, stream>>>(raw, tokens, entries, upload, limits, error);
-        CUDA(cudaGetLastError());
-        source::parse_bodies<<<(h.items + 63) / 64, 64, 0, stream>>>(raw, tokens, entries, upload, contexts, limits, error);
+        if (templates) {
+            types::index_items<<<1, 1, 0, stream>>>(raw, tokens, program, limits, error);
+            CUDA(cudaGetLastError());
+            types::instantiate_source<<<1, types::Max, 0, stream>>>(raw, tokens, program, upload, contexts, limits, error);
+        } else {
+            source::catalog<<<1, source::Threads, 0, stream>>>(raw, tokens, entries, upload, limits, error);
+            CUDA(cudaGetLastError());
+            source::parse_bodies<<<(h.items + 63) / 64, 64, 0, stream>>>(raw, tokens, entries, upload, contexts, limits, error);
+        }
         CUDA(cudaGetLastError());
         source::seal<<<1, 1, 0, stream>>>(upload, limits, error, num_ops);
         CUDA(cudaGetLastError());
@@ -158,7 +173,8 @@ Result compile(Arena &arena, std::vector<U> &words, U flags) {
     auto lowered = ev[7];
     if (from_hir) {
         hir::compile<<<(h.items + 63) / 64, 64, 0, stream>>>({upload}, input, frames, error, num_ops,
-                                                    source_mode ? hir::prefix(h.items) : 0);
+                                                    source_mode ? hir::prefix(h.items) : 0,
+                                                    templates ? program->layouts : nullptr);
         CUDA(cudaGetLastError());
         CUDA(cudaEventRecord(lowered, stream));
     }

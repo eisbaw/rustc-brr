@@ -4,7 +4,7 @@ title: Isolate GPU execution gains from compiler design and inlining policy
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:40:00Z'
-updated_date: '2026-12-21T10:43:00Z'
+updated_date: '2026-12-21T15:16:00Z'
 labels:
   - wave4
   - whole-crate
@@ -29,3 +29,9 @@ Implement candidates/source-flat-cpu as an independent control using the same in
 - [ ] #2 Run balanced CPU, GPU, pristine and matched LLVM trials on GX10 with raw data in Hyp. Separate cold and persistent lifetimes. Withhold device-only attribution wherever equivalence fails.
 - [ ] #3 Require the TASK-052 and TASK-053 interfaces with identical exported sets for both optimizer modes. Mark configurations lacking a flat CPU comparison as ineligible for GPU-specific attribution.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Pre-implementation QA. Compile the kernel headers via g++ without CUDA headers/runtime. Model one logical lane per CTA (threadIdx.x=0, blockDim.x=1, thread-local block index), bounded CPU pool across complete functions/items, phase joins matching whole-backend/worker.cu:135–194. Only in that one-lane policy are barriers identity and __syncthreads_or(v)=v. Keep atomics on cross-function status/min, counters and fragment overflow, local scratch per owner. typed-mir/optimize.hpp:97, whole-regalloc/allocate.hpp:121, whole-memory/select.hpp:302, whole-lexer/compile.hpp and object.hpp:134 all stride blockDim.x. Use existing object.hpp:24 serial plan branch and prove parity with GPU_SERIAL_PLAN on/off. Exception whole-source/lex.hpp:211–284 compact uses full warp ballots and fixed Threads=256 even in two catalog loops. Factor a scalar stable prefix implementation and adapt both loops, preserving exact limits and earliest diagnostics. Run lex_lines per byte and parse_bodies/hir::compile per item. Compare shared compiler implementation under two schedules, not independent compiler correctness. Check identical raw request bytes, Stack/NoOpt/SerialPlan per-request flags (whole-batch/ipc.hpp), pass counts, intermediates, final ELF including .strtab ABI rows, diagnostics and rejections. Compare CPU single/parallel with GPU, mutation by skipping one pass or changing policy, and pinned stock client plus independent oracle. Use separate worker identities and verify no CUDA runtime/library/device usage. Bound all slots and CPU threads to the same job budget. Avoid eagerly clearing hundreds of MB of reserved scratch that GPU does not touch. Preserve ipc::Limit and allocate aligned host arenas. Report cold direct, warm resident and real Cargo independently.
+<!-- SECTION:NOTES:END -->

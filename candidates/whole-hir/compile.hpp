@@ -26,9 +26,9 @@ struct Frame {
     Flow incoming, then_flow;
 };
 
-__device__ inline bool integer(U t) { return t >= U32 && t <= Usize; }
+__device__ inline bool integer(U t) { return (t >= U32 && t <= Usize) || t == U8 || t == U16; }
 __device__ inline bool reference(U t) { return t == Shared || t == Unique; }
-__device__ inline U size(U t) { return t == Bool ? 1 : t == U32 ? 4 : t == Unit ? 0 : 8; }
+__device__ inline U size(U t) { return (t == Bool || t == U8) ? 1 : t == U16 ? 2 : t == U32 ? 4 : t == Unit ? 0 : 8; }
 __device__ inline Value unit() { return {Unit, {}}; }
 __device__ inline Arg indirect(Value ref) { return {9, ref.arg.a, 0, 0, 8}; }
 
@@ -36,10 +36,13 @@ struct Builder {
     Item &f;
     U *p;
     Ins *body;
+    const U *layouts;
 
     __device__ Value local(U type) {
         U slot = f.locals++, n = size(type);
-        p[f.types + slot] = n | ((n ? n : 1) << 8) | (n << 16);
+        U layout = type >= AdtBase ? layouts[type - AdtBase] : n | ((n ? n : 1) << 8) | (n << 16);
+        p[f.types + slot] = layout;
+        n = size_of(layout);
         return {type, {8, slot, 0, 0, n}};
     }
     __device__ U emit(const Ins &ins) {
@@ -63,7 +66,7 @@ struct Builder {
 // One independent lane per function, including type inference, ownership,
 // structured control flow and construction of typed MIR. The subsequent
 // passes use a whole CTA per function, parallel over operations and blocks.
-__global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_ops, U source_prefix = 0) {
+__global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_ops, U source_prefix = 0, const U *layouts = nullptr) {
     U id = blockIdx.x * blockDim.x + threadIdx.x;
     const Header &h = tree.header();
     if (id >= h.items)
@@ -76,7 +79,7 @@ __global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_
     U base = start + h.words + first * 22;
     Item f{1, start + def.name, def.length, source_prefix ? def.mutable_args >> 16 : 0, base + 2 * bound, 0,
            first, 0, def.argc, base + bound, 0, base};
-    Builder mir{f, p, reinterpret_cast<Ins *>(p + f.body)};
+    Builder mir{f, p, reinterpret_cast<Ins *>(p + f.body), layouts};
     Frame *frames = scratch + def.first;
     Binding bindings[32]{};
     Flow flow{};
@@ -311,6 +314,45 @@ __global__ void compile(Tree tree, U *p, Frame *scratch, Status *status, U *num_
             flow.join(fr.then_flow);
             mir.emit({Goto, 0, 0, f.nblocks});
             mir.body[fr.patch].aux = mir.block();
+            break;
+        }
+        case Construct: {
+            // Fields were assigned by the on-device layout pass. Enum
+            // discriminants occupy byte zero even for fieldless variants.
+            if (fr.step < 2) {
+                U arg = fr.step++ ? n.c : n.b;
+                if (arg) {
+                    descend(arg, Infer);
+                    continue;
+                }
+                if (fr.step == 1) continue;
+            }
+            result = mir.local(n.a);
+            auto put = [&](U offset, Arg v) {
+                Arg part = result.arg;
+                part.b = offset;
+                part.d = bytes(v);
+                mir.copy(part, v);
+            };
+            mir.copy(result.arg, {1, 0, 0, 0, bytes(result.arg)});
+            if (n.b) put(0, value(n.b).arg);
+            else put(0, {1, n.d, 0, 0, 1});
+            if (n.c) put(second_offset(layouts[n.a - AdtBase]), value(n.c).arg);
+            break;
+        }
+        case Project:
+        case IsVariant: {
+            if (!fr.step++) {
+                descend(n.a, Infer);
+                continue;
+            }
+            Arg part = value(n.a).arg;
+            if (part.tag != 8) return reject(Mismatch);
+            result = mir.local(n.kind == Project ? n.b : U(Bool));
+            part.b = n.c;
+            part.d = n.kind == Project ? size(n.b) : 1;
+            if (n.kind == Project) mir.copy(result.arg, part);
+            else mir.binary(7, result.arg, part, {1, n.b, 0, 0, 1});
             break;
         }
         case Invoke: {

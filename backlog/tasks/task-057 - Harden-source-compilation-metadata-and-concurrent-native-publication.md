@@ -4,7 +4,7 @@ title: Harden source compilation, metadata and concurrent native publication
 status: To Do
 assignee: []
 created_date: '2026-12-21T10:41:00Z'
-updated_date: '2026-12-21T14:50:00Z'
+updated_date: '2026-12-21T15:28:00Z'
 labels:
   - wave4
   - whole-crate
@@ -32,4 +32,8 @@ Audit the stabilized compiler and gates with all deferred findings. Preserve exp
 
 <!-- SECTION:NOTES:BEGIN -->
 TASK-048 review. Add a shifted real worker receipt and verify GPU clock rejection on live outputs. Keep explicit launch brackets when profiling short units. Preserve the disjoint-graph precondition of coverage-model's additive winner calculation or use joint DAG replay when selections overlap.
+
+TASK-050 decoder hardening. Exercise more than 128 keys, no public roots, impossible closure parents or substitution/type combinations, mid-identifier offsets and combined duplicate metadata. Test adversarial no_std source constructs, malformed local declarations and unsupported generic typing, declarations shadowing primitives and Copy, inactive template validation and out-of-scope item references. Prioritize body and ABI guards in all modes.
+
+SRC3 does not check unspecialized body semantics. Reject fn f<T: Copy>(a:T,b:T)->T { a+b } pub fn g(a:u32,b:u32)->u32 { f(a,b) } which specializes successfully although Copy alone does not permit +. Validate unreachable templates as Rust before emitting usable artifacts.
 <!-- SECTION:NOTES:END -->
