@@ -7,16 +7,16 @@
 struct Fix {
     U at, symbol, kind;
 };
-struct Fragment {
-    U words[48], n, offset, nr, reloc_offset, entry;
-    Fix relocs[6];
+template <U Words, U Relocs> struct BasicFragment {
+    U words[Words], n, offset, nr, reloc_offset, entry;
+    Fix relocs[Relocs];
     __device__ void emit(U x) {
-        if (n >= 48)
+        if (n >= Words)
             asm("trap;");
         words[n++] = x;
     }
     __device__ void relocate(U symbol, U kind) {
-        if (nr >= 6)
+        if (nr >= Relocs)
             asm("trap;");
         relocs[nr++] = {n, symbol + 1, kind};
     }
@@ -209,17 +209,12 @@ struct Fragment {
     }
 };
 
+using Fragment = BasicFragment<48, 6>;
 struct SectionPiece {
     U offset, size, reloc, count, name;
 };
-__global__ void lower(Image x, Fragment *code, SectionPiece *layout) {
-    U id = blockIdx.x;
-    auto &d = x.item(id);
-    if (d.kind != 1)
-        return;
-    auto *f = code + d.first;
-    for (U pc = threadIdx.x; pc < d.count; pc += blockDim.x)
-        f[pc].select(x, d, pc);
+template <class F>
+__device__ void finish_offsets(U id, const Item &d, F *f, SectionPiece *layout) {
     __syncthreads();
     if (!threadIdx.x) {
         U offset = 0, rels = 0;
@@ -232,4 +227,15 @@ __global__ void lower(Image x, Fragment *code, SectionPiece *layout) {
         layout[id].size = offset * 4;
         layout[id].count = rels;
     }
+}
+
+__global__ void lower(Image x, Fragment *code, SectionPiece *layout) {
+    U id = blockIdx.x;
+    auto &d = x.item(id);
+    if (d.kind != 1)
+        return;
+    auto *f = code + d.first;
+    for (U pc = threadIdx.x; pc < d.count; pc += blockDim.x)
+        f[pc].select(x, d, pc);
+    finish_offsets(id, d, f, layout);
 }

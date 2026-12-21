@@ -62,12 +62,13 @@ struct Image {
     exit(1);
 }
 inline bool width(U w) { return w == 1 || w == 8 || w == 16 || w == 32 || w == 64 || w == 128; }
+#include "../whole-memory/image.hpp"
 // The local compiler owns type and alias checking. Validate all wire ranges before upload.
 inline size_t validate(Image x, size_t len) {
     if (len < 6)
         fail("short header");
     const auto &h = x.h();
-    if ((h.magic != Stock && h.magic != Early) || h.words != len || !h.items || h.items > 8192 ||
+    if ((h.magic != Stock && h.magic != Early && h.magic != Memory) || h.words != len || !h.items || h.items > 8192 ||
         !h.ops || h.globals > h.items || len < 6 + 12 * h.items)
         fail("bad header");
     size_t cursor = 6 + 12 * h.items, ops = 0;
@@ -77,7 +78,14 @@ inline size_t validate(Image x, size_t len) {
             (reinterpret_cast<const char *>(x.p + cursor))[d.length - 1])
             fail("bad symbol");
         cursor += (Wide(d.length) + 3) / 4;
+        if (d.kind == 3 && h.magic == Memory) {
+            if (i < h.globals || d.count || d.first != 1) fail("bad import");
+            continue;
+        }
         if (d.kind == 2) {
+            if (d.locals && (h.magic != Memory || d.locals > h.items ||
+                             x.item(d.locals - 1).kind != 2 || Wide(d.argc) + 8 > d.count))
+                fail("bad data relocation");
             if (d.body != cursor || !d.count || !d.first || d.first > 4096 ||
                 (d.first & (d.first - 1)) || i >= h.globals)
                 fail("bad constant");
@@ -87,12 +95,18 @@ inline size_t validate(Image x, size_t len) {
             continue;
         }
         if (d.kind != 1 || d.first != ops || d.types != cursor || d.locals <= d.argc ||
-            d.argc > 3 || d.locals > 250 || d.blocks != cursor + d.locals || !d.nblocks ||
+            d.argc > 3 || d.locals > (h.magic == Memory ? 1024 : 250) ||
+            d.blocks < cursor + d.locals || (d.blocks - cursor - d.locals) % 6 ||
+            (h.magic != Memory && d.blocks != cursor + d.locals) || !d.nblocks ||
             d.nblocks > d.count || d.body != Wide(d.blocks) + d.nblocks ||
             d.body + 20ull * d.count > len || x.p[d.blocks] != 0)
             fail("bad function shape");
         cursor = d.body + 20ull * d.count;
         ops += d.count;
+        if (h.magic == Memory) {
+            validate_memory(x, d);
+            continue;
+        }
         for (U l = 0; l < d.locals; l++)
             if (!width(x.p[d.types + l]))
                 fail("invalid local type");
@@ -136,7 +150,7 @@ inline size_t validate(Image x, size_t len) {
     if (cursor != len || ops != h.ops)
         fail("inconsistent image length");
     // Bounds for code, symbols, alignment, data, strings and relocations.
-    return 8192 + len * 4 + h.items * size_t(4096 + 128) + ops * (192 + 6 * 24);
+    return 8192 + len * 4 + h.items * size_t(4096 + 128) + ops * (h.magic == Memory ? 768 + 16 * 24 : 192 + 6 * 24);
 }
 inline Wide digest(const void *ptr, size_t n) {
     const auto *p = (const unsigned char *)ptr;

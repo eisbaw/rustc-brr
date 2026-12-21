@@ -216,3 +216,8 @@ whole-backend: whole-worker
 [group('benchmarks')]
 resident-opt: whole-worker
     python3 candidates/resident-opt/measure.py
+
+# Verify typed mutable memory, native Rust calls and panic paths on GX10.
+[group('benchmarks')]
+whole-memory: whole-worker
+    python3 candidates/whole-memory/check_memory.py

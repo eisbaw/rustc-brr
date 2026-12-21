@@ -224,7 +224,7 @@ def execute(rlib, client):
     return output
 
 
-def profile(record, info, *, early=False):
+def profile(record, info, *, early=False, memory=False):
     report = record / "profile"
     report.mkdir()
     run(report, ["nsys", "profile", "--trace=cuda", "--sample=none", "--cpuctxsw=none",
@@ -240,12 +240,12 @@ def profile(record, info, *, early=False):
             SELECT copyKind,bytes,end-start FROM CUPTI_ACTIVITY_KIND_MEMCPY
             ORDER BY start""").fetchall()
     require(len(copies) == 1 and copies[0][:2] == (1, int(info["upload"])), copies)
-    kernels = ["lower", "plan", "write_object", "publish"]
+    kernels = ["lower_memory" if memory else "lower", "plan", "write_object", "publish"]
     if early:
         kernels.insert(0, "optimize")
     require([row[0] for row in ops] == kernels, ops)
     for kernel, grid, threads, _ in ops:
-        if kernel in ("optimize", "lower", "write_object"):
+        if kernel in ("optimize", "lower", "lower_memory", "write_object"):
             require((grid, threads) == (int(info["items"]), 128), ops)
         if kernel == "plan":
             require((grid, threads) == (1, 128), ops)

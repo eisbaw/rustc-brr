@@ -1,7 +1,7 @@
 #pragma once
 #include "select.hpp"
 
-enum Section { Null, Text, Data, Rel, Sym, Str, Names, N };
+enum Section { Null, Text, Data, Rel, Sym, Str, Names, DataRel, N };
 struct Object {
     U size;
     U pad;
@@ -59,10 +59,12 @@ __global__ void plan(Image x, SectionPiece *pieces, Object *out) {
     e.e_version = 1;
     e.e_ehsize = e.e_shoff = sizeof(e);
     e.e_shentsize = sizeof(Elf64_Shdr);
-    e.e_shnum = N;
+    bool memory = x.h().magic == Memory;
+    e.e_shnum = memory ? N : DataRel;
     e.e_shstrndx = Names;
-    const char names[] = "\0.text\0.rodata\0.rela.text\0.symtab\0.strtab\0.shstrtab";
-    U cursor = sizeof(e) + N * sizeof(Elf64_Shdr);
+    const char names[] = "\0.text\0.rodata\0.rela.text\0.symtab\0.strtab\0.shstrtab\0.rela.data.rel.ro";
+    U names_size = memory ? sizeof(names) : 52;
+    U cursor = sizeof(e) + e.e_shnum * sizeof(Elf64_Shdr);
     auto add = [&](U id, U name, U type, U flags, U bytes, U alignment, U entsize = 0, U link = 0,
                    U info = 0) {
         auto &h = out->sections[id];
@@ -78,19 +80,28 @@ __global__ void plan(Image x, SectionPiece *pieces, Object *out) {
         cursor = h.sh_offset + bytes;
     };
     add(Text, 1, SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, text, 4);
-    add(Data, 7, SHT_PROGBITS, SHF_ALLOC, data, align);
+    add(Data, memory ? 57 : 7, SHT_PROGBITS, memory ? SHF_ALLOC | SHF_WRITE : SHF_ALLOC, data, align);
     add(Rel, 15, SHT_RELA, SHF_INFO_LINK, rels * sizeof(Elf64_Rela), 8, sizeof(Elf64_Rela), Sym,
         Text);
     add(Sym, 26, SHT_SYMTAB, 0, (x.h().items + 1) * sizeof(Elf64_Sym), 8, sizeof(Elf64_Sym), Str,
         x.h().globals + 1);
     add(Str, 34, SHT_STRTAB, 0, str, 1);
-    add(Names, 42, SHT_STRTAB, 0, sizeof(names), 1);
-    for (U j = 0; j < sizeof(names); j++)
+    add(Names, 42, SHT_STRTAB, 0, names_size, 1);
+    if (memory) {
+        U count = 0;
+        for (U i = 0; i < x.h().items; ++i)
+            if (x.item(i).kind == 2 && x.item(i).locals)
+                pieces[i].reloc = count++;
+        add(DataRel, 52, SHT_RELA, SHF_INFO_LINK, count * sizeof(Elf64_Rela), 8,
+            sizeof(Elf64_Rela), Sym, Data);
+    }
+    for (U j = 0; j < names_size; j++)
         out->address(Names)[j] = names[j];
     out->size = cursor;
 }
 
-__global__ void write_object(Image x, const SectionPiece *pieces, const Fragment *code,
+template <class F>
+__global__ void write_object(Image x, const SectionPiece *pieces, const F *code,
                              Object *out) {
     U id = blockIdx.x;
     auto &d = x.item(id);
@@ -98,16 +109,22 @@ __global__ void write_object(Image x, const SectionPiece *pieces, const Fragment
     if (!threadIdx.x) {
         auto &sym = reinterpret_cast<Elf64_Sym *>(out->address(Sym))[id + 1];
         sym.st_name = s.name;
-        sym.st_value = s.offset;
+        sym.st_value = d.kind == 3 ? 0 : s.offset;
         sym.st_size = s.size;
         sym.st_info = ELF64_ST_INFO(id < x.h().globals ? STB_LOCAL : STB_GLOBAL,
-                                    d.kind == 1 ? STT_FUNC : STT_OBJECT);
+                                    d.kind == 2 ? STT_OBJECT : STT_FUNC);
         sym.st_other = d.visibility;
-        sym.st_shndx = d.kind == 1 ? Text : Data;
+        sym.st_shndx = d.kind == 3 ? SHN_UNDEF : (d.kind == 1 ? Text : Data);
     }
     for (U j = threadIdx.x; j < d.length; j += blockDim.x)
         out->address(Str)[s.name + j] = reinterpret_cast<const unsigned char *>(x.p + d.name)[j];
+    if (d.kind == 3) return;
     if (d.kind == 2) {
+        if (!threadIdx.x && d.locals) {
+            auto &rel = reinterpret_cast<Elf64_Rela *>(out->address(DataRel))[s.reloc];
+            rel.r_offset = s.offset + d.argc;
+            rel.r_info = ELF64_R_INFO(Wide(d.locals), R_AARCH64_ABS64);
+        }
         for (U j = threadIdx.x; j < d.count; j += blockDim.x)
             out->address(Data)[s.offset + j] =
                 reinterpret_cast<const unsigned char *>(x.p + d.body)[j];
@@ -118,7 +135,8 @@ __global__ void write_object(Image x, const SectionPiece *pieces, const Fragment
     for (U pc = threadIdx.x; pc < d.count; pc += blockDim.x) {
         const auto &f = code[d.first + pc];
         const auto &ins = x.ins(d, pc);
-        U branches = ins.op == Branch ? 2 : U(ins.op == Goto || ins.op == Call);
+        U branches = ins.op == Branch ? 2 : U(ins.op == Goto || ins.op == Call ||
+                                              (ins.op == Assert && x.h().magic == Memory));
         for (U j = 0; j < f.n; j++) {
             U word = f.words[j];
             if (j >= f.n - branches) {

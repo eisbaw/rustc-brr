@@ -1,4 +1,5 @@
 #include "object.hpp"
+#include "../whole-memory/select.hpp"
 #include "../resident-opt/optimizer.hpp"
 #include <cuda_runtime.h>
 
@@ -46,7 +47,8 @@ int main(int argc, char **argv) {
     size_t capacity = validate({words.data()}, words.size());
     auto *input = device<U>(h.words);
     auto *pieces = device<SectionPiece>(h.items);
-    auto *code = device<Fragment>(h.ops);
+    bool memory = h.magic == Memory;
+    auto *code = device<unsigned char>(h.ops * (memory ? sizeof(MemoryFragment) : sizeof(Fragment)));
     auto *output = reinterpret_cast<Object *>(device<unsigned char>(capacity));
     unsigned char *reply = nullptr, *mapped = nullptr;
     bool early = h.magic == Early;
@@ -70,13 +72,19 @@ int main(int argc, char **argv) {
         CUDA(cudaGetLastError());
     }
     CUDA(cudaEventRecord(ev[2]));
-    lower<<<h.items, 128>>>({input}, code, pieces);
+    if (memory)
+        lower_memory<<<h.items, 128>>>({input}, reinterpret_cast<MemoryFragment *>(code), pieces);
+    else
+        lower<<<h.items, 128>>>({input}, reinterpret_cast<Fragment *>(code), pieces);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[3]));
     plan<<<1, plan_threads>>>({input}, pieces, output);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[4]));
-    write_object<<<h.items, 128>>>({input}, pieces, code, output);
+    if (memory)
+        write_object<<<h.items, 128>>>({input}, pieces, reinterpret_cast<MemoryFragment *>(code), output);
+    else
+        write_object<<<h.items, 128>>>({input}, pieces, reinterpret_cast<Fragment *>(code), output);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[5]));
     publish<<<min(h.ops, 1024u), 256>>>(output, mapped, counts, capacity);
