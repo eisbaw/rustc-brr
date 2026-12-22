@@ -426,3 +426,8 @@ stage-service: whole-worker source-flat-worker
 [group('benchmarks')]
 early-context: worker batch flat whole-worker source-flat-worker
     python3 -B candidates/early-context/run.py
+
+# Compare serial and parallel ELF construction within resident HIR compilation on GX10.
+[group('benchmarks')]
+parallel-object:
+    python3 -Bu candidates/parallel-object/run.py

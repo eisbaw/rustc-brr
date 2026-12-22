@@ -4,7 +4,7 @@ title: Return importable Rust declarations and native code together from resolve
 status: To Do
 assignee: []
 created_date: '2026-12-22T00:10:00Z'
-updated_date: '2026-12-22T00:13:00Z'
+updated_date: '2026-12-22T00:17:00Z'
 labels:
   - research
   - wave6
@@ -13,6 +13,7 @@ labels:
   - abi
 dependencies:
   - TASK-078
+  - TASK-081
 priority: high
 ordinal: 86000
 ---
@@ -28,3 +29,9 @@ Use candidates/analysis-rlib. Close the independent metadata gap demonstrated by
 - [ ] #1 On the pinned upstream ABI and stock sysroot have pristine rustc import metadata-only output and link its caller object to the matching combined archive. Require link failure with an old archive. Check execution against stock. State whether foreign-item semantics are retained. For both modes reject stale declarations and stale objects separately in fresh envelopes and a host MIR request before any dep-info, metadata, object or archive.
 - [ ] #2 Trace provider ownership through archive completion and report total wall and phase costs on GX10. Include matching CPU and disabled controls, native runtime and object size. List missing exported generic MIR, CTFE, layouts and allocations. Leave TASK-074 open for device metadata.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+New measured prerequisite E-d1957e55. Existing QIN2/QIN3 lack visibility. Require explicit resolved declaration visibility from TASK-081. Link a public function normally, reject a stock import of pub(crate) with E0603, and never expose hidden declarations through the GPU ABI. Use a single root module for this experiment. Keep imports separate from unsupported reexports. E-2fbe348e demonstrates a valid metadata-only caller and stale archive rejection.
+<!-- SECTION:NOTES:END -->

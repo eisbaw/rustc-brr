@@ -38,21 +38,57 @@ HD bool native(Image q, U j) {
     return true;
 }
 
+HD void apply_conflict(Result &f, const U *conflicts) {
+    U conflict = 0;
+    for (U k = 1; k <= f.count; ++k) {
+        U code = conflicts[k];
+        if (code && (!conflict || code < conflict))
+            conflict = code;
+    }
+    if (conflict) {
+        f.error = conflict % 256;
+        f.at = f.mir[conflict / 256].node;
+    }
+}
+
+HD U section_names(Elf &elf, U str) {
+    const char names[] = "\0.text\0.symtab\0.strtab\0.rela.text";
+    for (U i = 0; i < sizeof(names); ++i)
+        elf.bytes()[str + i] = names[i];
+    return sizeof(names);
+}
+
+HD void finish_elf(Output &out, U rela, U sym, U str, U cursor) {
+    auto &elf = out.elf;
+    auto &h = elf.header;
+    h.e_ident[0] = 127;
+    h.e_ident[1] = 'E';
+    h.e_ident[2] = 'L';
+    h.e_ident[3] = 'F';
+    h.e_ident[EI_CLASS] = ELFCLASS64;
+    h.e_ident[EI_DATA] = ELFDATA2LSB;
+    h.e_ident[EI_VERSION] = h.e_version = EV_CURRENT;
+    h.e_type = ET_REL;
+    h.e_machine = EM_AARCH64;
+    h.e_ehsize = h.e_shoff = sizeof(h);
+    h.e_shentsize = sizeof(Elf64_Shdr);
+    h.e_shnum = 5;
+    h.e_shstrndx = Strings;
+    elf.sections[Text] = {
+        1, SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 0, sizeof(Elf), rela - sizeof(Elf), 0, 0, 4, 0};
+    elf.sections[Symbols] = {7, SHT_SYMTAB, 0, 0, sym, str - sym, Strings, 1, 8, sizeof(Elf64_Sym)};
+    elf.sections[Strings] = {15, SHT_STRTAB, 0, 0, str, cursor - str, 0, 0, 1, 0};
+    elf.sections[Relocs] = {23,         SHT_RELA, SHF_INFO_LINK, 0, rela,
+                            sym - rela, Symbols,  Text,          8, sizeof(Elf64_Rela)};
+    out.size = cursor;
+}
+
 HD void plan(Image q, Result *r, const U *conflicts, Output &out) {
     U cursor = sizeof(Elf), count = 0;
     U linked[256]{}, imported = 0, relocs = 0;
     for (U j = 0; j < q.count(); ++j) {
         auto &f = r[j];
-        U conflict = 0;
-        for (U k = 1; k <= f.count; ++k) {
-            U code = conflicts[j * MaxOps + k];
-            if (code && (!conflict || code < conflict))
-                conflict = code;
-        }
-        if (conflict) {
-            f.error = conflict % 256;
-            f.at = f.mir[conflict / 256].node;
-        }
+        apply_conflict(f, conflicts + j * MaxOps);
         if (f.error)
             ++out.bad;
         if (!native(q, j))
@@ -78,16 +114,12 @@ HD void plan(Image q, Result *r, const U *conflicts, Output &out) {
     if (out.bad || !count)
         return;
     auto &elf = out.elf;
-    auto &h = elf.header;
     U rela = (cursor + 7) & ~7u;
     U sym = rela + relocs * sizeof(Elf64_Rela);
     U str = sym + (count + imported + 1) * sizeof(Elf64_Sym);
     for (U i = cursor; i < str; ++i)
         elf.bytes()[i] = 0;
-    const char names[] = "\0.text\0.symtab\0.strtab\0.rela.text";
-    for (U i = 0; i < sizeof(names); ++i)
-        elf.bytes()[str + i] = names[i];
-    cursor = str + sizeof(names);
+    cursor = str + section_names(elf, str);
     for (U j = 0; j < q.p[10]; ++j) {
         if (!linked[j])
             continue;
@@ -132,26 +164,7 @@ HD void plan(Image q, Result *r, const U *conflicts, Output &out) {
             elf.bytes()[cursor++] = *p;
         } while (*p++);
     }
-    h.e_ident[0] = 127;
-    h.e_ident[1] = 'E';
-    h.e_ident[2] = 'L';
-    h.e_ident[3] = 'F';
-    h.e_ident[EI_CLASS] = ELFCLASS64;
-    h.e_ident[EI_DATA] = ELFDATA2LSB;
-    h.e_ident[EI_VERSION] = h.e_version = EV_CURRENT;
-    h.e_type = ET_REL;
-    h.e_machine = EM_AARCH64;
-    h.e_ehsize = h.e_shoff = sizeof(h);
-    h.e_shentsize = sizeof(Elf64_Shdr);
-    h.e_shnum = 5;
-    h.e_shstrndx = Strings;
-    elf.sections[Text] = {
-        1, SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR, 0, sizeof(Elf), rela - sizeof(Elf), 0, 0, 4, 0};
-    elf.sections[Symbols] = {7, SHT_SYMTAB, 0, 0, sym, str - sym, Strings, 1, 8, sizeof(Elf64_Sym)};
-    elf.sections[Strings] = {15, SHT_STRTAB, 0, 0, str, cursor - str, 0, 0, 1, 0};
-    elf.sections[Relocs] = {23,         SHT_RELA, SHF_INFO_LINK, 0, rela,
-                            sym - rela, Symbols,  Text,          8, sizeof(Elf64_Rela)};
-    out.size = cursor;
+    finish_elf(out, rela, sym, str, cursor);
 }
 
 HD U load(U reg, U slot) {

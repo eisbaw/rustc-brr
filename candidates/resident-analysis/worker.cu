@@ -1,5 +1,6 @@
 #include <cuda_runtime.h>
 #include "native.cuh"
+#include "../parallel-object/layout.cuh"
 #include "../typed-analysis/flow.cuh"
 #include <chrono>
 #include <cstdio>
@@ -143,10 +144,13 @@ void save_file(const char *path, const void *p, size_t n) {
 }
 
 int main(int argc, char **argv) {
-    if ((argc != 5 && argc != 4) || (strcmp(argv[1], "gpu") && strcmp(argv[1], "cpu")))
+    bool parallel = argc > 1 && !strcmp(argv[1], "parallel");
+    if ((argc != 5 && argc != 4) || (!parallel && strcmp(argv[1], "gpu") && strcmp(argv[1], "cpu"))) {
+        fprintf(stderr, "usage: %s cpu|gpu|parallel input.qin [facts] output.o\n", argv[0]);
         return 2;
+    }
     bool diagnostic = argc == 5;
-    bool gpu = !strcmp(argv[1], "gpu");
+    bool gpu = parallel || !strcmp(argv[1], "gpu");
     std::ifstream in(argv[2], std::ios::binary | std::ios::ate);
     auto len = in.tellg();
     if (len < 44 || len > 16 * 1024 * 1024) {
@@ -217,7 +221,10 @@ int main(int argc, char **argv) {
             infer<<<q.p[2], 128>>>(device, device_types, graph);
             lower<<<n, 32>>>(device, results, bindings, rep == samples ? device_times : nullptr);
             check<<<n, 128>>>(results, errors);
-            layout<<<1, 1>>>(device, results, errors, object);
+            if (parallel)
+                parallel_layout<<<1, LayoutThreads>>>(device, results, errors, object);
+            else
+                layout<<<1, 1>>>(device, results, errors, object);
             encode<<<n, 128>>>(device, results, object);
             publish<<<n, 128>>>(object, mapped);
             CUDA(cudaGetLastError());
