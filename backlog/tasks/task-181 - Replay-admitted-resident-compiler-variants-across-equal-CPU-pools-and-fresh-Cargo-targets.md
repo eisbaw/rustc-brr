@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-22T14:00:00Z'
-updated_date: '2026-12-22T14:39:00Z'
+updated_date: '2026-12-22T14:59:00Z'
 labels:
   - research
   - wave20
@@ -42,4 +42,6 @@ Use candidates/graph-bulk. Require recorded experimental outcomes from TASK-176 
 
 <!-- SECTION:NOTES:BEGIN -->
 Forward-carried from TASK-176. H-a88db7e6 rejected under both single and all-worker residency. Retain gpu-slots for throughput comparison. Warm eight fastest CUDA 194.997 vs matched CPU 189.071 ms in E-9437158d. E-772a9db7 retained all workers and measured 199.749 vs 187.279. Three pairs per screen only. Code quality fails with more than 3x runtime. Preserve separate waits for same-grid isolation and timing. Versioned CPU mask audit in candidates/lexer-cohort/placement.py handles Nix wrapped Cargo.
+
+TASK-177 H-2e4f6f9f E-8f960813 supported on four pairs. Include gpu-dataflow in candidate selection alongside gpu-slots, with a matching CPU release bb62a74db. Warm one/eight CUDA 143.937/194.466 vs CPU 139.327/187.870 ms. Single and eight service unions only 6.92% and 19.03% of CUDA path wall. Measure provider and Cargo time separately. Record 3.26x runtime cost versus stock. Preserve 56b056924 release in GX10 runs/pinned-56b0569.
 <!-- SECTION:NOTES:END -->
