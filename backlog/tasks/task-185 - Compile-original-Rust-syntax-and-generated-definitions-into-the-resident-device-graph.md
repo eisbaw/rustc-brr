@@ -3,10 +3,11 @@ id: TASK-185
 title: >-
   Compile original Rust syntax and generated definitions into the resident
   device graph
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - codex
 created_date: '2026-12-22T15:57:00Z'
-updated_date: '2026-12-22T15:59:00Z'
+updated_date: '2026-12-22T16:10:00Z'
 labels:
   - research
   - wave21
@@ -28,5 +29,17 @@ Use candidates/lexer-source-graph. Continue TASK-171 and TASK-178 from the first
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 Compile the original three Rust files and a fresh edit through the full graph. Compare all 74 original owners, generated Clone, signatures, expressions, substitutions, closure captures and loans against an independent pinned oracle. Include a renamed binding, invalid import and escaping reference. Inspect cold and warm opens and packets with the TASK-171 allowlist. Reject hard-coded paths, reply tables and injected projections. Include previously unseen branch, closure and public type edits. Derive a separate stock inventory per edit and require a new generated owner beyond the two fieldless Clone cases.
-- [ ] #2 Demonstrate device inference and MIR through a native artifact beyond the 11 original bodies including generated code. Compare GX10 with identical CPU data layout and the projected path including transfers and remaining metadata. Report the first rejection, all affected owners and mismatched diagnostics. Keep original admission work open unless the full criteria pass.
+- [x] #2 Demonstrate device inference and MIR through a native artifact beyond the 11 original bodies including generated code. Compare GX10 with identical CPU data layout and the projected path including transfers and remaining metadata. Report the first rejection, all affected owners and mismatched diagnostics. Keep original admission work open unless the full criteria pass.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Use a separate lexer-source-graph candidate to parse nominal types, resolve nested fields, check derive obligations and emit generated definitions from raw bytes into the resident object. Compare generated bodies against independent original and edited Rust callers, then extend the remaining expression and signature graph. Retain the scalar source control and all open requirements.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+H-e2d7aadc E-e92ef450 supports generated-body subset. See first failed oracle E-d8a5707d. GX10 Nix just lexer-source-graph at 646a0f9. Reached 30/74 original bodies from bytes including all 21 generated definitions, 36/80 on a new payload enum. Six invalid sources matched primary locations. All native and candidate hashes verified. CPU indexed 0.402 ms vs GPU 1.218 ms. Device expansion 0.564 ms. E-4c7817c5 full projected lexer path has different work including 16.99 ms projection and 9.62 ms encoding on host. No speedup claim. Private packed caller handles validated active enum payloads, with trusted buffer sizes. Only direct local reference escape tested. Keep AC1 open. 43 unsupported signatures beginning Token::new at lib.rs 1502 plus byte_from_char. All original bodies have trees but this is not structural HIR parity for blocked functions. Require independent unmodified macros, guards, canonical desugaring, captures, complete substitutions, loans, original ABI and metadata. No closure of TASK-171 or TASK-178.
+<!-- SECTION:NOTES:END -->
