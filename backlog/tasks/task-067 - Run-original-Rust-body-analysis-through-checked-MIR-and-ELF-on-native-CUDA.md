@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-22T17:59:00Z'
+updated_date: '2026-12-22T18:02:00Z'
 labels:
   - wave5
   - research
@@ -70,4 +70,6 @@ a766a5aa GX10 live rustc_borrowck provider. H-13719150 E-8ed960fa, H-acbc10e2 E-
 H-a149c169 E-923f9940 GX10 9834e2de. Nine CPU self profiles with identical stock rmeta and rlib pairs. MIR type checking median 75.79% and 75.32% of mir_borrowck in itertools and serde_core. Visitor 136.218 and 191.104 ms vs 0.645 and 0.833 ms propagation. Target live MIR checks and constraint generation before region inference. AC1 remains open.
 
 H-aed46ecf E-2afbf551 supported. GX10 just mir-relations 3453e8c5 replaced 224694/260348 structural relation calls inside visit_body with CUDA consuming independently packed types. The compiler used 120196 resulting constraints. Full ordered dual audit matched and so did all 11 release artifacts and lifetime failure. H-9ffef391 E-f9ff9c87 falsified. Visitor 133 vs 117 ms itertools and 176 vs 155 ms serde_core, GPU vs matched CPU. Warm Cargo medians 2859 GPU, 2843 stock, 2763 CPU control. Remaining predicate, normalization, unsupported relation and other CPU work preclude a whole-pass claim. AC1 remains open.
+
+H-a3e0b94c E-1f3e4d43 1ba0dc5c GX10 visitor-costs. Within the top-level CPU MIR visitor, proof and normalization account for 62.27% itertools and 59.69% serde_core. Largest single category is well-formedness at 30.798 and 47.466 ms. Structural relations alone took 4.044 and 7.285 ms. All nine rmeta/rlib pairs matched pristine. Target bulk proof including generic bounds.
 <!-- SECTION:NOTES:END -->
