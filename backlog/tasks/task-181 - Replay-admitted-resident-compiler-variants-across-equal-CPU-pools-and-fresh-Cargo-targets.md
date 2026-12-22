@@ -3,10 +3,11 @@ id: TASK-181
 title: >-
   Replay admitted resident compiler variants across equal CPU pools and fresh
   Cargo targets
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - codex
 created_date: '2026-12-22T14:00:00Z'
-updated_date: '2026-12-22T15:33:00Z'
+updated_date: '2026-12-22T15:49:00Z'
 labels:
   - research
   - wave20
@@ -32,11 +33,17 @@ Use candidates/graph-bulk. Require recorded experimental outcomes from TASK-176 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Use clean GX10 checkout, Nix and just. Pin tools and live worker identities, compare ordinary and matched discovery, effective CPU placement, load and memory pressure at one and eight targets. Include cold setup, warm latency, changed inputs, actual per-unit queue and kernel timelines, transfers and mapped access. Reproduce isolated failure and interruption controls with actual Cargo.
-- [ ] #2 Publish all unsupported workloads. Test runtime and quality separately. Apply original PRD thresholds to any proposed win. Distinguish host savings, batch makespan and attributable CUDA improvement. Keep integrated replay runnable after rejection of any experimental arm.
-- [ ] #3 Block scoring until five distinct recorded Hyp outcomes for TASK-176 through TASK-180 are verified, accepting documented rejections. Freeze variant choice, CPU equivalents and pressure policy before timing. Compute the critical-path ceiling by rescheduling with eligible work removed.
-- [ ] #4 Independently replay indexed b9b4747 without experimental sources or builds using a dedicated selector and isolated revision caches and output roots. Verify live identities, effective CPU sets and residency with the versioned placement probe. Retain raw launch and thread correlations, request mappings, timestamps and randomized order.
+- [x] #1 Use clean GX10 checkout, Nix and just. Pin tools and live worker identities, compare ordinary and matched discovery, effective CPU placement, load and memory pressure at one and eight targets. Include cold setup, warm latency, changed inputs, actual per-unit queue and kernel timelines, transfers and mapped access. Reproduce isolated failure and interruption controls with actual Cargo.
+- [x] #2 Publish all unsupported workloads. Test runtime and quality separately. Apply original PRD thresholds to any proposed win. Distinguish host savings, batch makespan and attributable CUDA improvement. Keep integrated replay runnable after rejection of any experimental arm.
+- [x] #3 Block scoring until five distinct recorded Hyp outcomes for TASK-176 through TASK-180 are verified, accepting documented rejections. Freeze variant choice, CPU equivalents and pressure policy before timing. Compute the critical-path ceiling by rescheduling with eligible work removed.
+- [x] #4 Independently replay indexed b9b4747 without experimental sources or builds using a dedicated selector and isolated revision caches and output roots. Verify live identities, effective CPU sets and residency with the versioned placement probe. Retain raw launch and thread correlations, request mappings, timestamps and randomized order.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Freeze the five Hyp outcomes and use clean GX10 checkouts for a graph-bulk screen. Compare ordinary and cached discovery, stock, matched fused CPU, per-slot and warp CUDA workers at widths one and eight. Recompute target paths from Cargo receipts, keep one resident worker, trace actual overlap, exercise interruption and edits, then run an independently selected b9b4747 indexed control. Leave unsupported packages in the denominator.
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
@@ -48,4 +55,12 @@ TASK-177 H-2e4f6f9f E-8f960813 supported on four pairs. Include gpu-dataflow in 
 TASK-178 H-0c87868c rejected in E-cb605b18, coverage 11/74 in a private scalar object. Keep lexer-front outside Cargo scoring, retain its rejection evidence and use the projected path for complete comparison. The raw path's host-built adapter is not equivalent to original Rust metadata.
 
 TASK-180 H-5c7d5908 E-05c21fc9 supports a narrower surplus reduction. The isolated specialization path still fails quality at 4.087 to 4.235 times stock on its separate repeated caller, retains 31 excess keys and 14 attribute discrepancies. Exclude it from Cargo scoring. Keep the integrated session and gpu-dataflow controls and check the scheduling ceiling using target dependency paths, not the sum of overlapping kernel or worker times.
+
+H-40b1299d falsified in E-4c7817c5. Clean GX10 c7b844e03c just graph-bulk. 1,800 unique physical requests over 720 target builds including excluded groups. Raw traces matched all 1,008 instrumented launches. Four warm pairs per width and policy, eight equal CPUs. Independent indexed baseline b9b4747 in E-bb8e99ca, separate cache restoration and rejected identities E-1227d078. Historical baseline only descriptive. Actual interruption, crossed receipts, stale metadata and source, edits, stock import, panic and peer recovery completed. Unsupported tiny, args-cli, generic, derive-json. No five-package or quality pass.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Warm one stock/CPU/GPU 321.898/135.434/142.092 ms, eight 525.758/182.458/195.199 ms. Four concurrent lexer kernels at peak. CUDA lost all 16 matched warm pairs across ordinary and cached discovery. Modeled instant GPU service leaves 131.971 and 184.182 ms. Program runs 3.19 to 3.32 times as long as stock. Carry host projection, compilation and code quality forward.
+<!-- SECTION:FINAL_SUMMARY:END -->
