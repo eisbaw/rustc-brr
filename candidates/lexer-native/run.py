@@ -113,14 +113,14 @@ def compile_graph(d, mode, option="", error=0):
     return row
 
 
-def profile(root, d, row):
+def profile(root, d, row, kernels=KERNELS):
     out = root / "trace.o"
     path = d / "QIN5.qin"
     invoke(root, "nsys", ["nsys", "profile", "--trace=cuda", "--sample=none",
         "--cpuctxsw=none", "--export=sqlite", "-o", root / "device",
         root / "gpu", path, out, "1"])
     require(sha(out.read_bytes()) == row["sha"], "changed traced object")
-    return lowering.check_profile(root, path, row["terminal_bytes"], KERNELS)
+    return lowering.check_profile(root, path, row["terminal_bytes"], kernels)
 
 
 def main():

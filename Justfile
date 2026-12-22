@@ -486,3 +486,8 @@ lexer-mir:
 [group('benchmarks')]
 lexer-native:
     python3 -Bu candidates/lexer-native/run.py
+
+# Compare native typed compiler schedules on identical GX10 images.
+[group('benchmarks')]
+lexer-parallel:
+    python3 -Bu candidates/lexer-parallel/run.py

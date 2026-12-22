@@ -15,8 +15,8 @@ enum Condition : U { Equal=0, Different=1, Higher=8, AtMost=9 };
 // Each site has disjoint scratch. Only global branches need a second pass.
 // Register convention: argument pairs x0-5, environment x6-7,
 // temporary pairs x9-12, scratch x13-16, saved LR at sp+0.
-struct Selector {
-    Work w;
+template<class Context = Work> struct Selector {
+    Context w;
     U body;
     Fragment &f;
 
