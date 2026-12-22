@@ -1,7 +1,7 @@
 #pragma once
 #include <iostream>
 
-template<class Schedule> int serve() {
+template<int (*run)(int,char **)> int serveRequests() {
 #ifdef __CUDACC__
     if (cudaFree(nullptr)!=cudaSuccess) return 2;
 #endif
@@ -12,9 +12,15 @@ template<class Schedule> int serve() {
         if (setenv("LEXER_NONCE",nonce.c_str(),1)) return 2;
         char name[]="resident", repeat[]="1";
         char *argv[]={name,in.data(),out.data(),repeat,nullptr};
-        int rc=native::run<Schedule>(4,argv);
+        int rc=run(4,argv);
         std::cout << std::flush;
-        if (rc) return rc;
+        // A compiler rejection has already sent a terminal error record.
+        // Only infrastructure or protocol failures end the service.
+        if (rc!=0 && rc!=1) return rc;
     }
     return std::cin.eof() ? 0 : 2;
+}
+
+template<class Schedule> int serve() {
+    return serveRequests<native::run<Schedule>>();
 }

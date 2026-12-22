@@ -32,8 +32,8 @@ MIR_HD inline void complete(Work w, U b, U size, U issue) {
     }
 }
 
-#ifdef __CUDACC__
 constexpr U Threads=256;
+#ifdef __CUDACC__
 __device__ inline U inclusive(U value, U lane) {
     for (U delta=1; delta<Warp; delta*=2) {
         U prev=__shfl_up_sync(Full,value,delta);

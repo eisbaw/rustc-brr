@@ -21,4 +21,6 @@ struct Profile {
 };
 } // namespace iterator_infer
 
+#ifndef ITERATOR_INFER_LIBRARY
 int main(int argc,char **argv) { return infer::run<iterator_infer::Profile>(argc,argv); }
+#endif

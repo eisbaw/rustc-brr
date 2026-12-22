@@ -546,3 +546,8 @@ iterator-infer:
 [group('benchmarks')]
 iterator-batch:
     python3 -Bu candidates/iterator-batch/run.py
+
+# Measure native inference and optimized iterator generation through Cargo.
+[group('benchmarks')]
+iterator-fused:
+    python3 -Bu candidates/iterator-fused/run.py

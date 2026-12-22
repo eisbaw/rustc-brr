@@ -85,7 +85,8 @@ def check_binary(folder, exe, row, delta, edited, probe, measure):
 
 
 def build(root, config, mode, tag, *, target=None, shared=None, fault=None, stale=None,
-          error=None, changed=UNITS, probe=False, measure=False, delta=0, edited=False):
+          error=None, changed=UNITS, probe=False, measure=False, delta=0, edited=False,
+          timings=False):
     d = root / "attempts" / tag
     d.mkdir(parents=True)
     target = target or root / "targets" / tag
@@ -106,15 +107,21 @@ def build(root, config, mode, tag, *, target=None, shared=None, fault=None, stal
             env["TOKEN_SOCKET"] = shared
     project = config.get("project", root / "project")
     begin = time.monotonic_ns()
-    run = subprocess.run(BUILD, cwd=project, env=env, capture_output=True, timeout=90)
+    run = subprocess.run([*BUILD, "--timings"] if timings else BUILD, cwd=project, env=env,
+                         capture_output=True, timeout=90)
     end = time.monotonic_ns()
     (d / "cargo.out").write_bytes(run.stdout)
     (d / "cargo.err").write_bytes(run.stderr)
     events = list(map(json.loads, run.stdout.splitlines()))
     built = [r["target"]["name"].replace("-", "_") for r in events
              if r["reason"] == "compiler-artifact" and not r["fresh"]]
-    require(bool(run.returncode) == bool(error) and (not error or error.encode() in run.stderr),
-            (d, run.returncode, run.stderr[-2500:]))
+    # Cargo forwards rustc diagnostics as compiler-message events in JSON mode.
+    diagnostics = [r["message"] for r in events if r["reason"] == "compiler-message"
+                   and r["message"]["level"] == "error"]
+    require(bool(run.returncode) == bool(error) and
+            (not error or error.encode() in run.stderr or
+             any(error in (msg.get("rendered") or msg["message"]) for msg in diagnostics)),
+            (d, run.returncode, run.stderr[-2500:], diagnostics[:1]))
     require(set(built) == changed and len(built) == len(changed), (d, built, changed))
     sent = {p.stem for p in d.glob("*.dispatch")}
     expected = changed | ({"rustc_lexer"} if fault else {PACKAGE} if error else set())
@@ -125,7 +132,9 @@ def build(root, config, mode, tag, *, target=None, shared=None, fault=None, stal
     physical = int((d / "worker.out").exists())
     row = dict(mode=mode, shared=bool(shared or config.get("driver_socket") and native), wall_ns=end - begin, start_ns=begin, end_ns=end,
                exit=run.returncode, built=built, requests=physical, fault=fault, tag=tag)
-    require(physical == int("rustc_lexer" in sent and fault not in ("mir", "dependency", "stale-service")), row)
+    before_worker = {"host", "mir", "thir", "loan", "mono", "dependency", "stale-service",
+                     "stale-schema", "syntax"}
+    require(physical == int("rustc_lexer" in sent and fault not in before_worker), row)
     exe = target / "release" / PACKAGE
     if fault:
         require(not list(deps.glob("librustc_lexer-*")) and not exe.exists(), "fault published outputs")

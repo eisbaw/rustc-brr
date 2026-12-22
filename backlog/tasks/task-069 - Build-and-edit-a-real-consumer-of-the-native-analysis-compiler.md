@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-22T03:03:00Z'
+updated_date: '2026-12-22T03:33:00Z'
 labels:
   - wave5
   - research
@@ -60,4 +60,6 @@ E-8a5980c4 and E-e0c7fb3a recheck, A-5ae5287e still falsified. Driver, metadata 
 E-70bbf7f3 proves real edits and stock linking with the reduced first_token interface. The unchanged compiler benchmark needs tokenize, including its opaque iterator and closure. E-730ca6e9 stock imports at the concrete MIR entry provide a later control only. Keep AC1 open.
 
 E-837e1995 unchanged compiler package now executes GPU-generated tokenize under the typed path with a host adapter and restricted metadata. Does not satisfy full-library dual path. Six fresh schedule replays E-6e791c70 show 1.87x even with the whole lexer compile free.
+
+E-098b6365: the real Cargo workflow handles the tested tokenizer API from resolved Rust with changes and repair. Host adapter remains required and this does not meet full original metadata, API and language obligations.
 <!-- SECTION:NOTES:END -->

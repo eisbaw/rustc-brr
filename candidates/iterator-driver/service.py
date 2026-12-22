@@ -90,9 +90,7 @@ class Service:
         self.sock = str(self.temp / "driver.sock")
         self.procs, self.logs = {}, {}
         self.config = dict(json.loads(json.dumps(config, default=str)), driver_socket=self.sock, driver_client=str(root / "client"))
-        self.env = dict(RUSTC_GPU_QUERY_INPUT=str(self.image), RUSTC_GPU_QUERY_IMPORT="unicode_xid",
-                        RUSTC_GPU_SOURCE_ABI=config["pin"], RUSTC_GPU_QUERY_JOINT="1",
-                        RUSTC_GPU_QUERY_FAST="1")
+        self.env = wrapper.projection_env(config, self.image)
         self.xid = cargo.delivery.xid_env(config["xid"])
         self.requests = []
         self.pin = control.CONTROL / "inputs.json"
@@ -107,6 +105,8 @@ class Service:
         self.binding = dict(pin=sha(self.pin.read_bytes()), mode=mode, tools=info["tools"],
                             sysroot=info["sysroot_sha256"], fork=info["candidate"]["sha256"],
                             stock=info["rustc_sha256"], worker=info["workers"]["shared"][mode]["sha256"])
+        if "declarations" in config:
+            self.binding["declarations"] = config["declarations"]
         for name, digest in info["tools"].items():
             require(sha((root / name).read_bytes()) == digest, ("wrong driver", name))
         require(sha(self.worker.read_bytes()) == self.binding["worker"], "wrong worker")
@@ -133,6 +133,8 @@ class Service:
                 and sha(self.pin.read_bytes()) == self.binding["pin"], "stale driver service")
         for k in ("stock", "fork", "sysroot", "xid", "pin", "dep"):
             require(cfg[k] == self.config[k], ("unexpected compiler binding", k))
+        require(cfg.get("declarations") == self.binding.get("declarations"),
+                "unexpected compiler binding for declarations")
         require(Path(cfg["worker"]) == self.worker, "wrong backend")
 
     def invoke(self, folder, receipt, tag, cmd, extra):
@@ -185,13 +187,15 @@ class Service:
                        generation=self.key, cwd=cwd, begin_ns=begin)
         try:
             self.verify(cfg)
-            require(not self.image.exists(), "stale QIN5")
+            require(not self.image.exists(), "stale projection")
             for i, value in enumerate(args):
                 if value.endswith(".rs"):
                     args[i] = str((Path(cwd) / value).resolve())
             notifications = wrapper.deliver(folder, dict(cfg, driver=self), args, receipt)
             receipt["published"] = True
             return b"0" + notifications
+        except wrapper.CommandFailed as err:
+            return b"1" + err.diagnostics + str(err).encode() + b"\n"
         finally:
             if self.image.exists():
                 shutil.copyfile(self.image, folder / "input.qin")

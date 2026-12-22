@@ -1,3 +1,5 @@
+#ifndef LEXER_ITERATOR_WORKER
+#define LEXER_ITERATOR_WORKER
 #include "select.cuh"
 
 namespace iterator_backend {
@@ -34,4 +36,5 @@ using Schedule=token::Pipeline<IteratorBackend>;
 
 #ifndef LEXER_LIBRARY
 int main(int argc, char **argv) { return native::run<iterator_backend::Schedule,true>(argc,argv); }
+#endif
 #endif

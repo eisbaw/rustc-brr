@@ -268,7 +268,13 @@ def trace(root, sample):
                         "--cpuctxsw=none", "--export=sqlite", "-o", d / "device",
                         gpu[0], qin, out, "1"], extra=receipt["env"]["worker"])
     require(out.read_bytes() == (d / "output.o").read_bytes(), "trace object")
-    device = tokens.native.lowering.check_profile(d, qin, sample["worker"]["terminal_bytes"], tokens.KERNELS)
+    kernels = tokens.KERNELS
+    declarations = bytes.fromhex(receipt.get("declarations", ""))
+    if declarations:
+        kernels = ["mirrorSites", "loadSchema", "signatures", "inferOwners",
+                   "publishAdjustments", "propagateErrors", *kernels[2:]]
+        kernels.insert(kernels.index("select") + 1, "optimize")
+    device = tokens.native.lowering.check_profile(d, qin, sample["worker"]["terminal_bytes"], kernels)
     # Re-run the exact projection in the original Cargo working directory.
     pack = receipt["commands"]["pack"]
     dispatch = json.loads((d / "rustc_lexer.dispatch").read_text())
@@ -278,9 +284,16 @@ def trace(root, sample):
     cmd = [*pack, f"-Zself-profile={d}", "-Zself-profile-events=query-provider,query-keys"]
     proc = subprocess.run(cmd, env=env, cwd=dispatch["cwd"], capture_output=True, timeout=60)
     (d / "profile.err").write_bytes(proc.stderr)
-    require(not proc.returncode and qin.read_bytes() == path.read_bytes(), proc.stderr[-1000:])
-    providers = tokens.native.lowering.projection.providers(d)
-    require("typeck_root" in providers and not any((d / "projection").iterdir()), providers)
+    require(not proc.returncode and qin.read_bytes() == path.read_bytes() + declarations,
+            proc.stderr[-1000:])
+    projection = tokens.native.lowering.projection
+    if declarations:
+        require(path.read_bytes().startswith(b"QIN4"), "expected resolved projection")
+        providers = projection.resolved.check_providers(d)
+    else:
+        providers = projection.providers(d)
+        require("typeck_root" in providers, providers)
+    require(not any((d / "projection").iterdir()), "unexpected host output")
     return dict(device=device, providers=providers, command=cmd)
 
 

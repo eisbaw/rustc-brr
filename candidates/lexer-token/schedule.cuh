@@ -57,7 +57,7 @@ struct KeepFragments {
     static void run(Context) {}
 };
 
-template<class Backend,class PostSelection=KeepFragments> struct Pipeline {
+template<class Backend,class PostSelection=KeepFragments,U RequestThreads=1> struct Pipeline {
     Delivery delivery=readDelivery();
     Arena<parallel::Index> index;
     Arena<parallel::Uses> uses;
@@ -75,7 +75,7 @@ template<class Backend,class PostSelection=KeepFragments> struct Pipeline {
 #ifdef __CUDACC__
         parallel::visit<<<bodies,parallel::Threads>>>(work);
         collect<<<bodies,parallel::Warp>>>(w);
-        requests<Backend><<<1,1>>>(w,all,missing,delivery);
+        requests<Backend><<<1,RequestThreads>>>(w,all,missing,delivery);
         select<Backend><<<(w.m.slots+127)/128,128>>>(w);
         PostSelection::run(w);
         parallel::sizeBodies<<<bodies,parallel::Threads>>>(work);

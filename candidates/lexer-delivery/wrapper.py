@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RUSTC_WRAPPER for the two locked, trusted typed lexer experiments."""
+"""RUSTC_WRAPPER for the pinned typed and resolved lexer experiments."""
 import hashlib
 import json
 import os
@@ -42,6 +42,13 @@ def adapter_source(source, entry, callback=None):
             + template.replace("GPU_ENTRY", entry).replace("VISIBILITY", visibility))
 
 
+class CommandFailed(RuntimeError):
+    """Keep the original compiler diagnostics available to the Cargo client."""
+    def __init__(self, tag, proc, folder):
+        super().__init__(f"{tag} failed ({proc.returncode}) in {folder}")
+        self.diagnostics = proc.stderr
+
+
 def command(folder, receipt, tag, argv, extra=None, *, driver=None):
     """Retain the precise invocation and time even for a rejected request."""
     cmd = list(map(str, argv))
@@ -63,8 +70,21 @@ def command(folder, receipt, tag, argv, extra=None, *, driver=None):
     if proc.returncode:
         if driver is None:
             sys.stderr.buffer.write(proc.stderr)
-        raise RuntimeError(f"{tag} failed ({proc.returncode}) in {folder}")
+        raise CommandFailed(tag, proc, folder)
     return proc
+
+
+def projection_env(config, qin):
+    env = dict(RUSTC_GPU_QUERY_INPUT=str(qin), RUSTC_GPU_QUERY_IMPORT="unicode_xid",
+               RUSTC_GPU_SOURCE_ABI=config["pin"])
+    if "declarations" in config:
+        trailer = bytes.fromhex(config["declarations"])
+        require(config.get("iterator") and len(trailer) == 32 and trailer.startswith(b"ICD1"),
+                "invalid iterator declarations")
+        env.update(RUSTC_GPU_QUERY_DECLS="1", RUSTC_GPU_QUERY_CANONICAL="1")
+    else:
+        env.update(RUSTC_GPU_QUERY_JOINT="1", RUSTC_GPU_QUERY_FAST="1")
+    return env
 
 
 def project(folder, config, args, receipt):
@@ -80,9 +100,7 @@ def project(folder, config, args, receipt):
     driver = config.get("driver")
     qin = driver.image if driver is not None else folder / "input.qin"
     require(not qin.exists(), f"existing projection {qin}")
-    extra = dict(RUSTC_GPU_QUERY_INPUT=str(qin), RUSTC_GPU_QUERY_IMPORT="unicode_xid",
-                 RUSTC_GPU_SOURCE_ABI=config["pin"], RUSTC_GPU_QUERY_JOINT="1",
-                 RUSTC_GPU_QUERY_FAST="1")
+    extra = projection_env(config, qin)
     fault = config.get("fault")
     if fault in ("host", "mir", "loan", "thir", "mono"):
         extra["RUSTC_GPU_QUERY_FAULT"] = fault
@@ -90,7 +108,15 @@ def project(folder, config, args, receipt):
     require("RUSTC_GPU_QUERY_FAULT" not in extra, "provider fault did not reject request")
     require(not any(projection.iterdir()), "unexpected host output from guarded fork")
     image = qin.read_bytes()
-    require(image.startswith(b"QIN5"), "missing QIN5")
+    if "declarations" in config:
+        require(image.startswith(b"QIN4"), "missing resolved QIN4")
+        receipt["declarations"] = config["declarations"]
+        trailer = bytes.fromhex(config["declarations"])
+        with qin.open("ab") as f:
+            f.write(trailer)
+        image += trailer
+    else:
+        require(image.startswith(b"QIN5"), "missing QIN5")
     receipt["image_sha256"] = sha(image)
     return qin
 
@@ -195,6 +221,7 @@ def deliver(folder, config, args, receipt):
                    archive_sha256=sha(rlib.read_bytes()))
     for path in (rlib, rmeta, deps):
         shutil.copyfile(path, out / path.name)
+    receipt["published_ns"] = CLOCK()
     # Delay Cargo's artifact notifications until all checked files exist.
     return encoded.stderr.replace(os.fsencode(stage), os.fsencode(out))
 
