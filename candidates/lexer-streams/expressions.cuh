@@ -2,7 +2,18 @@
 // An enum's final private word holds its active length. The record constructor
 // accepts this compact prefix and appends the byte length after it.
 enum ValueType : U { Pair = 34, Triple, RecordValue };
+#ifdef RAW_ITERATOR
+#include "../lexer-iterator-source/iterator.cuh"
+#endif
 DEVICE U width(U t) {
+#ifdef RAW_ITERATOR
+    if (t == RecordValue || t == MaybeRecord)
+        return 8;
+    if (t == Factory || t == Environment)
+        return 3;
+    if (t == Suffix || t == Captured)
+        return 2;
+#endif
     return t >= EnumBase                    ? 8
            : t == RecordValue               ? 7
            : t == Triple                    ? 3
@@ -38,6 +49,10 @@ DEVICE U output(const Contract &c, U idx) {
     return 0;
 }
 DEVICE bool tokenSignature() {
+#ifdef RAW_ITERATOR
+    if (q.a.out.body[owner].kind == Closure || term(s, 2) == IteratorItem)
+        return iteratorSignature();
+#endif
     // Bound the private layout for every possible nested variant, including
     // values arriving via calls. Reject cycles and out-of-scope field types.
     constexpr U limit = 16;
@@ -383,6 +398,11 @@ DEVICE bool joinValue(U parent, U value) {
     return true;
 }
 DEVICE U tokenEnd(U i) {
+#ifdef RAW_ITERATOR
+    U value = iteratorExpr(i);
+    if (value != ~0u)
+        return value;
+#endif
     auto x = node(i);
     U p = j.parent[i], a = x.child, b = next(a), c = next(b), t = x.token, last = j.tail[i];
     if (node(p).op == ArmExpr && next(i) && !q.word(t, "if"))

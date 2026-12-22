@@ -63,6 +63,10 @@ def source(root, case):
     return folder
 
 
+def method_key(body):
+    return body["path"] if body["kind"] == "Closure" else body["name"]
+
+
 def check_object(folder, product):
     obj = folder / "native.o"
     symbols = subprocess.check_output(
@@ -82,7 +86,7 @@ def check_object(folder, product):
         == expected,
         symbols,
     )
-    # The private ELF puts text last. Check actual signed BL immediates
+    # The private ELF puts text last. Check actual signed BL and ADR immediates
     # against every direct edge recorded by the device before linking.
     code = struct.unpack(
         f"<{product['words']}I", obj.read_bytes()[-4 * product["words"] :]
@@ -95,13 +99,18 @@ def check_object(folder, product):
         for pc in range(b["word"], b["word"] + b["words"]):
             if code[pc] >> 26 == 0b100101:
                 delta = code[pc] & 0x3FFFFFF
-                emitted.append(pc + (delta ^ 0x2000000) - 0x2000000)
-        destinations = [x[4] for x in b["ir"] if x[0] == 15]
+                emitted.append((False, pc + (delta ^ 0x2000000) - 0x2000000))
+            elif code[pc] & 0x9F000000 == 0x10000000:
+                require(code[pc] & 0x6000001F == 0, "unaligned or non-x0 ADR")
+                delta = (code[pc] >> 5) & 0x7FFFF
+                emitted.append((True, pc + (delta ^ 0x40000) - 0x40000))
+        destinations = [(x[3] == 4, x[4]) for x in b["ir"] if x[0] == 15]
         require(
-            emitted and emitted == [owners[k - 1]["word"] for k in destinations],
+            emitted
+            and emitted == [(ref, owners[k - 1]["word"]) for ref, k in destinations],
             b["path"],
         )
-        calls[b["name"]] = [owners[k - 1]["path"] for k in destinations]
+        calls[method_key(b)] = [owners[k - 1]["path"] for _, k in destinations]
     return calls
 
 
@@ -133,8 +142,8 @@ def compile_case(folder, case, *, output=OUT, methods=METHODS, dependents=()):
     for i, b in enumerate(owners, 1):
         if not b["ir"] or b["ir"][0][0] != 80:
             continue
-        name = b["name"]
-        path = name if name == "first_token" else "{impl#1}::" + name
+        name = method_key(b)
+        path = name if b["kind"] in ("Fn", "Closure") else "{impl#1}::" + name
         require(b["path"] == path and name not in bindings, name)
         bindings[name] = f"raw_{i:03}"
         for op, _, _, _, target, _ in b["ir"]:
@@ -149,7 +158,7 @@ def compile_case(folder, case, *, output=OUT, methods=METHODS, dependents=()):
     if case == "broken":
         expected -= {"float_exponent", "eat_decimal_digits", *dependents}
         for name in dependents:
-            failed = next(b for b in owners if b["name"] == name)
+            failed = next(b for b in owners if method_key(b) == name)
             require(failed["status"] == "dependency" and not failed["symbol"], name)
         failed = next(b for b in owners if b["name"] == "eat_decimal_digits")
         require(
@@ -231,12 +240,17 @@ def compare(folder, row, xid):
     return lines
 
 
+def method_changes(original, edit):
+    return {a.split()[0] for a, b in zip(original, edit, strict=True) if a != b}, {}
+
+
 def main(
     *,
     output=OUT,
     prepare=source,
     compile_source=compile_case,
     oracle=compare,
+    changes=method_changes,
     expected_changes=("eat_decimal_digits", "float_exponent"),
 ):
     root = Path(tempfile.mkdtemp(dir=OUT.parent, prefix=output.name + "-"))
@@ -284,11 +298,7 @@ def main(
         ],
     )
     results = {k: oracle(root / k, v, xid) for k, v in cases.items()}
-    changed = {
-        a.split()[0]
-        for a, b in zip(results["original"], results["edit"], strict=True)
-        if a != b
-    }
+    changed, detail = changes(results["original"], results["edit"])
     require(
         changed == set(expected_changes)
         and cases["original"]["object"] != cases["edit"]["object"],
@@ -301,7 +311,9 @@ def main(
     )
     raw.write(
         root / "results.json",
-        dict(cases=cases, trace=trace, changed=sorted(changed), workers=workers),
+        dict(
+            cases=cases, trace=trace, changed=sorted(changed), workers=workers, **detail
+        ),
     )
     print(root / "results.json")
 

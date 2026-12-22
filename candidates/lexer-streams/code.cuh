@@ -7,8 +7,19 @@ enum Extended : U {
     Miss,
     MissRange,
     DecimalDigit,
-    Nonempty
+    Nonempty,
+#ifdef RAW_ITERATOR
+    ReadCapture,
+    WriteCapture,
+    Absent,
+    EmptySlice,
+    LastField,
+    SliceFrom,
+#endif
 };
+#ifdef RAW_ITERATOR
+static constexpr U FunctionAddress = 4;
+#endif
 DEVICE U offset(U i, U part = 0) { return 8 * i + part; }
 DEVICE void read(U reg, U i, U part = 0) { put(0xf94003e0 | (offset(i, part) << 10) | reg); }
 DEVICE void save(U reg, U i, U part = 0) { put(0xf90003e0 | (offset(i, part) << 10) | reg); }
@@ -40,7 +51,23 @@ DEVICE void instruction(U i) {
     switch (x.op) {
     case BeginFlow:
         break;
+#ifdef RAW_ITERATOR
+#include "../lexer-iterator-source/emit.cuh"
+#endif
     case Dispatch: {
+#ifdef RAW_ITERATOR
+        if (b == FunctionAddress) {
+            read(3, 0);
+            put(0xa9400460);
+            save(0, d);
+            save(1, d, 1);
+            U dest = out ? out->summary[x.target].word : 0;
+            // adr x0,closure. All entries are aligned, with a 64 KiB text limit.
+            put(0x10000000 | (((dest - base - pos) & 0x7ffff) << 5));
+            save(0, d, 2);
+            break;
+        }
+#endif
         if (b == 1)
             read(0, a);
         else {
@@ -61,6 +88,10 @@ DEVICE void instruction(U i) {
         }
         U dest = out ? out->summary[x.target].word : 0;
         put(0x94000000 | ((dest - base - pos) & 0x03ffffff));
+#ifdef RAW_ITERATOR
+        if (b == 2)
+            save(0, d, 7);
+#endif
         if (b == 1)
             save(0, d);
         break;

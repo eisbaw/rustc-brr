@@ -1,5 +1,6 @@
 include!("src/lib.rs");
 // BRIDGE
+// ITERATOR
 mod native {
     extern "C" {
         #[link_name = "SYMBOL_first_token"]
@@ -10,7 +11,8 @@ mod native {
 }
 
 // Encode stock Rust values independently of the compiler's type tables.
-fn packed(t: Token) -> [u64; 7] {
+const WORDS: usize = if cfg!(source_iterator) { 8 } else { 7 };
+fn packed(t: Token) -> [u64; WORDS] {
     let mut v = Vec::<u64>::new();
     match t.kind {
         BlockComment { terminated } => v.extend([1, terminated as u64]),
@@ -77,8 +79,12 @@ fn packed(t: Token) -> [u64; 7] {
         }),
     }
     v.push(t.len as u64);
-    let mut a = [0; 7];
+    let mut a = [0; WORDS];
     a[..v.len()].copy_from_slice(&v);
+    #[cfg(source_iterator)]
+    {
+        a[7] = v.len() as u64;
+    }
     a
 }
 fn check(name: &str, inputs: &[&str]) {
@@ -94,7 +100,7 @@ fn check(name: &str, inputs: &[&str]) {
             let len = s.len() as u64;
             let input = [s.as_ptr() as u64, len];
             let mut cursor = [input[0], len, len];
-            let mut first = [u64::MAX; 7];
+            let mut first = [u64::MAX; WORDS];
             let mut advance = first;
             unsafe {
                 native::first(input.as_ptr(), 0, first.as_mut_ptr());
@@ -111,6 +117,8 @@ fn check(name: &str, inputs: &[&str]) {
     println!("{} {} {:?}", name, tokens, counts);
 }
 fn main() {
+    #[cfg(source_iterator)]
+    iter_check();
     check("punctuation", &[";,.(){}[]@#~?:$=!<>-&|+*/^%🦀"]);
     check(
         "numbers",

@@ -18,6 +18,13 @@ DEVICE bool candidate(Resolve q, Module &g, Response &r, U b) {
     if ((j.reason != Signature && j.reason != Unsupported) || !j.t.root || j.t.count > 500 ||
         s.error || s.bound)
         return false;
+#ifdef RAW_ITERATOR
+    auto &body = q.a.out.body[b];
+    if (body.kind == Closure)
+        return body.parent && term(r.signatures[body.parent], 2) == IteratorItem;
+    if (body.kind == Function && term(s, 2) == IteratorItem)
+        return true;
+#endif
     if (q.a.out.body[b].kind == Function)
         return s.count == 3 && s.arity == 1 && term(s, 0) == SharedRef &&
                term(s, 1) == StringSlice && term(s, 2) == RowType;
@@ -559,6 +566,12 @@ struct Builder {
         if (overflow)
             return false;
         j.sig = {0, CursorView, result, 0};
+#ifdef RAW_ITERATOR
+        if (result == MaybeRecord)
+            j.sig.input = Environment;
+        else if (term(s, 1) == StringSlice)
+            j.sig.input = StringSlice;
+#endif
         return true;
     }
 };

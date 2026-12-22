@@ -1212,3 +1212,15 @@ lexer-streams-parallel-worker:
 [group('benchmarks')]
 lexer-streams-parallel: lexer-streams-parallel-worker
     python3 -Bu candidates/lexer-streams/experiment.py --parallel
+
+# Build source iterator compilers on GX10.
+[group('benchmarks')]
+lexer-iterator-source-worker:
+    mkdir -p runs/lexer-iterator-source
+    g++ -x c++ -std=c++17 -O3 -Wall -Wextra -Werror candidates/lexer-iterator-source/worker.cu -o runs/lexer-iterator-source/cpu
+    PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-iterator-source/worker.cu -o runs/lexer-iterator-source/gpu
+
+# Compare captured iterators with a stock Rust caller on GX10.
+[group('benchmarks')]
+lexer-iterator-source: lexer-iterator-source-worker
+    python3 -Bu candidates/lexer-iterator-source/experiment.py

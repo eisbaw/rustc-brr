@@ -19,7 +19,11 @@ def linked(raw, folder, row):
     """Check all direct calls, then compare linked symbol bytes with the device ELF."""
     product = json.loads((folder / "product.json").read_text())
     owners = product["owners"]
-    entry = int(row["bindings"]["first_token"].split("_")[1])
+    entry = int(
+        row["bindings"][
+            "tokenize" if "tokenize" in row["bindings"] else "first_token"
+        ].split("_")[1]
+    )
     stack = [entry]
     seen = set()
     while stack:
@@ -56,7 +60,8 @@ def linked(raw, folder, row):
     for name, symbol in row["bindings"].items():
         i = int(symbol.split("_")[1])
         b = owners[i - 1]
-        raw.require(i in seen and b["name"] == name, name)
+        key = b["path"] if b["kind"] == "Closure" else b["name"]
+        raw.require(i in seen and key == name, name)
         addr, n = addresses[symbol]
         start = b["word"] * 4
         bases.add(addr - start)

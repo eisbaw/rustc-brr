@@ -1,5 +1,6 @@
 """Check actual AArch64 token streams after CPU/CUDA source compilation."""
 
+import json
 from pathlib import Path
 import runpy
 import secrets
@@ -41,7 +42,37 @@ def compile_source(folder, case):
     )
 
 
-def compare(folder, row, xid):
+FIXTURES = {"numbers", "punctuation", "literals", "comments", "source"}
+
+
+def reports(lines):
+    result = {}
+    for line in lines:
+        name, count, histogram = line.split(maxsplit=2)
+        bins = json.loads(histogram)
+        raw.require(
+            name in FIXTURES
+            and name not in result
+            and int(count) > 0
+            and isinstance(bins, list)
+            and len(bins) == 35
+            and all(type(n) is int and n >= 0 for n in bins)
+            and sum(bins) == int(count),
+            line,
+        )
+        result[name] = bins
+    raw.require(result.keys() == FIXTURES, result.keys())
+    return result
+
+
+def fixture_changes(original, edit):
+    changed = {k for k in FIXTURES - {"source"} if original[k] != edit[k]}
+    raw.require(changed == {"numbers", "punctuation"}, changed)
+    delta = [b - a for a, b in zip(original["source"], edit["source"], strict=True)]
+    return changed, {"source_delta": {"tokens": sum(delta), "by_kind": delta}}
+
+
+def compare(folder, row, xid, *, iterator=None):
     if folder.name == "broken":
         return flow.compare(folder, row, xid)
     raw.require(
@@ -54,6 +85,8 @@ def compare(folder, row, xid):
     )
     for name in ("advance_token", "first_token"):
         code = code.replace("SYMBOL_" + name, row["bindings"][name])
+    if iterator:
+        code = code.replace("// ITERATOR", iterator)
     (folder / "probe.rs").write_text(code)
     raw.require(raw.sha((folder / "native.o").read_bytes()) == row["object"], folder)
     raw.stock(
@@ -64,6 +97,7 @@ def compare(folder, row, xid):
             "--edition=2018",
             "-O",
             "-Cdebug-assertions=no",
+            *(["--cfg", "source_iterator"] if iterator else []),
             "--cap-lints=allow",
             "--extern",
             f"unicode_xid={xid}",
@@ -74,16 +108,13 @@ def compare(folder, row, xid):
         ],
     )
     observed, _ = raw.stock(folder, "calls", [folder / "probe"])
-    lines = observed.stdout.decode().splitlines()
-    raw.require(
-        len(lines) == 5 and all(int(line.split()[1]) > 0 for line in lines), lines
-    )
-    row["counts"] = {line.split()[0]: int(line.split()[1]) for line in lines}
+    fixtures = reports(observed.stdout.decode().splitlines())
+    row["counts"] = {name: sum(bins) for name, bins in fixtures.items()}
     if folder.name == "original":
         row["stock"] = profile_hot.profile(raw, folder, row, xid)
     else:
         row["linked"] = profile_hot.linked(raw, folder, row)
-    return lines[:2]
+    return fixtures
 
 
 if __name__ == "__main__":
@@ -92,5 +123,6 @@ if __name__ == "__main__":
         prepare=source,
         compile_source=compile_source,
         oracle=compare,
+        changes=fixture_changes,
         expected_changes=("punctuation", "numbers"),
     )
