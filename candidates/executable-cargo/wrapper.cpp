@@ -1,4 +1,5 @@
 #include "../source-executable/client.hpp"
+#include "../target-discovery/discovery.hpp"
 #include <filesystem>
 #include <fstream>
 
@@ -51,13 +52,15 @@ bool hex(const string &s, size_t n) {
 
 // Only Cargo's source-free queries execute rustc. In particular a command
 // that appends a print option to a compile cannot enter this branch.
-bool probe(const Args &args) {
+const char *probe(const Args &args) {
     static const Args target{
         "-", "--crate-name", "___", "--print=file-names", "--crate-type", "bin",
         "--crate-type", "rlib", "--crate-type", "dylib", "--crate-type", "cdylib",
         "--crate-type", "staticlib", "--crate-type", "proc-macro", "--print=sysroot",
         "--print=split-debuginfo", "--print=crate-name", "--print=cfg", "-Wwarnings"};
-    return args == Args{"-vV"} || args == Args{"--print=sysroot"} || args == target;
+    if (args == Args{"-vV"}) return "version";
+    if (args == Args{"--print=sysroot"}) return "sysroot";
+    return args == target ? "target" : nullptr;
 }
 
 struct Action {
@@ -188,9 +191,24 @@ int main(int argc, char **argv) try {
               fs::equivalent(driver, "/proc/self/exe"), "compiler or wrapper mismatch");
     Args args(argv + 2, argv + argc);
     string cwd = fs::current_path();
-    if (probe(args)) {
-        Action("probe", cwd, begin, argc, argv).record("");
+    if (auto name = probe(args)) {
+        Action log("probe", cwd, begin, argc, argv);
         check(freopen("/dev/null", "r", stdin), "probe stdin");
+        if (getenv("GPU_DISCOVERY")) {
+            try {
+                string digest = env("GPU_WHOLE_DIGEST");
+                check(hex(digest, 64), "invalid discovery worker digest");
+                bool hit = discovery::answer(path("GPU_DISCOVERY"), name, argv + 1, driver,
+                                             path("GPU_WHOLE_SERVER"), digest);
+                log.record(",\"discovery\":" + quote(hit ? "hit" : "miss") +
+                           ",\"end_us\":" + to_string(ipc::now()));
+                return 0;
+            } catch (...) {
+                log.record(",\"discovery\":\"error\",\"end_us\":" + to_string(ipc::now()));
+                throw;
+            }
+        }
+        log.record("");
         execv(argv[1], argv + 1);
         throw std::runtime_error("cannot run rustc probe");
     }

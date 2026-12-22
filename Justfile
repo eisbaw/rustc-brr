@@ -730,3 +730,8 @@ executable-cargo: whole-worker source-flat-worker executable-driver
 [group('benchmarks')]
 source-scan: whole-worker source-flat-worker source-driver executable-driver
     python3 -Bu candidates/source-scan/run.py
+
+# Isolate Cargo target discovery overhead with matched CPU and GPU workers.
+[group('benchmarks')]
+target-discovery: whole-worker source-flat-worker executable-driver
+    python3 -Bu candidates/target-discovery/run.py
