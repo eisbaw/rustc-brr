@@ -1040,3 +1040,12 @@ library or unwind obligations.
   new target, independently primed edits, stale dependency rejection,
   repair and unchanged rebuild. Retain the original system link as a
   control. Attribute only the difference from a matched CPU path to CUDA.
+* Verify the loader's actual library and allocator bindings from a fresh
+  directory with the environment library path removed. Check the original
+  program and a separate forced panic after acquiring input. The latter must
+  print one cleanup marker. Verify the pinned linker, wrappers and runtime
+  objects by digest.
+* Compare stock and native lexer and consumer code generation independently
+  wherever the ABI permits. Hold linker, runtime, inputs and flags fixed.
+  Use three randomized groups after warmup for screening. Report any missing
+  combinations. A runtime claim still requires the PRD confidence bound.

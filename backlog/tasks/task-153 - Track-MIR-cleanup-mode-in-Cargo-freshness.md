@@ -4,6 +4,7 @@ title: Track MIR cleanup mode in Cargo freshness
 status: To Do
 assignee: []
 created_date: '2026-12-22T10:02:00Z'
+updated_date: '2026-12-22T10:11:00Z'
 labels:
   - research
   - wave16
@@ -24,4 +25,5 @@ RUSTC_GPU_INLINE_MIR selects a different accepted LRM1 opcode set. It is current
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 Changing mode under a shared Cargo target invalidates the correct work. Unchanged mode remains fresh. Old and new worker packets are never silently crossed.
+- [ ] #2 Track the cleanup selection in Cargo-visible inputs, driver, worker and persistent publisher identity. Switch off to on to off under one target with no-op checks. Reject mismatches including an incompatible live publisher.
 <!-- AC:END -->
