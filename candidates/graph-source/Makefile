@@ -1,5 +1,6 @@
 src := candidates/graph-source
 out ?= runs/graph-source
+core ?= $(out)
 nvcc := PATH=/usr/local/cuda/bin:/usr/bin:/bin /usr/local/cuda/bin/nvcc -ccbin /usr/bin/g++ -arch=sm_121 --default-stream per-thread -Xcompiler=-pthread
 inputs := $(src)/Makefile $(src)/build.sh $(variant_inputs)
 .PHONY: all
@@ -11,10 +12,10 @@ $(out)/%.cpu.o: $(src)/%.cu $(inputs)
 $(out)/%.gpu.o: $(src)/%.cu $(inputs)
 	$(nvcc) $(variant_flags) -std=c++17 -O3 -lineinfo -MD -MF $@.d -c $< -o $@
 
-$(out)/cpu: $(out)/dependencies.cpu.o $(out)/lexer.cpu.o $(out)/worker.cpu.o
+$(out)/cpu: $(out)/dependencies.cpu.o $(core)/lexer.cpu.o $(core)/worker.cpu.o
 	g++ -pthread $^ -o $@
 
-$(out)/gpu: $(out)/dependencies.gpu.o $(out)/lexer.gpu.o $(out)/worker.gpu.o
+$(out)/gpu: $(out)/dependencies.gpu.o $(core)/lexer.gpu.o $(core)/worker.gpu.o
 	$(nvcc) $^ -o $@
 
 .DELETE_ON_ERROR:

@@ -295,7 +295,9 @@ def run(
         cmd.append("--rotate")
     cmd.extend(folders)
     start = clock()
-    res = subprocess.run(cmd, cwd=where, env=env, capture_output=True, timeout=100)
+    # The outer recipe bounds all workers. Use a blocking wait so teardown
+    # through process exit excludes the Python timed wait polling interval.
+    res = subprocess.run(cmd, cwd=where, env=env, capture_output=True)
     end = clock()
     (where / "stdout").write_bytes(res.stdout)
     (where / "stderr").write_bytes(res.stderr)

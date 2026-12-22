@@ -1363,3 +1363,13 @@ lexer-runtime-worker:
 [group('benchmarks')]
 lexer-runtime: lexer-runtime-worker
     timeout 600s python3 -Bu candidates/lexer-runtime/experiment.py
+
+# Fuse keyword checks into the resident token index, keeping the prior GPU control.
+[group('benchmarks')]
+graph-ident-worker: lexer-runtime-worker
+    mkdir -p runs/graph-ident
+    make -j2 -f candidates/graph-ident/Makefile
+
+[group('benchmarks')]
+graph-ident: graph-ident-worker
+    timeout 600s python3 -Bu candidates/graph-ident/experiment.py

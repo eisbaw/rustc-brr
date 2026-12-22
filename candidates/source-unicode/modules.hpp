@@ -127,6 +127,12 @@ struct TokenIndex {
 struct Read : Cursor {
     Status *error;
     bool ok = true;
+#ifdef GRAPH_IDENTIFIERS
+    const U *identifier = nullptr;
+    __device__ bool ident() const {
+        return identifier ? peek() == Name && identifier[pos] : Cursor::ident();
+    }
+#endif
     __device__ bool check(bool valid) {
         if (!valid && ok) {
             reject(error, 0, pos, Syntax);
@@ -479,6 +485,10 @@ __device__ void resolve_one(const char *s, Token *t, Catalog *p, Status *error,
         return;
     auto f = p->files[0];
     Read r{{s, t, f.start, f.end}, error};
+#ifdef GRAPH_IDENTIFIERS
+    if (index)
+        r.identifier = index->squareRank;
+#endif
     r.root(*p);
     if (!r.ok)
         return;

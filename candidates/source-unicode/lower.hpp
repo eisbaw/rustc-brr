@@ -473,6 +473,10 @@ __device__ void lower_one(const U *raw, const Token *tokens, const Catalog *prog
         end = file.end;
     }
     Lower m{{{s, tokens, start, end}, status}, p, f, out, reinterpret_cast<Ins *>(out + f.body)};
+#ifdef GRAPH_IDENTIFIERS
+    if (index)
+        m.identifier = index->squareRank;
+#endif
     m.skip();
     if (id >= table && id < templateBase) {
         if (index) {

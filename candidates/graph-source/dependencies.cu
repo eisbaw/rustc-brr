@@ -21,6 +21,9 @@
 #define GRAPH_SOURCE_LIBRARY
 #endif
 #include "../graph-tables/schedule.hpp"
+#ifdef GRAPH_IDENTIFIERS
+#include "../graph-ident/index.cuh"
+#endif
 
 namespace source_graph {
 constexpr U ObjBytes = 131072, Ops = bundle::MaxItems * bundle::MaxOps;
@@ -173,7 +176,11 @@ void dependencies(void *scratch, const Inputs *in, Product *out, U n, U cn, void
     using namespace graph_tables;
     countTiles<<<count, 256, 0, stream>>>(w->tokens, n, w->tiles);
     prefixTiles<<<1, 256, 0, stream>>>(w->tiles, count, index, n);
+#ifdef GRAPH_IDENTIFIERS
+    indexNames<<<count, 256, 0, stream>>>(text, w->tokens, n, w->tiles, index);
+#else
     indexTokens<<<count, 256, 0, stream>>>(w->tokens, n, w->tiles, index);
+#endif
     resolveIndexed<<<1, 1, 0, stream>>>(text, w->tokens, &w->catalog, &w->error, index);
     lowerBodies<<<MaxItems, 1, 0, stream>>>(in->xid, w->tokens, &w->catalog, w->mir, &w->error,
                                             index);
@@ -196,6 +203,9 @@ void dependencies(void *scratch, const Inputs *in, Product *out, U n, U cn, void
     for (U i = 0; i < n; ++i) {
         auto present = graph_tables::classify(w->tokens[i]);
         graph_tables::index_one(index, i, rank, present);
+#ifdef GRAPH_IDENTIFIERS
+        graph_tables::index_name(text, w->tokens, n, index, i);
+#endif
         rank = graph_tables::add(rank, present);
     }
     index.squares[rank.squares] = n;
