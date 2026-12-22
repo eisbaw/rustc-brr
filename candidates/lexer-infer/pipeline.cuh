@@ -4,7 +4,7 @@
 namespace infer {
 // QIN4 and QIN5 share the envelope through imports. Stop at the
 // candidate declarations and reserve fresh device-only tables after it.
-static Layout reserve(const Words &data,U &words) {
+template<class Profile> static Layout reserve(const Words &data,U &words) {
     auto h=data.data();
     check(data.size()>=11 && h[0]==0x344e4951,"expected untyped QIN4");
     U pos=11;
@@ -29,10 +29,12 @@ static Layout reserve(const Words &data,U &words) {
     check(!reinterpret_cast<const char*>(h+l.strings)[h[7]-1],"unterminated string pool");
     U candidates=h[take(1,1)];
     take(l.nodes,4); take(candidates,9);
+    U trailer=take(Profile::Trailer,1);
+    Profile::trailer(h+trailer);
     check(pos==data.size(),"unexpected trailing data after QIN4 declarations");
-    l.adjustments=MaxAdjust;
+    l.adjustments=Profile::Adjustments;
     l.captures=2*l.bodies;
-    l.types=FirstDynamic-1+TypeSlots*l.bodies;
+    l.types=Profile::types(l.bodies);
     l.typed=pos; pos+=12*l.nodes;
     l.type=pos; pos+=6*l.types;
     l.parameter=pos; pos+=3*(3*l.types+4*l.nodes);
@@ -49,7 +51,7 @@ MIR_HD inline void publish(Syntax q,U b) {
     if (q.s->failure[b]) return;
     U offset=0;
     for (U j=0; j<b; ++j) offset+=q.s->adjustments[j];
-    if (offset+q.s->adjustments[b]>MaxAdjust) {
+    if (offset+q.s->adjustments[b]>q.l.adjustments) {
         q.s->failure[b]=(Tick(f.item)<<32)|90; return;
     }
     auto o=ownerRange(q,b);
@@ -66,25 +68,35 @@ MIR_HD inline void refusal(Syntax q,U b,Tick *refused) {
     U root=q.find(f.root);
     refused[b]=root==None ? (Tick(f.item)<<32)|95 : q.s->failure[root];
 }
+struct EscapeProfile {
+    static constexpr U Trailer=0, Adjustments=MaxAdjust;
+    static U types(U bodies) { return FirstDynamic-1+TypeSlots*bodies; }
+    static void trailer(const U *) {}
+    using Backend=parallel::Schedule;
+    MIR_HD static void schema(Syntax q) { q.schema(); }
+    MIR_HD static Signature signature(Syntax q,U b) { return q.signature(b); }
+    MIR_HD static void infer(Syntax q,U b) { Check{q,b,0,0,None,0}.run(); }
+};
+
 #ifdef __CUDACC__
-__global__ void loadSchema(Syntax q) { q.schema(); }
-__global__ void signatures(Syntax q) {
+template<class Profile> __global__ void loadSchema(Syntax q) { Profile::schema(q); }
+template<class Profile> __global__ void signatures(Syntax q) {
     U b=blockIdx.x;
-    q.s->sig[b]=q.signature(b);
+    q.s->sig[b]=Profile::signature(q,b);
 }
-__global__ void inferOwners(Syntax q) {
-    Check{q,blockIdx.x,0,0,None,0}.run();
+template<class Profile> __global__ void inferOwners(Syntax q) {
+    Profile::infer(q,blockIdx.x);
 }
 __global__ void publishAdjustments(Syntax q) { publish(q,blockIdx.x); }
 __global__ void propagateErrors(Syntax q,Tick *refused) { refusal(q,blockIdx.x,refused); }
 #endif
 
-struct Pipeline {
+template<class Profile> struct Pipeline {
     Arena<Info> info;
     Arena<Adjustment> pending;
     Arena<State> state;
     Arena<Tick> refused;
-    parallel::Schedule native;
+    typename Profile::Backend native;
     explicit Pipeline(Work w) : info(w.q.l.nodes), pending(2*w.q.l.nodes),
         refused(w.q.l.bodies), native(w) {}
 
@@ -94,18 +106,18 @@ struct Pipeline {
         state.clear();
 #ifdef __CUDACC__
         mirrorSites<<<(q.l.nodes+127)/128,128>>>(q,info.ptr);
-        loadSchema<<<1,1>>>(q);
-        signatures<<<n,1>>>(q);
-        inferOwners<<<n,1>>>(q);
+        loadSchema<Profile><<<1,1>>>(q);
+        signatures<Profile><<<n,1>>>(q);
+        inferOwners<Profile><<<n,1>>>(q);
         publishAdjustments<<<n,1>>>(q);
         propagateErrors<<<n,1>>>(q,refused.ptr);
         lowerBodies<<<n,Lanes>>>(q,info.ptr,work.m,h,refused.ptr);
 #else
         (void)h;
         for (U i=0; i<q.l.nodes; ++i) q.info[i]=mirror(q,i);
-        q.schema();
-        for (U b=0; b<n; ++b) q.s->sig[b]=q.signature(b);
-        for (U b=0; b<n; ++b) Check{q,b,0,0,None,0}.run();
+        Profile::schema(q);
+        for (U b=0; b<n; ++b) q.s->sig[b]=Profile::signature(q,b);
+        for (U b=0; b<n; ++b) Profile::infer(q,b);
         for (U b=0; b<n; ++b) publish(q,b);
         for (U b=0; b<n; ++b) {
             refusal(q,b,refused.ptr);

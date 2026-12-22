@@ -82,14 +82,21 @@ def execute(d, mode, dep):
     return result
 
 
-def prepare(d, case, dep):
+def source(d, case, dep):
     d.mkdir(parents=True)
     lib = tokens.edited_source(d, "loan" if case == "loan" else "original")
-    if case in ("edited", "bound"):
+    if case in ("edited", "bound", "borrowed"):
         lib = shutil.copytree(lib.parent, d.parent / "src") / "lib.rs"
-        tokens.replace(lib, *(EDIT if case == "edited" else BOUND))
-    args = [lib, "--crate-name=rustc_lexer", "--edition=2018", *FLAGS[1:],
+        changes = dict(edited=EDIT, bound=BOUND, borrowed=("from_fn(move ||", "from_fn(||"))
+        tokens.replace(lib, *changes[case])
+    return [lib, "--crate-name=rustc_lexer", "--edition=2018", *FLAGS[1:],
             "--extern", f"unicode_xid={dep}", "--crate-type=lib"]
+
+
+def prepare(d, case, dep, *, args=None):
+    if args is None:
+        args = source(d, case, dep)
+    lib = args[0]
     projection = lowering.projection.project(d, FORK, args, "QIN5")
     row = dict(source={f.name: sha(f.read_bytes()) for f in lib.parent.glob("*.rs")},
                projection=projection, image=sha((d / "QIN5.qin").read_bytes()))

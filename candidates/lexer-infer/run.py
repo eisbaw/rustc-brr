@@ -19,9 +19,9 @@ MODES = ("cpu", "gpu")
 PREFIX = HERE.parent
 
 
-def compile_workers(root):
+def compile_workers(root, *, typed="lexer-parallel", resolved="lexer-infer"):
     workers = {}
-    for name, folder in (("typed", "lexer-parallel"), ("resolved", "lexer-infer")):
+    for name, folder in (("typed", typed), ("resolved", resolved)):
         d = root / name
         d.mkdir()
         workers[name] = native.lowering.compile_workers(d, PREFIX / folder / "worker.cu")
@@ -31,7 +31,7 @@ def compile_workers(root):
     return dict(workers, mir=sha(mir.read_bytes()))
 
 
-def worker(d, tag, image, mode, *, option=None, error=0, policy="resolved"):
+def worker(d, tag, image, mode, *, option=None, error=0, policy="resolved", bodies=native.BODIES):
     obj = d / (tag + ".o")
     path = d / (image + ".qin")
     reps = 1 if error or option else 12
@@ -45,7 +45,7 @@ def worker(d, tag, image, mode, *, option=None, error=0, policy="resolved"):
     if error:
         require(row["output_bytes"] == 0, tag)
         return row
-    require(sorted(row["bodies"]) == native.BODIES and obj.stat().st_size == row["output_bytes"], tag)
+    require(sorted(row["bodies"]) == bodies and obj.stat().st_size == row["output_bytes"], tag)
     row["sha"] = sha(obj.read_bytes())
     if reps > 1:
         row["warm_us"] = median(row["samples_us"][1:])
@@ -133,7 +133,7 @@ def providers(d, flags):
     return report
 
 
-def latency(d, flags, expected):
+def latency(d, flags, expected, *, declarations=b""):
     # Replay fresh compiler and worker processes back to back with no
     # intervening input check. Validate the output only after the stop time.
     rng = random.Random(97)
@@ -151,11 +151,15 @@ def latency(d, flags, expected):
             env = dict(ENV, **extra)
             begin = time.monotonic_ns()
             compiler = subprocess.run(config["cmd"], env=env, capture_output=True, timeout=60, check=True)
+            trailer = declarations if policy == "resolved" else b""
+            if trailer:
+                with qin.open("ab") as f:
+                    f.write(trailer)
             mid = time.monotonic_ns()
             result = subprocess.run(cmd, env=ENV, capture_output=True, timeout=60, check=True)
             end = time.monotonic_ns()
             reference = "fast.qin" if policy == "typed" else "QIN4.qin"
-            require(qin.read_bytes() == (d / reference).read_bytes() and
+            require(qin.read_bytes() == (d / reference).read_bytes() + trailer and
                     sha(obj.read_bytes()) == expected, name)
             rows.append(dict(index=i, policy=policy, mode=mode, command=cmd, projection=config["cmd"],
                              extra=extra, log=compiler.stderr.decode(), worker=json.loads(result.stdout),
@@ -164,9 +168,9 @@ def latency(d, flags, expected):
     return rows
 
 
-def profile(root, d, row):
+def profile(root, d, row, image="QIN4.qin"):
     out = root / "trace.o"
-    path = d / "QIN4.qin"
+    path = d / image
     invoke(root, "nsys", ["nsys", "profile", "--trace=cuda", "--sample=none",
         "--cpuctxsw=none", "--export=sqlite", "-o", root / "device",
         root / "resolved/gpu", path, out, "1"])

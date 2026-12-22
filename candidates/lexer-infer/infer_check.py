@@ -9,7 +9,7 @@ from projection import HERE, Image, control, invoke, native, projection, require
 SCHEMA = "b1c00c45cf8cfd87eded118bb6b42b7e9c10f397a55681adf277e4d96851668e"
 
 
-def external(root):
+def external(root, *, source=HERE / "core.rs", schema=SCHEMA):
     tool = root / "read-core"
     sysroot = control.SYSROOT.parent
     stage0 = sysroot / "stage0-sysroot"
@@ -17,7 +17,7 @@ def external(root):
     driver = sysroot / "stage1/lib"
     llvm = sysroot / "ci-llvm/lib"
     invoke(root, "build-core", [sysroot / "stage0/bin/rustc", "--sysroot", stage0,
-           "--edition=2024", HERE / "core.rs", "-L", driver, "-L", llvm, "-o", tool],
+           "--edition=2024", source, "-L", driver, "-L", llvm, "-o", tool],
            extra={"RUSTC_BOOTSTRAP": "1"})
     empty = root / "empty.rs"
     empty.write_bytes(b"")
@@ -25,7 +25,7 @@ def external(root):
     invoke(root, "core", [tool, "--sysroot", control.SYSROOT, "--crate-type", "lib", empty],
            extra={"LD_LIBRARY_PATH": ":".join(paths)})
     raw = (root / "core.out").read_bytes()
-    require(sha(raw) == SCHEMA, "pinned core declarations or implementations changed")
+    require(sha(raw) == schema, "pinned core declarations or implementations changed")
     return dict(schema=sha(raw), reader=sha(tool.read_bytes()))
 
 
@@ -107,7 +107,8 @@ def stock(d, q, core):
 class Comparison:
     """Compare structural graphs modulo arena allocation and row order."""
 
-    def __init__(self, data):
+    def __init__(self, data, bodies=native.BODIES):
+        self.bodies = set(bodies)
         self.data = data
 
     def params(self, start, count, depth=0):
@@ -137,7 +138,7 @@ class Comparison:
         return dict(
             targets=sorted((s, cr, f) for s, cr, f in self.data["targets"] if s in selected),
             fields=sorted((s, field) for s, field in self.data["fields"] if s in selected),
-            captures=sorted(self.capture(r) for r in self.data["captures"] if r[0] in native.BODIES),
+            captures=sorted(self.capture(r) for r in self.data["captures"] if r[0] in self.bodies),
             bindings=sorted((*r[:4], self.ty(r[4])) for r in self.data["bindings"] if r[0] in selected),
             adjustments=sorted((s, *r[:2], self.ty(r[2]), *r[3:])
                                for s, *r in self.data["adjustments"] if s in selected),
@@ -158,7 +159,7 @@ class Comparison:
         result = {}
         for address, *values in self.data["instructions"]:
             op = native.lowering.verify.Op(*values)
-            if op.body not in native.BODIES or not op.op:
+            if op.body not in self.bodies or not op.op:
                 continue
             location = pc(address)
             require(location not in result, location)
@@ -171,7 +172,7 @@ class Comparison:
         return result
 
 
-def compare(d, data):
+def compare(d, data, bodies=native.BODIES):
     q = Image(d / "QIN5.qin")
     untyped = Image(d / "QIN4.qin")
     for field in ("nodes", "bodies", "edges", "operands", "traits", "args", "owners"):
@@ -179,8 +180,8 @@ def compare(d, data):
     lir = native.lowering.verify.Module(d / "typed.lir")
     control = dict(vars(q), targets=[(s, *t[4:6]) for s, t in enumerate(q.typed) if t[5]],
                    instructions=[[j, *op] for j, op in enumerate(lir.ops) if op.op])
-    left, right = Comparison(control), Comparison(data)
-    owners = set(native.BODIES)
+    left, right = Comparison(control, bodies), Comparison(data, bodies)
+    owners = set(bodies)
     selected = {i for i, n in enumerate(q.nodes) if n[0] in owners}
     counted = Counter()
     require(len(data["sites"]) == len(q.sites), "site count")

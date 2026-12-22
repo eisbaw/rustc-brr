@@ -3,7 +3,7 @@
 namespace infer {
 static void facts(Work w, Header h, U words, size_t bytes, Info *info);
 
-int run(int argc,char **argv) {
+template<class Profile> int run(int argc,char **argv) {
     check(argc>=3 && argc<=5,"worker input.qin output.o [repeats] [--all|--missing|--facts]");
     bool all=!strcmp(argv[argc-1],"--all"), missing=!strcmp(argv[argc-1],"--missing");
     bool diagnostic=!strcmp(argv[argc-1],"--facts");
@@ -18,7 +18,7 @@ int run(int argc,char **argv) {
     check(!std::ifstream(argv[2]).good(),"output already exists");
     auto start=Clock::now();
     U words;
-    Layout l=reserve(input,words);
+    Layout l=reserve<Profile>(input,words);
     Header h{Magic,l.bodies,l.nodes,begin(l.nodes+l.bodies)+l.adjustments};
     size_t bytes=sizeof(Header)+sizeof(Function)*l.bodies+sizeof(Instruction)*h.slots+sizeof(Interval)*l.bodies;
     Arena<uint64_t> lir(bytes/8);
@@ -32,7 +32,7 @@ int run(int argc,char **argv) {
     Image q{image.ptr,l};
     auto m=module(lir.ptr,h);
     Work w{q,m,reach.ptr,seen.ptr,fragments.ptr,plan.ptr,result.ptr};
-    Pipeline pipeline(w);
+    Pipeline<Profile> pipeline(w);
     std::vector<double> samples;
     double setup=elapsed(start);
     for (int repeat=0; repeat<reps; ++repeat) {
@@ -74,7 +74,9 @@ int run(int argc,char **argv) {
 }
 } // namespace infer
 
-int main(int argc,char **argv) { return infer::run(argc,argv); }
+#ifndef INFER_LIBRARY
+int main(int argc,char **argv) { return infer::run<infer::EscapeProfile>(argc,argv); }
+#endif
 
 namespace infer {
 // Separate diagnostic invocation only, after terminal publication. Retain

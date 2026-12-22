@@ -536,3 +536,8 @@ iterator-driver:
 [group('benchmarks')]
 iterator-quality:
     python3 -Bu candidates/iterator-quality/run.py
+
+# Infer a real move closure and its token graph from resolved declarations on CUDA.
+[group('benchmarks')]
+iterator-infer:
+    python3 -Bu candidates/iterator-infer/run.py

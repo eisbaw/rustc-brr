@@ -4,7 +4,7 @@ title: Exercise the strongest working compiler configuration from fresh Cargo ta
 status: To Do
 assignee: []
 created_date: '2026-12-22T02:45:00Z'
-updated_date: '2026-12-22T03:18:00Z'
+updated_date: '2026-12-22T03:24:00Z'
 labels:
   - research
   - wave9
@@ -37,4 +37,6 @@ Compare compatible measured policies from the previous tasks in the actual froze
 
 <!-- SECTION:NOTES:BEGIN -->
 Use TASK-106 E-4274878b optimized iterator as strongest generated program (still 1.865× stock). TASK-105 resident setup, compare to prior graph. Keep code/runtime and latency independent. Do not infer a GPU-specific win from clean Cargo against stock.
+
+E-3be23011. Full resolved packet 800452 bytes, original warm 3132 us vs typed 1273, projection 29.7 vs 50 ms isolated. Separate first-use inventory 25 ms. Account for typed ABI adapter and avoid treating the seven-word external schema as full impl resolution.
 <!-- SECTION:NOTES:END -->
