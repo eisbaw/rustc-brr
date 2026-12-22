@@ -694,6 +694,12 @@ program-link-worker:
 program-link replay: program-link-worker
     python3 -Bu candidates/program-link/run.py "$1"
 
+# Compile the original two dependency libraries on one two-slot worker.
+[group('benchmarks')]
+[positional-arguments]
+graph-libraries *args: whole-worker source-flat-worker
+    python3 -Bu candidates/graph-libraries/run.py "$@"
+
 # Build the GPU7 and PIE1 compiler workers for GX10.
 [group('compiler')]
 program-linked-worker:
