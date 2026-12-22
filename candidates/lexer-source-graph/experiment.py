@@ -128,7 +128,20 @@ def decode(raw, folder, mode):
 
 def compare(raw, folder, result, stock, thir):
     contracts.compare(raw, folder, result, stock, thir)
-    scalars = [b for b in result["owners"] if not b["aggregate"] and not b["view"]]
+    verified = compare_nonflow(raw, folder, result, stock, thir)
+    require(len(verified) == result["accepted"], len(verified))
+    return verified
+
+
+def compare_nonflow(raw, folder, result, stock, thir):
+    # Keep the original module indices for call targets inside view bodies.
+    scalars = [
+        b
+        for b in result["owners"]
+        if not b["aggregate"]
+        and not b["view"]
+        and not (b["ir"] and b["ir"][0][0] == 80)
+    ]
     verified = base.verify.compare(
         raw, folder, dict(result, owners=scalars), stock, thir
     )
@@ -227,10 +240,7 @@ def compare(raw, folder, result, stock, thir):
             shape_nodes=b["count"],
             instructions=b["nir"],
         )
-    require(
-        len(verified) == result["accepted"] and len(set(ids.values())) == len(ids),
-        len(verified),
-    )
+    require(len(set(ids.values())) == len(ids), ids)
     return verified
 
 

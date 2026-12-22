@@ -31,11 +31,12 @@ def source(root, case):
     return folder
 
 
-def compile_source(folder, case, *, output=OUT, methods=()):
+def compile_source(folder, case, *, output=OUT, methods=(), extra_generated=0):
     row = flow.compile_case(
         folder,
         case,
         output=output,
+        extra_generated=extra_generated,
         methods=iterator.streams.METHODS
         | set(iterator.EXTRA)
         | {SCAN, SINGLE, CLOSURE}

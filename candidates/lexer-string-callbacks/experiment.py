@@ -50,11 +50,12 @@ def source(root, case):
     return folder
 
 
-def compile_source(folder, case, *, output=OUT):
+def compile_source(folder, case, *, output=OUT, extra_generated=0):
     row = literals.compile_source(
         folder,
         case,
         output=output,
+        extra_generated=extra_generated,
         methods=(
             *ENTRIES,
             ENTRIES[1] + CLOSURE,
@@ -83,7 +84,7 @@ def compile_source(folder, case, *, output=OUT):
     return row
 
 
-def compare(folder, row, xid):
+def compare(folder, row, xid, *, extra_generated=0):
     if folder.name == "broken":
         return literals.compare(folder, row, xid)
     code = (HERE / "probe.rs").read_text()
@@ -114,7 +115,10 @@ def compare(folder, row, xid):
         )
     raw.require(
         len(report) == 4
-        and row["linked_module"]["owners"] == row["accepted"] == row["owners"] == 74,
+        and row["linked_module"]["owners"]
+        == row["accepted"]
+        == row["owners"]
+        == 74 + extra_generated,
         folder,
     )
     row["strings"] = report

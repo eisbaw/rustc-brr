@@ -114,7 +114,9 @@ def check_object(folder, product):
     return calls
 
 
-def compile_case(folder, case, *, output=OUT, methods=METHODS, dependents=()):
+def compile_case(
+    folder, case, *, output=OUT, methods=METHODS, dependents=(), extra_generated=0
+):
     groups = []
     checksum = None
     for i in range(6 if case == "original" else 1):
@@ -134,7 +136,10 @@ def compile_case(folder, case, *, output=OUT, methods=METHODS, dependents=()):
         groups.append(group)
     product = graph.decode(raw, folder, "parallel")
     require(
-        product["body_count"] == product["parsed"] == 74 and not product["error"], case
+        product["body_count"] == product["parsed"] == 74 + extra_generated
+        and product["generated"] == 21 + extra_generated
+        and not product["error"],
+        case,
     )
     raw.write(folder / "product.json", product)
     owners = product["owners"]
@@ -173,7 +178,8 @@ def compile_case(folder, case, *, output=OUT, methods=METHODS, dependents=()):
             case,
         )
     require(
-        set(bindings) == expected and product["accepted"] == 39 + len(expected),
+        set(bindings) == expected
+        and product["accepted"] == 39 + extra_generated + len(expected),
         bindings,
     )
     return dict(
@@ -254,8 +260,11 @@ def main(
     oracle=compare,
     changes=method_changes,
     expected_changes=("eat_decimal_digits", "float_exponent"),
+    experiment=None,
 ):
-    root = Path(tempfile.mkdtemp(dir=OUT.parent, prefix=output.name + "-"))
+    root = Path(
+        tempfile.mkdtemp(dir=OUT.parent, prefix=(experiment or output.name) + "-")
+    )
     print(root)
     identity = raw.control.preflight()
     cpus = os.sched_getaffinity(0)

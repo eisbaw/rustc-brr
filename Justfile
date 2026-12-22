@@ -1284,3 +1284,8 @@ lexer-string-callbacks-worker:
 [group('benchmarks')]
 lexer-string-callbacks: lexer-string-callbacks-worker
     python3 -Bu candidates/lexer-string-callbacks/experiment.py
+
+# Test every lexer export and fresh derives against independent Rust probes on GX10.
+[group('benchmarks')]
+lexer-owner-parity: lexer-string-callbacks-worker
+    python3 -Bu candidates/lexer-owner-parity/experiment.py

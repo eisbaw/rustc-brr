@@ -147,9 +147,13 @@ def thir(folder, xid):
         timeout=90,
     )
     (folder / "thir.out").write_bytes(p.stdout)
+    return parse_thir(p.stdout.decode())
+
+
+def parse_thir(text):
     return {
         int(s.split(":")[1].split()[0]): s
-        for s in re.split(r"(?=^DefId\()", p.stdout.decode(), flags=re.M)
+        for s in re.split(r"(?=^DefId\()", text, flags=re.M)
         if s.startswith("DefId(")
     }
 

@@ -275,7 +275,10 @@ def test(raw, case, folder, r, xid, stock):
     view_symbols = views["symbols"](owners, stock)
     only_scalars = [
         dict(b, reason=1)
-        if b.get("aggregate") or b.get("constructor") or b.get("view")
+        if b.get("aggregate")
+        or b.get("constructor")
+        or b.get("view")
+        or (b["ir"] and b["ir"][0][0] == 80)
         else b
         for b in owners
     ]
