@@ -1014,3 +1014,29 @@ screens cannot establish a suite win.
   omitted dependency work and stale edited products. Keep rejected cases
   in the record. Only the frozen five-package protocol permits a suite claim.
   The 10× goal requires the same paired confidence and runtime gates as 2×.
+
+### Real native executable linking
+
+[The offline replay](candidates/throughput-audit/README.md) verified that
+the real lexer and consumer run in sequence. The system linker took
+43–60 ms in the separate instrumented runs. That already exceeds a tenth
+of the stock package wall. The two CPU dependency builds, Rust metadata
+and driver startup also count. The generated bins have no equivalent
+library or unwind obligations.
+
+* For a new runtime, start from the pinned sysroot and ordinary platform
+  startup objects. Identify dynamic dependencies and allocator symbols.
+  Charge runtime construction on first use and report it separately when
+  reusing toolchain assets. A prelinked application, stock application map
+  or previous target directory must never provide an input to a fresh build.
+* Compare the same objects and runtime under a system linker, the indexed
+  CPU linker and CUDA. Measure object replay separately. Require real
+  loader execution, distinct runtime inputs, panic propagation and cleanup,
+  positive entry and call evidence, and a negative relocation or dependency
+  control. Account for file permissions, load segments, relocations and
+  dependency sizes. Never count a changed runtime as the frozen control.
+* Profile generated code with the frozen program runtime check and a
+  longer diagnostic run. Separate lexer and consumer effects. Verify a
+  new target, independently primed edits, stale dependency rejection,
+  repair and unchanged rebuild. Retain the original system link as a
+  control. Attribute only the difference from a matched CPU path to CUDA.
