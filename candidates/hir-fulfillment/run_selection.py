@@ -140,21 +140,25 @@ def compile_worker(work, provider=selection):
 FIELDS = "attempts admitted proved_wf composite marker checked covered_ns batches blocks contributors negatives wait_ns evaluations wf resolved total_ns wf_ns words".split()
 
 
-def validate(file, fields, mode, state, name):
+def validate(file, fields, mode, state, name, *, sizes=None):
     h.validate(file, fields, mode, state, name)
     a, b = json.loads(file.with_suffix(".selection").read_text())
     ex.check(len(a) == 12 and all(type(v) is int and v >= 0 for v in a + b), file)
     r = dict(zip(FIELDS, a + b, strict=True))
     fields["selection"] = r
     n = r["admitted"]
+    markers = sizes["admitted"] if sizes else 0
+    attempted = sizes["attempts"] if sizes else 0
+    marker_ns = sizes["ns"] if sizes else 0
     ex.check(
-        r["marker"] == 0
+        r["marker"] <= markers
         and r["composite"]
-        <= n
-        == r["proved_wf"]
-        <= r["attempts"]
+        <= r["proved_wf"]
+        == n - markers
+        <= r["attempts"] - attempted
         <= r["wf"]
-        <= r["evaluations"],
+        <= r["evaluations"]
+        and markers <= attempted <= r["evaluations"] - r["wf"],
         r,
     )
     ex.check(bool(r["words"]) == bool(n), r)
@@ -171,7 +175,9 @@ def validate(file, fields, mode, state, name):
         r["blocks"] == (min(8, (n + 3 + 127) // 128) if n and mode != "cpu" else 0), r
     )
     ex.check(r["checked"] == (n if mode == "audit" else 0), r)
-    ex.check(r["covered_ns"] <= r["wf_ns"] <= r["total_ns"], r)
+    ex.check(
+        0 <= r["covered_ns"] - marker_ns <= r["wf_ns"] <= r["total_ns"] - marker_ns, r
+    )
     for count, k in [
         ("evaluations", "total_ns"),
         ("wf", "wf_ns"),

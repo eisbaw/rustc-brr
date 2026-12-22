@@ -1173,3 +1173,8 @@ lexer-flow-worker:
 [group('benchmarks')]
 lexer-flow: lexer-flow-worker
     python3 -Bu candidates/lexer-flow/experiment.py
+
+# Batch live rustc Sized and MetaSized obligations alongside HIR and MIR proofs.
+[group('benchmarks')]
+hir-sized:
+    python3 -Bu candidates/hir-sized/run_sized.py

@@ -78,8 +78,8 @@ fn with_phase<T>(phase:u8,f: impl FnOnce() -> T) -> T {
         f.write("\n" + (HERE / "declarations.rs").read_text())
 
 
-def providers(work, args, env, hir):
-    extra = s.selection(work, args, env, hir, extend)
+def providers(work, args, env, hir, *, extension=extend):
+    extra = s.selection(work, args, env, hir, extension)
     path = "compiler/rustc_hir_analysis"
     root = ex.control.SOURCE
     ex.check(
@@ -136,8 +136,8 @@ def compile_worker(work):
 KEYS = "contexts evaluations wf admitted composite checked covered_ns wf_ns total_ns".split()
 
 
-def validate(file, fields, mode, state, name):
-    s.validate(file, fields, mode, state, name)
+def validate(file, fields, mode, state, name, *, sizes=None):
+    s.validate(file, fields, mode, state, name, sizes=sizes)
     a = json.loads(file.with_suffix(".effects").read_text())
     ex.check(all(type(n) is int and n >= 0 for n in a), file)
     fields["effects"] = a
@@ -176,7 +176,7 @@ def validate(file, fields, mode, state, name):
         ex.check(
             q["wf"] - d["wf"] == 35348
             and q["evaluations"] - d["evaluations"] == 47946
-            and q["admitted"] - d["admitted"] == 28961,
+            and q["proved_wf"] - d["admitted"] == 28961,
             (q, d),
         )
         ex.check((goals, facts) == (1168, 1240), a)
