@@ -1073,3 +1073,9 @@ lexer-source-split-worker:
 [positional-arguments]
 lexer-source-split reference: lexer-source-graph-worker lexer-source-split-worker
     python3 -Bu candidates/lexer-source-split/experiment.py "$1"
+
+# Solve stock non-lexical lifetime graphs for three complete GX10 release units.
+[group('benchmarks')]
+[positional-arguments]
+resident-regions stock:
+    python3 -Bu candidates/resident-regions/experiment.py "$1"
