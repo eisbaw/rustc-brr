@@ -1236,3 +1236,15 @@ lexer-escapes-worker:
 [group('benchmarks')]
 lexer-escapes: lexer-escapes-worker
     python3 -Bu candidates/lexer-escapes/experiment.py
+
+# Build literal result compilers on GX10.
+[group('benchmarks')]
+lexer-literal-results-worker:
+    mkdir -p runs/lexer-literal-results
+    g++ -x c++ -std=c++17 -O3 -Wall -Wextra -Werror candidates/lexer-literal-results/worker.cu -o runs/lexer-literal-results/cpu
+    PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-literal-results/worker.cu -o runs/lexer-literal-results/gpu
+
+# Compare literal results with a stock Rust caller on GX10.
+[group('benchmarks')]
+lexer-literal-results: lexer-literal-results-worker
+    python3 -Bu candidates/lexer-literal-results/experiment.py

@@ -11,10 +11,17 @@ enum EscapeType : U {
     ErrorClosure
 };
 U modeDef = 0, errorDef = 0;
+#ifdef RAW_LITERALS
+#include "../lexer-literal-results/literals.cuh"
+#endif
 DEVICE bool escapeSignature() {
     auto &body = q.a.out.body[owner];
     bool child = body.kind == Closure;
     auto &sig = r.signatures[child ? body.parent : owner];
+#ifdef RAW_LITERALS
+    if (singleLiteral(sig) || byteCast(sig))
+        return literalSignature();
+#endif
     if (!scanSignature(sig))
         return false;
     modeDef = sig.types[sig.count - 4].origin;
@@ -184,6 +191,14 @@ DEVICE U escapeCall(U i) {
     return 0;
 }
 DEVICE U escapeExpr(U i) {
+#ifdef RAW_LITERALS
+    if (result == U8)
+        return castExpr(i);
+    if (result == PositionError)
+        return offsetExpr(i);
+    if (result == CharOutcome || result == ByteOutcome)
+        return literalEntry(i);
+#endif
     auto x = node(i);
     U a = x.child, b = next(a), c = next(b), p = j.parent[i], t = x.token;
     if (node(p).op == ArmExpr && next(i) && !q.word(t, "if"))

@@ -8,6 +8,11 @@ enum Extended : U {
     MissRange,
     DecimalDigit,
     Nonempty,
+#ifdef RAW_LITERALS
+    FrameField,
+    SetField,
+    ZeroPart,
+#endif
 #ifdef RAW_ESCAPES
     ScanMode,
     NextScalar,
@@ -58,6 +63,20 @@ DEVICE void instruction(U i) {
     auto x = j.ir[i];
     U d = x.dst, a = x.a, b = x.b;
     switch (x.op) {
+#ifdef RAW_LITERALS
+    case FrameField:
+        read(3, 0);
+        put(0xf9400060 | (a << 10)); // ldr x0,[x3,#8*a]
+        save(0, d);
+        break;
+    case SetField:
+        read(0, a, b);
+        save(0, d, x.target);
+        break;
+    case ZeroPart:
+        save(31, d, b);
+        break;
+#endif
 #ifdef RAW_ESCAPES
 #include "../lexer-escapes/code.cuh"
 #endif

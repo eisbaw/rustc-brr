@@ -106,7 +106,7 @@ def check_object(folder, product):
                 emitted.append((True, pc + (delta ^ 0x40000) - 0x40000))
         destinations = [(x[3] == 4, x[4]) for x in b["ir"] if x[0] == 15]
         require(
-            (emitted or b["kind"] == "Closure")
+            b["words"] > 0
             and emitted == [(ref, owners[k - 1]["word"]) for ref, k in destinations],
             b["path"],
         )

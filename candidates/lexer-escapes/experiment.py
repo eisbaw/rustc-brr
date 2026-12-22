@@ -31,14 +31,15 @@ def source(root, case):
     return folder
 
 
-def compile_source(folder, case):
+def compile_source(folder, case, *, output=OUT, methods=()):
     row = flow.compile_case(
         folder,
         case,
-        output=OUT,
+        output=output,
         methods=iterator.streams.METHODS
         | set(iterator.EXTRA)
-        | {SCAN, SINGLE, CLOSURE},
+        | {SCAN, SINGLE, CLOSURE}
+        | set(methods),
         dependents=iterator.streams.DEPENDENTS + iterator.EXTRA,
     )
     raw.require(
@@ -48,7 +49,7 @@ def compile_source(folder, case):
     return row
 
 
-def compare(folder, row, xid):
+def compare(folder, row, xid, *, literal_probe=""):
     if folder.name == "broken":
         return iterator.compare(folder, row, xid)
     src = folder / "src/unescape.rs"
@@ -60,6 +61,14 @@ def compare(folder, row, xid):
         .replace("SYMBOL_scan", row["bindings"][SCAN])
         .replace("SYMBOL_single", row["bindings"][SINGLE])
     )
+    if literal_probe:
+        entry = "pub fn run() {"
+        raw.require(extra.count(entry) == 1, entry)
+        extra = (
+            extra.replace(entry, entry + "\n    check_literals();")
+            + "\n"
+            + literal_probe
+        )
     fixtures = iterator.compare(folder, row, xid, extra_probe=extra)
     count, mapped, surrogate = map(int, (folder / "escape.report").read_text().split())
     raw.require(

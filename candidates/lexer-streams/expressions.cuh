@@ -9,6 +9,12 @@ enum ValueType : U { Pair = 34, Triple, RecordValue };
 #include "../lexer-escapes/escape.cuh"
 #endif
 DEVICE U width(U t) {
+#ifdef RAW_LITERALS
+    if (t == CharOutcome || t == ByteOutcome)
+        return 3;
+    if (t == LocalChars || t == ByteResult || t == PositionError)
+        return 2;
+#endif
 #ifdef RAW_ESCAPES
     if (t == ScanResult || t == DigitResult || t == DigitOption)
         return 2;

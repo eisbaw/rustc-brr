@@ -10,6 +10,9 @@ DEVICE bool cursor(const Contract &s, U origin) {
 }
 #ifdef RAW_ESCAPES
 #include "../lexer-escapes/resolve.cuh"
+#ifdef RAW_LITERALS
+#include "../lexer-literal-results/resolve.cuh"
+#endif
 #endif
 DEVICE bool candidate(Resolve q, Module &g, Response &r, U b) {
     if (q.a.out.error != ~Wide(0) || b > q.a.out.bodies || g.names.count > MaxBodies ||
@@ -17,6 +20,10 @@ DEVICE bool candidate(Resolve q, Module &g, Response &r, U b) {
         return false;
     auto &j = g.jobs[b];
 #ifdef RAW_ESCAPES
+#ifdef RAW_LITERALS
+    if (literalOwner(q, r, j, b))
+        return true;
+#endif
     if (q.a.out.body[b].file == 2)
         return escapeOwner(q, r, j, b);
 #endif
@@ -588,6 +595,12 @@ struct Builder {
             j.sig.input = CharInput;
         if (result == ErrorTag)
             j.sig.input = U32;
+#ifdef RAW_LITERALS
+        if (result == U8)
+            j.sig.input = Char;
+        if (result == PositionError)
+            j.sig.input = OffsetMapper;
+#endif
 #endif
         if (result == MaybeRecord)
             j.sig.input = Environment;
