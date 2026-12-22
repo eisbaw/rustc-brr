@@ -231,8 +231,11 @@ struct Lower {
         // and Option of a scalar. Other foreign ADTs are moved conservatively.
         if (ty.crate) {
             auto name=q.text(q.typed(i)[0]);
-            if (equal(name,"std::cmp::Ordering")) return true;
-            if (starts(name,"std::option::Option<") && ty.count==1) {
+            // Canonical diagnostic spelling uses the defining crate.
+            if (ty.crate==2 && ty.def==30986 &&
+                (equal(name,"std::cmp::Ordering") || equal(name,"core::cmp::Ordering"))) return true;
+            if (ty.crate==2 && ty.def==44817 && ty.count==1 &&
+                (starts(name,"std::option::Option<") || starts(name,"core::option::Option<"))) {
                 auto p=q.param(ty.first);
                 return p[0]==1 && q.type(p[1]).tag<=7;
             }

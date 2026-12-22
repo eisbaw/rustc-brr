@@ -102,10 +102,10 @@ def providers(folder):
     return queries
 
 
-def project(folder, fork, flags, tag, mode="QIN5", *, fault=None, trace=False):
+def project(folder, fork, flags, tag, mode="QIN5", *, fault=None, trace=False, extra=None):
     out = folder / (tag + ".qin")
     forbidden = folder / "unexpected.rmeta"
-    env = {"RUSTC_GPU_QUERY_" + MODES[mode]: "1", "RUSTC_GPU_SOURCE_ABI": control.PIN[:9],
+    env = {**(extra or {}), "RUSTC_GPU_QUERY_" + MODES[mode]: "1", "RUSTC_GPU_SOURCE_ABI": control.PIN[:9],
            "RUSTC_GPU_QUERY_INPUT": str(out)}
     cmd = [fork, *flags, "--sysroot", control.SYSROOT, "--emit=metadata", "-o", forbidden]
     if folder.name == "lexer":

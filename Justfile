@@ -496,3 +496,8 @@ lexer-parallel:
 [group('benchmarks')]
 lexer-token:
     python3 -Bu candidates/lexer-token/run.py
+
+# Profile typed image preparation and verify the resulting CUDA objects.
+[group('benchmarks')]
+lexer-packing:
+    python3 -Bu candidates/lexer-packing/run.py
