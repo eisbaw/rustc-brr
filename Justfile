@@ -683,6 +683,17 @@ original-journey:
 program-runtime replay:
     python3 -Bu candidates/program-runtime/run.py "$1"
 
+# Build the matched CPU and CUDA AArch64 linkers on GX10.
+[group('benchmarks')]
+program-link-worker:
+    bash candidates/program-link/build.sh
+
+# Replay the compiler package through both native linkers and GNU ld.
+[group('benchmarks')]
+[positional-arguments]
+program-link replay: program-link-worker
+    python3 -Bu candidates/program-link/run.py "$1"
+
 # Restore a clean GX10 checkout and check native Cargo builds and edits.
 [group('benchmarks')]
 compiler-replay:
