@@ -37,7 +37,7 @@ template<class Profile> static Layout reserve(const Words &data,U &words) {
     l.types=Profile::types(l.bodies);
     l.typed=pos; pos+=12*l.nodes;
     l.type=pos; pos+=6*l.types;
-    l.parameter=pos; pos+=3*(3*l.types+4*l.nodes);
+    l.parameter=pos; pos+=3*(TypeArgs*l.types+4*l.nodes);
     l.binding=pos; pos+=5*l.nodes;
     l.capture=pos; pos+=12*l.captures;
     l.site=pos; pos+=4*l.nodes;
@@ -60,7 +60,7 @@ MIR_HD inline void publish(Syntax q,U b) {
         if (count==None) continue;
         q.info[i].firstAdjust=offset;
         for (U j=0; j<count; ++j)
-            q.table<Adjustment>(q.l.adj)[offset++]=q.pending[2*i+j];
+            q.table<Adjustment>(q.l.adj)[offset++]=q.pending[SiteAdjustments*i+j];
     }
 }
 MIR_HD inline void refusal(Syntax q,U b,Tick *refused) {
@@ -97,7 +97,7 @@ template<class Profile> struct Pipeline {
     Arena<State> state;
     Arena<Tick> refused;
     typename Profile::Backend native;
-    explicit Pipeline(Work w) : info(w.q.l.nodes), pending(2*w.q.l.nodes),
+    explicit Pipeline(Work w) : info(w.q.l.nodes), pending(SiteAdjustments*w.q.l.nodes),
         refused(w.q.l.bodies), native(w) {}
 
     void execute(Work work,Header h,bool all,bool missing) {

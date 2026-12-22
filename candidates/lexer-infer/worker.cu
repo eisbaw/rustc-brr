@@ -113,7 +113,7 @@ static void facts(Work w,Header h,U words,size_t bytes,Info *info) {
 #endif
     Image q=w.q;
     { Rows r("types"); for (U j=1; j<=l.types; ++j) r.add(q.type(j)); }
-    { Rows r("parameters"); for (U j=0; j<3*l.types+4*l.nodes; ++j) r.add(q.param(j)); }
+    { Rows r("parameters"); for (U j=0; j<TypeArgs*l.types+4*l.nodes; ++j) r.add(q.param(j)); }
     { Rows r("sites"); for (U j=0; j<l.nodes; ++j) r.add(q.site(j)); }
     { Rows r("targets"); for (U i=0; i<l.nodes; ++i)
         if (q.typed(i)[5]) r.add(Row<3>{{i,q.typed(i)[4],q.typed(i)[5]}}); }

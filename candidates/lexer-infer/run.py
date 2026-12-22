@@ -168,15 +168,16 @@ def latency(d, flags, expected, *, declarations=b""):
     return rows
 
 
-def profile(root, d, row, image="QIN4.qin"):
+def profile(root, d, row, image="QIN4.qin", *, backend=None):
     out = root / "trace.o"
     path = d / image
     invoke(root, "nsys", ["nsys", "profile", "--trace=cuda", "--sample=none",
         "--cpuctxsw=none", "--export=sqlite", "-o", root / "device",
         root / "resolved/gpu", path, out, "1"])
     require(sha(out.read_bytes()) == row["sha"], "changed traced object")
-    names = ["mirrorSites", "loadSchema", "signatures", "inferOwners", "publishAdjustments", "propagateErrors",
-             "lowerBodies", "visit", "collect", "requests", "select", "sizeBodies", "linkObject", "encode"]
+    names = ["mirrorSites", "loadSchema", "signatures", "inferOwners", "publishAdjustments",
+             "propagateErrors", "lowerBodies"]
+    names.extend(backend or ["visit", "collect", "requests", "select", "sizeBodies", "linkObject", "encode"])
     return native.lowering.check_profile(root, path, row["terminal_bytes"], names)
 
 

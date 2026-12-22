@@ -24,31 +24,35 @@ struct Check : Syntax {
     }
     MIR_HD void subst(U i,U a,U x=0,U y=0,U z=0) {
         auto &r=record(i);
-        r.first=3*l.types+4*i;
+        r.first=TypeArgs*l.types+4*i;
         r.count=!!a+!!x+!!y+!!z;
         params(r.first,a,x,y,z);
     }
-    MIR_HD U intern(U tag,U aux,U crate,U def,U a=0,U x=0,U y=0) {
+    MIR_HD U intern(U tag,U aux,U crate,U def,U a=0,U x=0,U y=0,U z=0) {
         U first=FirstDynamic+TypeSlots*b;
-        U values[]={a,x,y};
-        U count=!!a+!!x+!!y;
+        U values[]={a,x,y,z};
+        U count=!!a+!!x+!!y+!!z;
         for (U j=first; j<first+dynamic; ++j) {
             auto t=type(j);
             if (t.tag!=tag || t.aux!=aux || t.crate!=crate || t.def!=def || t.count!=count) continue;
             U k=0;
-            while (k<count && param(t.first+k)[1]==values[k]) ++k;
+            while (k<count) {
+                auto p=param(t.first+k);
+                if ((p[0]==2 ? Erased : p[1])!=values[k]) break;
+                ++k;
+            }
             if (k==count) return j;
         }
         if (dynamic==TypeSlots) { fail(90,body(b).item); return 0; }
         U id=first+dynamic++;
-        define(id,tag,aux,crate,def,a,x,y);
+        define(id,tag,aux,crate,def,a,x,y,z);
         return id;
     }
     MIR_HD void adjust(U i,U kind,U aux,U to) {
         if (info[i].firstAdjust==None) info[i].firstAdjust=0;
         U j=info[i].firstAdjust++;
-        if (j>=2) { fail(95,i); return; }
-        pending[2*i+j]={i,kind,aux,to,0,0};
+        if (j>=SiteAdjustments) { fail(95,i); return; }
+        pending[SiteAdjustments*i+j]={i,kind,aux,to,0,0};
         record(i).result=to;
         ++s->adjustments[b];
     }

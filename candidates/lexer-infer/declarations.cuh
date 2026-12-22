@@ -13,7 +13,8 @@ enum Ty : U {
     OptChar, OptNum, ROptChar, OffsetError, ResultChar, ResultNum, Located,
     Residual, FlowChar, FlowNum, ErrorArgs, FirstDynamic
 };
-constexpr U TypeSlots=24, MaxAdjust=512, MaxDepth=96;
+constexpr U TypeSlots=32, MaxAdjust=512, MaxDepth=96;
+constexpr U TypeArgs=4, SiteAdjustments=3;
 constexpr U Erased=None;
 MIR_HD inline U payload(U ty) {
     switch (ty) {
@@ -170,10 +171,10 @@ struct Syntax : Image {
             table<Row<3>>(l.parameter)[first+k]=t==Erased ? Row<3>{{2,0,0}} : Row<3>{{1,t,0}};
         }
     }
-    MIR_HD void define(U id,U tag,U aux=0,U crate=0,U def=0,U a=0,U b=0,U c=0) const {
-        U start=3*(id-1);
-        params(start,a,b,c);
-        table<Type>(l.type)[id-1]={tag,aux,crate,def,start,U(!!a+!!b+!!c)};
+    MIR_HD void define(U id,U tag,U aux=0,U crate=0,U def=0,U a=0,U b=0,U c=0,U d=0) const {
+        U start=TypeArgs*(id-1);
+        params(start,a,b,c,d);
+        table<Type>(l.type)[id-1]={tag,aux,crate,def,start,U(!!a+!!b+!!c+!!d)};
     }
     MIR_HD void schema() const {
         s->mode=enumeration("Mode");

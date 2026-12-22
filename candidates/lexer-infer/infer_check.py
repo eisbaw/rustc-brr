@@ -9,7 +9,7 @@ from projection import HERE, Image, control, invoke, native, projection, require
 SCHEMA = "b1c00c45cf8cfd87eded118bb6b42b7e9c10f397a55681adf277e4d96851668e"
 
 
-def external(root, *, source=HERE / "core.rs", schema=SCHEMA):
+def external(root, *, source=HERE / "core.rs", schema=SCHEMA, reader_flags=()):
     tool = root / "read-core"
     sysroot = control.SYSROOT.parent
     stage0 = sysroot / "stage0-sysroot"
@@ -17,7 +17,7 @@ def external(root, *, source=HERE / "core.rs", schema=SCHEMA):
     driver = sysroot / "stage1/lib"
     llvm = sysroot / "ci-llvm/lib"
     invoke(root, "build-core", [sysroot / "stage0/bin/rustc", "--sysroot", stage0,
-           "--edition=2024", source, "-L", driver, "-L", llvm, "-o", tool],
+           "--edition=2024", source, *reader_flags, "-L", driver, "-L", llvm, "-o", tool],
            extra={"RUSTC_BOOTSTRAP": "1"})
     empty = root / "empty.rs"
     empty.write_bytes(b"")

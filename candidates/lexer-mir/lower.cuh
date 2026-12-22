@@ -232,8 +232,9 @@ struct Lower {
         if (ty.crate) {
             auto name=q.text(q.typed(i)[0]);
             // Canonical diagnostic spelling uses the defining crate.
-            if (ty.crate==2 && ty.def==30986 &&
-                (equal(name,"std::cmp::Ordering") || equal(name,"core::cmp::Ordering"))) return true;
+            if (ty.crate==2 && ty.def==30986 && !ty.count &&
+                (q.p[0]==0x344e4951 || equal(name,"std::cmp::Ordering") ||
+                 equal(name,"core::cmp::Ordering"))) return true;
             if (ty.crate==2 && ty.def==44817 && ty.count==1 &&
                 (q.p[0]==0x344e4951 || starts(name,"std::option::Option<") || starts(name,"core::option::Option<"))) {
                 auto p=q.param(ty.first);

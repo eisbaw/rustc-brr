@@ -19,6 +19,33 @@ impl Callbacks for Core {
         let core = |idx| DefId { krate, index: DefIndex::from_u32(idx) };
         let lang = tcx.lang_items();
         println!("core {:?}", tcx.crate_hash(krate));
+        #[cfg(lexer_module)]
+        {
+            let std = tcx.crates(()).iter().copied().find(|&c| tcx.crate_name(c).as_str() == "std").unwrap();
+            let panic = DefId { krate: std, index: DefIndex::from_u32(7303) };
+            println!("external std 7303 {} {:?}", tcx.def_path_str(panic), tcx.fn_sig(panic).skip_binder());
+            for idx in [
+                2408, 2537, 3937, 4861, 7116, 7122, 7149, 7212, 11475, 12107, 12142, 12144,
+                13215, 13228, 14250, 14265, 14267, 14269, 14277, 17445, 17453, 17458,
+                28531, 30978, 30979,
+            ] {
+                let id = core(idx);
+                println!("external core {idx} {} {:?}", tcx.def_path_str(id), tcx.fn_sig(id).skip_binder());
+                println!("bounds {idx} {:?}", tcx.clauses_of(id).clauses);
+            }
+            for candidate in tcx.all_impls(core(11307)).filter(|d| d.krate == krate) {
+                let reference = tcx.impl_trait_ref(candidate).skip_binder();
+                if reference.self_ty().ty_adt_def().map(|d| d.did()) != Some(core(47467)) {
+                    continue;
+                }
+                for item in tcx.associated_items(candidate).in_definition_order() {
+                    if matches!(item.kind, rustc_middle::ty::AssocKind::Type { .. }) {
+                        println!("bytes {} {} {:?}", candidate.index.as_u32(), item.name(),
+                                 tcx.type_of(item.def_id).skip_binder());
+                    }
+                }
+            }
+        }
         for idx in [
             3789, 5127, 5130, 7115, 10859, 11309, 11329, 12121, 12122, 12561, 13206, 16707,
             17443, 40958, 44822, 45243, 45246, 48189, 48190,

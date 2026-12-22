@@ -576,3 +576,8 @@ lexer-callbacks:
 [group('benchmarks')]
 lexer-module:
     python3 -Bu candidates/lexer-module/run.py
+
+# Infer all lexer roots from resolved declarations before native code generation.
+[group('benchmarks')]
+lexer-resolved:
+    python3 -Bu candidates/lexer-resolved/run.py

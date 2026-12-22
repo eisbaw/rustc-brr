@@ -4,7 +4,7 @@ title: Audit whole-module provenance and failure isolation across both boundarie
 status: To Do
 assignee: []
 created_date: '2026-12-22T03:40:00Z'
-updated_date: '2026-12-22T03:43:00Z'
+updated_date: '2026-12-22T04:41:00Z'
 labels:
   - research
   - wave10
@@ -32,4 +32,6 @@ Review actual used compiler paths after integration. Challenge generated layouts
 
 <!-- SECTION:NOTES:BEGIN -->
 After documented integration attempts, if a blocker prevents completion of TASK-115, revise the dependency with the Backlog CLI to depend on the completed paths under audit. Record blocked checks and leave the incomplete code tasks open. Do not waive original gates.
+
+TASK-113 architecture follow-up. Challenge EscEnv::bound with extra + Copy predicate where only a pinned FnMut is supported. Require explicit rejection before publication, including where-clause variants.
 <!-- SECTION:NOTES:END -->

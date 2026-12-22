@@ -125,12 +125,16 @@ def execute(d, dep, renamed, *, profile=FLAGS):
                 render=sha((d / "derived.out").read_bytes()))
 
 
-def setup(candidate, *, panic="abort"):
+def setup(candidate, *, panic="abort", worker_subdir=None):
     info = control.preflight()
     info["candidate"] = control.verified_candidate(FORK, info["fork"])
     root = Path(tempfile.mkdtemp(prefix=candidate.name + "-", dir=control.ROOT / "runs"))
     print(root, flush=True)
-    info["workers"] = lower.compile_workers(root, candidate / "worker.cu")
+    workers = root
+    if worker_subdir:
+        workers = root / worker_subdir
+        workers.mkdir()
+    info["workers"] = lower.compile_workers(workers, candidate / "worker.cu")
     mir = root / "mir"
     invoke(root, "build-mir", ["/usr/local/cuda/bin/nvcc", "-ccbin", "/usr/bin/g++", "-arch=sm_121",
         "-O3", "-std=c++17", "-Xcompiler", "-fno-strict-aliasing", lower.HERE / "worker.cu", "-o", mir],
