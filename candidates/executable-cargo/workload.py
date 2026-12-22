@@ -1,4 +1,4 @@
-"""Freeze the eight inputs before timing and audit generated code outside timing."""
+"""Freeze generated inputs before timing and audit generated code outside timing."""
 
 from pathlib import Path
 import struct
@@ -10,7 +10,15 @@ sys.path.insert(0, str(HERE.parent / "source-executable"))
 import experiment as ex
 from experiment import require, programs, inspect_elf, sha
 
-BINS = {f"model{i}": i for i in range(8)}
+REGISTERED = (8, 32, 64)
+
+
+def graph(size):
+    require(type(size) is int and size in REGISTERED, ("unregistered model count", size))
+    return {f"model{i}": i for i in range(size)}
+
+
+BINS = graph(8)
 EDIT = "model3"
 MODES = ["stock", "disabled", "cpu", "serial", "gpu"]
 NATIVE = MODES[2:]
@@ -30,7 +38,8 @@ def source(root, name):
     return root / "project/src/bin" / (name + ".rs")
 
 
-def prepare(prefix="executable-cargo", *, modes=MODES, edit=EDIT, persistent=3):
+def prepare(prefix="executable-cargo", *, modes=MODES, edit=EDIT, persistent=3, model_count=8):
+    bins = graph(model_count)
     root = ex.setup(prefix, DRIVER)
     project = root / "project"
     (project / "src/bin").mkdir(parents=True)
@@ -46,7 +55,7 @@ codegen-units = 1
         'version = 4\n\n[[package]]\nname = "models"\nversion = "0.1.0"\n'
     )
     sizes = {}
-    for name, i in BINS.items():
+    for name, i in bins.items():
         text = programs.models(i)
         require(
             len(text) < 256 * 1024

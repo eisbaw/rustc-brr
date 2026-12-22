@@ -82,13 +82,24 @@ struct Action {
     void record(const string &extra) const { write_text(file, fields + extra + "}\n"); }
 };
 
+// The original experiment stays at eight targets. Only the throughput
+// protocol may select one of the larger pre-registered graphs.
+bool registered(const string &name) {
+    string count = getenv("GPU_MODEL_COUNT") ? env("GPU_MODEL_COUNT") : "8";
+    check(count == "8" || count == "32" || count == "64", "unregistered model count");
+    if (name.size() < 6 || name.size() > 7 || name.compare(0, 5, "model") != 0 ||
+        name.find_first_not_of("0123456789", 5) != string::npos)
+        return false;
+    int index = std::stoi(name.substr(5));
+    return index < std::stoi(count) && name == "model" + to_string(index);
+}
+
 struct Bin {
     string name, source, output, dep_info, public_link;
 
     Bin(const Args &args, const string &cwd) {
         name = env("CARGO_BIN_NAME");
-        check(name.size() == 6 && name.compare(0, 5, "model") == 0 &&
-                  name[5] >= '0' && name[5] <= '7' && env("CARGO_CRATE_NAME") == name &&
+        check(registered(name) && env("CARGO_CRATE_NAME") == name &&
                   env("CARGO_PKG_NAME") == "models" && env("CARGO_PRIMARY_PACKAGE") == "1",
               "unexpected Cargo target");
         check(path("CARGO_MANIFEST_DIR") == cwd &&
@@ -148,6 +159,8 @@ struct Bin {
                       driver + ":\n" + worker + ":\n\n";
         for (auto key : {"GPU_WHOLE_DIGEST", "GPU_SSA_MASK", "GPU_WHOLE_SERVER", "RUSTC_WRAPPER"})
             text += string("# env-dep:") + key + "=" + env(key) + "\n";
+        if (getenv("GPU_MODEL_COUNT"))
+            text += "# env-dep:GPU_MODEL_COUNT=" + env("GPU_MODEL_COUNT") + "\n";
         return text;
     }
 };

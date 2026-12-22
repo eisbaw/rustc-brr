@@ -752,6 +752,12 @@ target-discovery: whole-worker source-flat-worker executable-driver
 cold-executable: whole-worker source-flat-worker executable-driver
     python3 -Bu candidates/cold-executable/run.py
 
+# Scale eight Cargo jobs over 8, 32 and 64 independent generated Rust binaries.
+[group('benchmarks')]
+[positional-arguments]
+source-throughput *args: whole-worker source-flat-worker executable-driver
+    python3 -Bu candidates/source-throughput/run.py "$@"
+
 # Validate device-defined runtime MIR inside the pinned compiler session on GX10.
 [group('benchmarks')]
 lexer-intern:

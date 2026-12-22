@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 import subprocess
-from workload import BINS, EDIT, COMMAND, DRIVER, source, ex, count_leaves, require, sha
+from workload import BINS, EDIT, COMMAND, DRIVER, source, ex, count_leaves, require, sha, graph
 
 
 def verify_actions(actions, rows, expected, root, target, output, invalid, srv, driver):
@@ -72,9 +72,13 @@ def verify_actions(actions, rows, expected, root, target, output, invalid, srv, 
 
 
 def build(
-    root, mode, phase, srv=None, *, driver=DRIVER, reuse=None, expected=BINS, cold=False,
-    charge_launch=False,
+    root, mode, phase, srv=None, *, driver=DRIVER, reuse=None, expected=None, cold=False,
+    charge_launch=False, model_count=None, timed_cargo=None,
 ):
+    bins = BINS if model_count is None else graph(model_count)
+    if expected is None:
+        expected = bins
+    require(set(expected) <= bins.keys(), "unregistered Cargo target")
     tag = phase + "-" + mode
     directory = root / "attempts" / tag
     actions = directory / "actions"
@@ -95,6 +99,8 @@ def build(
             GPU_ACTIONS=str(actions),
             GPU_SSA_MASK=str(ex.MASK),
         )
+        if model_count is not None:
+            env["GPU_MODEL_COUNT"] = str(model_count)
     memory = {
         k: int(v.split()[0])
         for k, v in (
@@ -104,10 +110,13 @@ def build(
         if k in {"MemAvailable", "SwapFree", "MemFree"}
     }
     start = ex.CLOCK()
-    p = subprocess.run(
-        COMMAND, cwd=root / "project", env=env, capture_output=True, timeout=120
-    )
-    end = ex.CLOCK()
+    if timed_cargo:
+        p, end = timed_cargo(directory, COMMAND, env, root / "project")
+    else:
+        p = subprocess.run(
+            COMMAND, cwd=root / "project", env=env, capture_output=True, timeout=120
+        )
+        end = ex.CLOCK()
     (directory / "cargo.err").write_bytes(p.stderr)
     (directory / "cargo.out").write_bytes(p.stdout)
     invalid = phase == "invalid"
@@ -126,7 +135,7 @@ def build(
             tag,
         )
     elif not invalid:
-        require(sorted(a["target"]["name"] for a in artifacts) == sorted(BINS), tag)
+        require(sorted(a["target"]["name"] for a in artifacts) == sorted(bins), tag)
     products, fresh = {}, {}
     if reuse is not None:
         previous = root / "attempts" / (reuse + "-" + mode) / "result.json"
@@ -149,7 +158,7 @@ def build(
             )
         if name in changed:
             raw = exe.read_bytes()
-            idx = None if phase == "edited" and name == EDIT else BINS[name]
+            idx = None if phase == "edited" and name == EDIT else bins[name]
             products[name] = dict(
                 digest=sha(raw), size=len(raw), **ex.execute(exe, idx)
             )
@@ -171,6 +180,13 @@ def build(
         products=products,
         fresh=fresh,
     )
+    if timed_cargo:
+        times = json.loads((directory / "arrivals.json").read_text())
+        record["artifacts_ns"] = {
+            event["target"]["name"]: timestamp
+            for event, timestamp in zip(events, times, strict=True)
+            if event["reason"] == "compiler-artifact"
+        }
     if srv:
         rows = srv.completed(before + len(expected))[before:]
         verify_actions(
