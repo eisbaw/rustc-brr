@@ -45,6 +45,9 @@ static Shared *attach(bool create) {
 #define HD __host__ __device__
 #ifdef LIVE_PROOFS
 #include "../crate-proofs/prove.cuh"
+#ifdef LIVE_GOALS
+#include "../mir-goals/goals.cuh"
+#endif
 #elif defined(LIVE_TYPES)
 #include "../mir-relations/relate.cuh"
 #else
@@ -76,7 +79,12 @@ __global__ void serve(Shared *queue, U *wide) {
         if (state == 2)
             return;
 #ifdef LIVE_PROOFS
-        prove_batch(p, blockIdx.x % Groups, t);
+#ifdef LIVE_GOALS
+        if (p[1] != p[2])
+            solve_batch(p, blockIdx.x % Groups, t);
+        else
+#endif
+            prove_batch(p, blockIdx.x % Groups, t);
 #elif defined(LIVE_TYPES)
         relate_batch(p, blockIdx.x % Groups, t);
 #else

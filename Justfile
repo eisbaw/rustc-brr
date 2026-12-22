@@ -1111,3 +1111,8 @@ crate-proofs:
 [group('benchmarks')]
 proof-costs:
     python3 -Bu candidates/crate-proofs/costs.py
+
+# Resolve generic MIR proof goals and consume GPU lifetime obligations in rustc.
+[group('benchmarks')]
+mir-goals:
+    python3 -Bu candidates/mir-goals/run_goals.py

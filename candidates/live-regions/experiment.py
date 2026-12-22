@@ -160,6 +160,8 @@ def logs(folder, mode, state, relations=False, proofs=False):
             relation_counts(fields, mode, state)
         if proofs:
             proof_counts(fields, mode, state)
+            if callable(proofs):
+                proofs(f, fields, mode, state, name)
         solver = "cpu" if relations or proofs else mode
         n = fields["solves"]
         check(
@@ -419,6 +421,7 @@ def run(worker, root, relations=False, proofs=False):
                             r["composite"],
                             r["generic"],
                             r["contributing"],
+                            r.get("goal_counts", ()),
                         )
                         for r in sample["rows"]
                     )
@@ -482,6 +485,8 @@ def main(compiler=build, relations=False, proofs=False):
             dir=BASE / "runs",
             prefix="mir-relations-"
             if relations
+            else "mir-goals-"
+            if callable(proofs)
             else "crate-proofs-"
             if proofs
             else "live-regions-",
