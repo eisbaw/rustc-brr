@@ -148,12 +148,12 @@ DEVICE void resolve(Resolve q, Module &g, Response &r, U b, U lane, U stride) {
     }
 }
 
-struct Builder {
+template <class Work> struct BodyBuilder {
     Resolve q;
     Module &g;
     Response &r;
     U owner;
-    Job &j;
+    Work &j;
     const Contract &s;
     U result = 0;
     bool overflow = false;
@@ -188,7 +188,7 @@ struct Builder {
     }
     DEVICE bool signature() {
         auto &body = q.a.out.body[owner];
-        Views v{q, g, r, owner, j, s, body};
+        Views v{q, g, r, owner, g.jobs[owner], s, body};
         if (!v.fields(s.types[1].origin))
             return false;
         U t = term(s, 3);
@@ -643,6 +643,7 @@ struct Builder {
     }
 };
 
+using Builder = BodyBuilder<Job>;
 DEVICE void lower(Resolve q, Module &g, Response &r, U b) {
     if (!candidate(q, g, r, b))
         return;
@@ -676,11 +677,14 @@ __global__ void resolveCalls(const Source *s, Arena *a, Module *g, Response *r) 
     }
 #endif
 }
-#ifdef WARP_DEPENDENCIES
+#ifdef SHARED_BODIES
+#include "../lexer-shared-bodies/lower.cuh"
+#elif defined(WARP_DEPENDENCIES)
 __global__ void bodiesWithEdges(const Source *s, Arena *a, Module *g, Response *r) {
 #else
 __global__ void bodies(const Source *s, Arena *a, Module *g, Response *r) {
 #endif
+#ifndef SHARED_BODIES
 #ifdef STREAM_WARP
     U b = blockIdx.x + 1;
     Resolve q{{{*s, *a}}};
@@ -702,6 +706,7 @@ __global__ void bodies(const Source *s, Arena *a, Module *g, Response *r) {
     lower(Resolve{{{*s, *a}}}, *g, *r, blockIdx.x + 1);
 #endif
 }
+#endif
 __global__ void artifact(const Source *s, Arena *a, Module *g, Reply *r) {
     publish<FlowCode>(Resolve{{{*s, *a}}}, *g, *r, blockIdx.x + 1, threadIdx.x, blockDim.x);
 #ifdef STREAM_WARP

@@ -126,7 +126,7 @@ DEVICE bool tokenSignature() {
     if (term(s, 1) == StringSlice)
         result = output(s, 2);
     else {
-        Views v{q, g, r, owner, j, s, q.a.out.body[owner]};
+        Views v{q, g, r, owner, g.jobs[owner], s, q.a.out.body[owner]};
         if (!v.fields(s.types[1].origin) || (s.arity == 2 && term(s, 3) != Char))
             return false;
         result = output(s, 2 + s.arity);

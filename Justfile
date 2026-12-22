@@ -1301,3 +1301,15 @@ lexer-warp-delimiters-worker:
 [group('benchmarks')]
 lexer-warp-delimiters: lexer-string-callbacks-worker lexer-warp-delimiters-worker
     python3 -Bu candidates/lexer-warp-delimiters/experiment.py
+
+# Build the shared-memory source compiler and CPU control on GX10.
+[group('benchmarks')]
+lexer-shared-bodies-worker:
+    mkdir -p runs/lexer-shared-bodies
+    g++ -x c++ -std=c++17 -O3 -Wall -Wextra -Werror candidates/lexer-shared-bodies/worker.cu -o runs/lexer-shared-bodies/cpu
+    PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-shared-bodies/worker.cu -o runs/lexer-shared-bodies/gpu
+
+# Compare shared and global body storage, including a separate device clock trace.
+[group('benchmarks')]
+lexer-shared-bodies: lexer-warp-delimiters-worker lexer-shared-bodies-worker
+    python3 -Bu candidates/lexer-shared-bodies/experiment.py

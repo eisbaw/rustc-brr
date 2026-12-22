@@ -19,6 +19,10 @@ struct Partition {
     U count;
     U slot[MaxTokens], token[CapacityBlocks + 1], limit[CapacityBlocks + 1];
     Tree parts[CapacityBlocks + 1], parents[MaxBodies + 1];
+#ifdef SHARED_BODIES
+    flow::BodyCycles bodies[MaxBodies + 1];
+    Wide parsing[MaxBodies + CapacityBlocks + 1];
+#endif
 };
 
 #ifdef __CUDACC__
@@ -249,9 +253,19 @@ __global__ void indexBlocks(const Source *src, Arena *a, Partition *p) {
     if (a->out.error == ~Wide(0))
         discover(Resolve{{{*src, *a}}}, *p, blockIdx.x * blockDim.x + threadIdx.x + 1);
 }
+#ifdef SHARED_BODIES
+__global__ void parseBlocks(const Source *src, Arena *a, Module *g, Response *r, Partition *p,
+                            bool timed) {
+    Wide start = timed ? clock64() : 0;
+    task(Resolve{{{*src, *a}}}, *g, *r, *p, blockIdx.x + 1);
+    if (timed)
+        p->parsing[blockIdx.x + 1] = clock64() - start;
+}
+#else
 __global__ void parseBlocks(const Source *src, Arena *a, Module *g, Response *r, Partition *p) {
     task(Resolve{{{*src, *a}}}, *g, *r, *p, blockIdx.x + 1);
 }
+#endif
 __global__ void joinBlocks(const Source *src, Arena *a, Module *g, Response *r, Partition *p) {
     if (p->count > CapacityBlocks) {
         if (!threadIdx.x && !blockIdx.x)
@@ -272,6 +286,18 @@ struct Split : graph::Pipeline {
         check(cudaMemcpy(saved.get(), p, sizeof(Partition), cudaMemcpyDeviceToHost));
         const auto &inventory = result.object.inventory;
         std::cout << "reserved " << saved->count << "\n";
+#ifdef SHARED_BODIES
+        for (U b = 1; b <= inventory.bodies; b++) {
+            std::cout << "parse " << b << " " << saved->parsing[b] << "\n";
+            if (result.object.summary[b].reason)
+                continue;
+            auto c = saved->bodies[b];
+            std::cout << "cycles " << b << " " << c.load << " " << c.walk << " " << c.publish
+                      << " " << c.layout << "\n";
+        }
+        for (U k = 1; k <= saved->count; k++)
+            std::cout << "part " << k << " " << saved->parsing[MaxBodies + k] << "\n";
+#endif
         for (U b = 1; b <= inventory.bodies; b++) {
             if (!large(inventory.body[b]))
                 continue;
@@ -301,7 +327,11 @@ struct Split : graph::Pipeline {
             indexBlocks<<<tiles, Tile>>>(src, a, p);
             definitions<<<MaxBodies, 1>>>(src, a, g);
             signatures<<<MaxBodies, 1>>>(src, a, g, r);
+#ifdef SHARED_BODIES
+            parseBlocks<<<MaxBodies + CapacityBlocks, 1>>>(src, a, g, r, p, diagnostic);
+#else
             parseBlocks<<<MaxBodies + CapacityBlocks, 1>>>(src, a, g, r, p);
+#endif
             joinBlocks<<<MaxBodies, Tile>>>(src, a, g, r, p);
             obligations<<<1, MaxBodies>>>(src, a, g);
             lower<<<MaxBodies, 1>>>(src, a, g);
@@ -310,7 +340,9 @@ struct Split : graph::Pipeline {
             flow::indexModule<<<1, Lookup::Threads>>>(src, a, g);
 #endif
             flow::resolveCalls<<<MaxBodies, 64>>>(src, a, g, r);
-#ifdef WARP_DEPENDENCIES
+#ifdef SHARED_BODIES
+            flow::sharedBodies<<<MaxBodies, 32>>>(src, a, g, r, diagnostic ? p->bodies : nullptr);
+#elif defined(WARP_DEPENDENCIES)
             flow::bodiesWithEdges<<<MaxBodies, 32>>>(src, a, g, r);
 #elif defined(STREAM_WARP)
             flow::bodies<<<MaxBodies, 32>>>(src, a, g, r);
