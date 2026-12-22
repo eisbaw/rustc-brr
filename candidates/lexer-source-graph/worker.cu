@@ -1,6 +1,6 @@
 #define LEXER_FRONT
 #include "../lexer-source/worker.cu"
-#include "construct.cuh"
+#include "view_code.cuh"
 namespace graph {
 DEVICE bool aggregate(Resolve q, U b) {
     auto &body = q.a.out.body[b];
@@ -13,6 +13,7 @@ DEVICE void build(Resolve q, Module &g, U b, Response &r) {
     if (!aggregate(q, b)) {
         buildTree(q, g, b);
         construct(q, g, b, r.signatures[b]);
+        lowerViews(q, g, b, r);
         return;
     }
     auto body = q.a.out.body[b];
@@ -26,7 +27,7 @@ DEVICE void lowerGraph(Resolve q, Module &g, U b) {
         return compile(q, g, b);
     auto &j = g.jobs[b];
     if (!j.reason)
-        Native{j, nullptr, 0, 0}.run();
+        ViewCode{j, nullptr, 0, 0}.run();
 }
 
 // Do not publish a partial library on a failed derive obligation or a direct
@@ -91,7 +92,7 @@ __global__ void lower(const Source *s, Arena *a, Module *g) {
 }
 __global__ void offsets(const Arena *a, Module *g, Reply *r) { layout(*a, *g, *r); }
 __global__ void artifact(const Source *s, Arena *a, Module *g, Reply *r) {
-    publish<Native>(Resolve{{{*s, *a}}}, *g, *r, blockIdx.x + 1, threadIdx.x, blockDim.x);
+    publish<ViewCode>(Resolve{{{*s, *a}}}, *g, *r, blockIdx.x + 1, threadIdx.x, blockDim.x);
 }
 #endif
 struct Pipeline : Driver {
@@ -152,7 +153,7 @@ struct Pipeline : Driver {
             }
             layout(*a, *g, result.object);
             for (U b = 1; b <= a->out.bodies; b++)
-                publish<Native>(q, *g, result.object, b, 0, 1);
+                publish<ViewCode>(q, *g, result.object, b, 0, 1);
         });
     }
 #endif

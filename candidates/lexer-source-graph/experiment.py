@@ -14,6 +14,7 @@ sys.path.insert(0, str(front))
 base = SimpleNamespace(**runpy.run_path(str(front / "experiment.py")))
 stock_client = SimpleNamespace(**runpy.run_path(str(HERE / "client.py")))
 contracts = SimpleNamespace(**runpy.run_path(str(HERE / "contracts.py")))
+view_check = SimpleNamespace(**runpy.run_path(str(HERE / "view_check.py")))
 raw = base.raw
 require = raw.require
 OUT = raw.ROOT / "runs/lexer-source-graph"
@@ -33,12 +34,27 @@ def edited(root, source):
         "constructor",
         "stale_binding",
         "callback",
+        "view_edit",
     ):
         folder = folders[case] = root / case
         shutil.copytree(source, folder / "src")
         lib = folder / "src/lib.rs"
         text = lib.read_text()
-        if case == "callback":
+        if case == "view_edit":
+            start = text.index("pub fn strip_shebang")
+            end = text.index("\n}", start)
+            prefix = secrets.choice(["%!", "&!"])
+            edited = re.sub(r"\binput\b", f"arg_{fresh}", text[start:end])
+            text = (
+                text[:start]
+                + edited.replace("#!", prefix).replace(r"'\n'", "'|'")
+                + text[end:]
+            )
+            cursor = folder / "src/cursor.rs"
+            old = cursor.read_text()
+            require(old.count(r"'\0'") == 2, case)
+            cursor.write_text(old.replace(r"'\0'", "'~'", 1).replace(r"'\0'", "'Q'"))
+        elif case == "callback":
             src = folder / "src/unescape.rs"
             src.write_text(re.sub(r"\bF\b", "G" + fresh, src.read_text()))
         elif case == "constructor":
@@ -90,6 +106,7 @@ def decode(raw, folder, mode):
         if b["derive"]:
             require(not b["reason"], b["path"])
             generated += 1
+        b["view"] = bool(b["ir"] and b["ir"][0][0] == 48)
         special = bool(b["ir"] and b["ir"][0][0] == 32)
         b["aggregate"] = special and bool(b["derive"])
         b["constructor"] = special and not b["derive"]
@@ -111,13 +128,14 @@ def decode(raw, folder, mode):
 
 def compare(raw, folder, result, stock, thir):
     contracts.compare(raw, folder, result, stock, thir)
-    scalars = [b for b in result["owners"] if not b["aggregate"]]
+    scalars = [b for b in result["owners"] if not b["aggregate"] and not b["view"]]
     verified = base.verify.compare(
         raw, folder, dict(result, owners=scalars), stock, thir
     )
     types, sites = stock_client.inventory(folder)
     source = b"".join(raw.inputs(folder / "src"))
     oracle = {o["path"]: o for o in stock}
+    verified.update(view_check.compare(raw, base.verify, folder, result, oracle, thir))
     ids = {}
     primitives = {"bool": 2, "u8": 4, "u32": 5, "usize": 8}
 
@@ -225,7 +243,7 @@ if __name__ == "__main__":
         caller=stock_client.test,
         extra=8,
         response=base.verify.SIZE + contracts.SIZE,
-        required=31,
+        required=39,
         trap_edits=(
             "payload",
             "escape",
@@ -233,6 +251,7 @@ if __name__ == "__main__":
             "constructor",
             "stale_binding",
             "callback",
+            "view_edit",
         ),
-        abi="private scalar u32 and packed active enum fields, with a stock UnicodeXID implementation at final link",
+        abi="private UTF-8 views, scalar u32 and packed active enum fields, with a stock UnicodeXID implementation at final link",
     )

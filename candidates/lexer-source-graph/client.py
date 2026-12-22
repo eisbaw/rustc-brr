@@ -7,6 +7,7 @@ import runpy
 scalar = runpy.run_path(
     str(Path(__file__).resolve().parents[1] / "lexer-front/client.py")
 )
+views = runpy.run_path(str(Path(__file__).with_name("view_client.py")))
 
 # Exercise each field independently. A usize difference exclusively above bit
 # 31 is important even when small discriminants fit in a w register.
@@ -212,7 +213,7 @@ def token_constructor(folder, owners, stock):
     return f"raw_{index:03}"
 
 
-def probe(folder, owners, stock, constructor=None):
+def probe(folder, owners, stock, constructor=None, view_symbols=None):
     types, sites = inventory(folder)
     reference = {row["path"]: row for row in stock}
     groups = {}
@@ -222,7 +223,12 @@ def probe(folder, owners, stock, constructor=None):
             f"fn {constructor}(kind:*const u64,length:*const u64,out:*mut u64) -> i32;"
         )
     for index, owner in enumerate(owners, 1):
-        if owner["reason"] or owner.get("constructor") or not owner.get("aggregate"):
+        if (
+            owner["reason"]
+            or owner.get("constructor")
+            or owner.get("view")
+            or not owner.get("aggregate")
+        ):
             continue
         oracle = reference[owner["path"]]
         trait = oracle["derive"]
@@ -254,7 +260,11 @@ def probe(folder, owners, stock, constructor=None):
         counts[name] = len(values)
         symbol = constructor if name == "TokenKind" else None
         parts.append(exercise(name, types[name][0], funcs, values, symbol))
-    parts.append('println!("matched"); }')
+    if view_symbols:
+        parts.append('print!("matched"); views::check(); println!(); }')
+        parts.append(views["probe"](view_symbols))
+    else:
+        parts.append('println!("matched"); }')
     return "\n".join(parts), counts, groups
 
 
@@ -262,12 +272,15 @@ def test(raw, case, folder, r, xid, stock):
     # Preserve symbol numbering when selecting the original scalar controls.
     owners = r["owners"]
     constructor = token_constructor(folder, owners, stock)
+    view_symbols = views["symbols"](owners, stock)
     only_scalars = [
-        dict(b, reason=1) if b.get("aggregate") or b.get("constructor") else b
+        dict(b, reason=1)
+        if b.get("aggregate") or b.get("constructor") or b.get("view")
+        else b
         for b in owners
     ]
     result = scalar["test"](raw, case, folder, dict(r, owners=only_scalars), xid, stock)
-    source, counts, groups = probe(folder, owners, stock, constructor)
+    source, counts, groups = probe(folder, owners, stock, constructor, view_symbols)
     (folder / "derived.rs").write_text(source)
     _, result["timings_ns"]["derived"] = raw.stock(
         folder,
@@ -293,7 +306,9 @@ def test(raw, case, folder, r, xid, stock):
     p, result["timings_ns"]["derived-execute"] = raw.stock(
         folder, "derived-execute", ["./derived"]
     )
-    raw.require(p.stdout == b"matched\n", case)
+    result["view_matches"] = views["matches"](p.stdout)
+    result["view_symbols"] = view_symbols
+    result["called"].extend(view_symbols)
     result["called"].extend(
         f"{name}::{trait}" for name, funcs in groups.items() for trait in funcs
     )
