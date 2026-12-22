@@ -102,6 +102,7 @@ def table(file):
             require(
                 l.owner == b.owner
                 and l.stored in (0, 1)
+                and l.bit < (32 if l.stored else 64)
                 and l.cause <= 3
                 and l.pc in es
                 and l.start in es

@@ -105,7 +105,7 @@ def mutate(f, proof, values, negative):
                 break
 
 
-def check(root):
+def check(root, *, output=None):
     report = {}
     for case in json.loads((root / "measurements.json").read_text()):
         d = root / case
@@ -215,7 +215,7 @@ def check(root):
                 all(rows["totals"][k] == v for k, v in expect.items()), rows["totals"]
             )
         print(case, rows["totals"], flush=True)
-        write(root / "aligned.json", report)
+        write(output or root / "aligned.json", report)
         require(
             not any(
                 rows["totals"][k]

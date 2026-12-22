@@ -670,3 +670,23 @@ compiler-replay:
 [group('benchmarks')]
 lexer-places:
     python3 -Bu candidates/lexer-places/run.py
+
+# Check captured program and place inputs under the CUDA sanitizers on GX10.
+[group('benchmarks')]
+[positional-arguments]
+compiler-device-audit programs places replay:
+    python3 -Bu candidates/compiler-audit/device.py "$1" "$2" "$3"
+
+# Reconcile captured executable, place and Cargo evidence without a GPU.
+[group('benchmarks')]
+[positional-arguments]
+compiler-audit programs places replay:
+    python3 -B candidates/compiler-audit/proof.py "$1"
+    python3 -B candidates/compiler-audit/points.py "$2"
+    python3 -B candidates/compiler-audit/replay.py "$3"
+
+# Compile eight independent executable variants on GX10 with pinned dependencies.
+[group('benchmarks')]
+[positional-arguments]
+compiler-parallel programs:
+    python3 -Bu candidates/compiler-parallel/run.py "$1"
