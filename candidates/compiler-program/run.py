@@ -41,11 +41,14 @@ def check_workers(workers, fingerprints):
     require((workers / "workers.sha256").read_text() == expected, "stale original worker")
 
 
-def setup(*, original_mir=False):
+def setup(*, original_mir=False, linked=False):
     info = control.preflight()
     info["candidate"] = control.verified_candidate(FORK, info["fork"])
     runs = control.ROOT / "runs"
     workers = runs / ("original-program" if original_mir else "program")
+    if linked:
+        require(original_mir, "PIE1 requires original lexer exports")
+        workers = runs / "program-linked"
     candidate = workers.name if original_mir else HERE.name
     root = Path(tempfile.mkdtemp(prefix=candidate + "-", dir=runs))
     print(root, flush=True)
@@ -121,6 +124,7 @@ def program_env(backend, server=None, *, selector="compiler"):
         RUSTC_GPU_SOURCE_ABI=control.PIN[:9],
         RUSTC_GPU_BACKEND=str(backend),
         GPU_SSA_MASK="31",
+        **({"RUSTC_GPU_PIE": "1"} if getattr(server, "pie", False) else {}),
         **(server.env if server else {}),
     )
 
@@ -219,7 +223,7 @@ class Program:
 
 
 @contextmanager
-def session(root, report, label, variants, trace=False):
+def session(root, report, label, variants, trace=False, *, pie=None):
     """Charge selected processes at cold startup. Reuse sessions only in steady groups."""
     path = root / label
     path.mkdir()
@@ -238,6 +242,9 @@ def session(root, report, label, variants, trace=False):
                 trace=trace,
             )
             srv.settings.update(LPB_ATTEMPTS=str(root / "attempts"), LEXER_LOCKED="1")
+            if pie:
+                srv.pie = True
+                srv.settings.update(pie)
             servers[device] = stack.enter_context(srv)
             shared[device] = srv.env["GPU_WHOLE_SOCKET"]
         for p, d, b in variants:
@@ -334,7 +341,7 @@ def attempt(
         options["program_env"] = dict(server.env)
         if program:
             options["program_env"].update(
-                program_env(resident.CLIENT if program == "native" else "llvm")
+                program_env(resident.CLIENT if program == "native" else "llvm", server)
             )
         mode = policy + "-" + device
     else:
@@ -531,13 +538,13 @@ def screen(root, report, steady=None):
         )
 
 
-def profile(root, report, policy):
+def profile(root, report, policy, *, pie=None):
     import sqlite3
 
-    label = "trace-" + policy
+    label = ("linked-" if pie else "trace-") + policy
     spec = (policy, "gpu", "native")
-    with session(root, report, label, [spec], trace=True) as state:
-        row = attempt(root, report, label + "-gpu", spec, state, traps=True)
+    with session(root, report, label, [spec], trace=True, pie=pie) as state:
+        row = attempt(root, report, label + "-gpu", spec, state, traps=not pie)
     path = root / label / "gpu"
     with sqlite3.connect(f"file:{path}/device.sqlite?mode=ro", uri=True) as db:
         ops = db.execute("""SELECT value,gridX,blockX,k.start,k.end,k.contextId,k.streamId
@@ -568,19 +575,27 @@ def profile(root, report, policy):
         and names[-1] == "publish",
         names,
     )
+    dsos = []
+    if pie:
+        dsos = [(1, Path(pie["PIE_" + key]).stat().st_size) for key in ("STD", "GCC", "LIBC")]
+        require(names[names.index("write_object") + 1:] == [
+            "selectArchives", "catalogDefinitions", "resolveSymbols", "emitDynamic",
+            "copySections", "applyRelocations", "indexFrames", "commitImage", "publish",
+        ], names)
     require(
         [c[:2] for c in copies]
         == [
             (1, worker["upload_bytes"]),
             (2, worker["terminal_bytes"]),
-            (1, row["physical"]["upload"]),
+            *dsos,
+            (1, row["physical"]["upload"] - (24 if pie else 0)),
         ],
         copies,
     )
     require(
         copies[0][3] <= ops[0][3]
         and ops[i][4] <= copies[1][2] <= copies[1][3] <= copies[2][2]
-        and copies[2][3] <= ops[i + 1][3],
+        and copies[-1][3] <= ops[i + 1][3],
         copies,
     )
     return dict(

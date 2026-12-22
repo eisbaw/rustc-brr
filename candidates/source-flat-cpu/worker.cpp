@@ -246,10 +246,16 @@ struct Compiler {
     }
 };
 
+#ifdef GPU_COMPILER_PIE
+#include "../program-linked/fused.hpp"
+#endif
 Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
     auto begin = ipc::now();
     arena.cursor = 0;
     Wide request = digest(words.data(), words.size() * sizeof(U));
+#ifdef GPU_COMPILER_PIE
+    linked::Job job(words);
+#endif
     if (words[0] == constants::Magic) {
         Header h;
         memcpy(&h, words.data(), sizeof(h));
@@ -269,6 +275,9 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
     c.ingest(words);
     auto frontend = ipc::now();
     auto *obj = c.run(flags, arena.resident);
+#ifdef GPU_COMPILER_PIE
+    if (job.enabled()) obj = linked::finish(arena, job, obj);
+#endif
     auto end = ipc::now();
     c.report(flags, nonce, request);
     fprintf(stderr, "CPU flat request=%016llx frontend_us=%lld backend_us=%lld used=%zu\n",

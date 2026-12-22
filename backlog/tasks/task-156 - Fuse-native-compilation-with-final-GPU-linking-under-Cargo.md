@@ -1,10 +1,11 @@
 ---
 id: TASK-156
 title: Fuse native compilation with final GPU linking under Cargo
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T10:10:00Z'
-updated_date: '2026-12-22T10:11:00Z'
+updated_date: '2026-12-22T10:41:00Z'
 labels:
   - research
   - wave17
@@ -29,3 +30,11 @@ Use candidates/program-linked. Keep the final native consumer object resident th
 - [ ] #2 Keep all failures. Require the actual dependent program to run and unwind, inspect runtime and size, check transfers and independent symbol origin. No frozen-suite or production claim from a changed runtime.
 - [ ] #3 Use a clean GX10 checkout via lexer-replay/restore.sh and rebuilt pinned workers. Retain the unchanged GNU control and identical object comparisons. Require no readback of intermediate consumer objects or host linker. Pin the prior MIR mode and reject inherited overrides unless TASK-153 is complete before enabling cleanup.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Fuse the GPU7 output directly into the link input inside the same worker, using a single PIE1 message with selected archives. Hold prior LRM1 policy fixed, reject inline overrides. Separate indexed CPU, stock, GNU shared (object replay), GNU static Cargo and fused PIE cases. Include cold and resident costs.
+
+E-66634adb preserves development failures. Fixed cleanup path resolution, restricted rustc tracking of RUSTC_GPU_PIE to executable crates (lexer publisher calls whole::emit), synchronized runtime uploads before nonblocking streams read them, checked exact archives and output through paired replay. Keep runtime and edit probes separate. Clean benchmark pending.
+<!-- SECTION:NOTES:END -->

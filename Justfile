@@ -694,6 +694,16 @@ program-link-worker:
 program-link replay: program-link-worker
     python3 -Bu candidates/program-link/run.py "$1"
 
+# Build the GPU7 and PIE1 compiler workers for GX10.
+[group('compiler')]
+program-linked-worker:
+    bash candidates/compiler-program/build.sh --linked
+
+# Measure fused compilation and linking with fresh Cargo targets in a clean clone.
+[group('benchmarks')]
+program-linked:
+    bash candidates/lexer-replay/restore.sh program-linked
+
 # Restore a clean GX10 checkout and check native Cargo builds and edits.
 [group('benchmarks')]
 compiler-replay:

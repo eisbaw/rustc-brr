@@ -30,6 +30,9 @@ case "${1:-lexer}" in
     original-journey)
         just whole-worker original-program-worker
         python3 -Bu candidates/original-journey/run.py ;;
+    program-linked)
+        just whole-worker program-linked-worker program-link-worker
+        python3 -Bu candidates/program-linked/run.py ;;
     compiler)
         just whole-worker program-worker
         python3 -Bu candidates/compiler-replay/run.py --clean ;;

@@ -4,9 +4,13 @@ version=$(python3 tools/control.py native)
 common=(-O3 -std=c++17 -DGPU_COMPILER_PROGRAM "-DWHOLE_VERSION=\"${version%% *}\"")
 out=runs/program
 library=candidates/compiler-program/library.cu
-if [[ ${1:-} == --original ]]; then
+if [[ ${1:-} == --original || ${1:-} == --linked ]]; then
     out=runs/original-program
     library=candidates/original-program/library.cu
+fi
+if [[ ${1:-} == --linked ]]; then
+    out=runs/program-linked
+    common+=(-DGPU_COMPILER_PIE)
 fi
 mkdir -p "$out"
 g++ "${common[@]}" -fno-strict-aliasing -pthread -x c++ "$library" \
@@ -14,3 +18,6 @@ g++ "${common[@]}" -fno-strict-aliasing -pthread -x c++ "$library" \
 export PATH=/usr/local/cuda/bin:/usr/bin:/bin
 nvcc -ccbin /usr/bin/g++ -arch=sm_121 -lineinfo "${common[@]}" -Xcompiler -fno-strict-aliasing \
     "$library" candidates/whole-backend/worker.cu -o "$out/gpu"
+if [[ ${1:-} == --linked ]]; then
+    (cd "$out" && sha256sum cpu gpu > workers.sha256)
+fi

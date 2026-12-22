@@ -158,7 +158,7 @@ def verify_workers(p, state, folder, row, before):
     )
 
 
-def edited(root, report, program, state):
+def edited(root, report, program, state, *, linked_probe=None):
     p = program
     cargo = p.cargo
     modes = p.journey.MODES
@@ -253,7 +253,12 @@ def edited(root, report, program, state):
         elif step in ("consumer", "library") and not fresh:
             exe = target / "release/compiler"
             runtime(cargo, exe, bias, row)
-            if trial == 0 and mode.endswith("-gpu"):
+            if linked_probe and "-" in mode:
+                # The linked PIE has no named .text section for GNU size.
+                row.pop("text_bytes", None)
+            if trial == 0 and mode.endswith("-gpu") and linked_probe:
+                row["traps"] = linked_probe(exe, folder, row)
+            elif trial == 0 and mode.endswith("-gpu"):
                 symbols = p.control.output("nm", "--defined-only", exe).splitlines()
                 (main,) = [
                     s.split()[-1] for s in symbols if s.endswith("8compiler4main")

@@ -20,6 +20,9 @@
             { fprintf(stderr, "CUDA %s: %s\n", #expr, cudaGetErrorString(status)); _Exit(1); }                                                      \
     } while (0)
 #include "../whole-batch/arena.hpp"
+#ifdef GPU_COMPILER_PIE
+#include "../program-linked/fused.hpp"
+#endif
 // Final publication only. The output size stays on device until the ELF is complete.
 // On GB10 these mapped host pages support direct coalesced writes.
 __global__ void publish(const Object *obj, unsigned char *dest, const Counts *counts,
@@ -59,6 +62,9 @@ struct Result {
     Wide request, digest;
 };
 Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
+#ifdef GPU_COMPILER_PIE
+    linked::Job job(words);
+#endif
     Header h;
     memcpy(&h,words.data(),sizeof(h));
     if (h.words != words.size()) fail("wrong word count");
@@ -136,7 +142,7 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
         contexts = arena.device<source::Context>(h.items * source::Depth);
     }
     bool instantiate = h.magic == instances::Magic;
-    const Wide request = digest(words.data(), bytes);
+    Wide request = digest(words.data(), bytes);
     instances::Key *keys = nullptr;
     U scratch = 0;
     bool wide_mir = h.magic == WideMir;
@@ -144,7 +150,16 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
                       instantiate ? instances::validate({words.data()}, scratch) :
                       from_hir ? hir::validate({words.data()}) : validate({words.data()}, words.size());
     if (arena.base) capacity = std::min(capacity, size_t(ipc::Limit));
-    auto *input = arena.device<U>(from_hir ? hir::words(h) : h.words + scratch);
+    auto packet_words = from_hir ? hir::words(h) : h.words + scratch;
+#ifdef GPU_COMPILER_PIE
+    if (job.enabled()) {
+        request = job.digest;
+        bytes = job.bytes();
+        packet_words = bytes / 4;
+        capacity = ipc::Limit;
+    }
+#endif
+    auto *input = arena.device<U>(packet_words);
     U *upload = from_hir ? input + hir::prefix(h.items) : input;
     U *raw = (source_mode || bundled) ? arena.device<U>(words.size()) : upload;
     U num_sizes = source_mode ? 3 : 1;
@@ -212,11 +227,18 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
         CUDA(cudaMemsetAsync(upload, 0, sizeof(Header), stream));
         CUDA(cudaMemsetAsync(tokens, 0, limits.bytes * sizeof(source::Token), stream));
     }
-    CUDA(cudaEventRecord(ev[0], stream));
     auto *staged = words.data();
+#ifdef GPU_COMPILER_PIE
+    pie::Inputs runtime{};
+    if (job.enabled()) {
+        staged = job.frame.data() + 6;
+        runtime = linked::inputs(job, raw);
+    }
+#endif
+    CUDA(cudaEventRecord(ev[0], stream));
     if (arena.base) {
+        memcpy(arena.staging, staged, bytes);
         staged = arena.staging;
-        memcpy(staged,words.data(),bytes);
     }
     CUDA(cudaMemcpyAsync(raw, staged, bytes, cudaMemcpyHostToDevice, stream));
     CUDA(cudaEventRecord(ev[1], stream));
@@ -332,6 +354,9 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
         write_object<<<h.items, 128, 0, stream>>>(image, pieces, reinterpret_cast<Fragment *>(code), output);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[5], stream));
+#ifdef GPU_COMPILER_PIE
+    if (job.enabled()) linked::finish(arena, runtime, output, capacity);
+#endif
     publish<<<min(h.ops, 1024u), 256, 0, stream>>>(output, mapped, counts, capacity, error, num_ops, num_sizes, image.stats, base_counters);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[6], stream));
