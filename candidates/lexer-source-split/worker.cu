@@ -323,54 +323,57 @@ struct Split : graph::Pipeline {
     ~Split() { cudaFree(p); }
     void run(const Source &s, Response &result) {
         process(s, [&](Source *src, Arena *a) {
-            check(cudaMemsetAsync(r, 0, sizeof(Response)));
-            check(cudaMemsetAsync(&g->names.count, 0, sizeof(U)));
-            check(cudaMemsetAsync(&g->scope, 0, sizeof(Scope)));
-            check(cudaMemsetAsync(&p->count, 0, sizeof(U)));
-            U tiles = (s.start[Files] + Tile - 1) / Tile;
-            names<<<tiles, Tile>>>(src, a, g);
-            indexBlocks<<<tiles, Tile>>>(src, a, p);
-            definitions<<<MaxBodies, 1>>>(src, a, g);
-            signatures<<<MaxBodies, 1>>>(src, a, g, r);
-#ifdef SHARED_BODIES
-            parseBlocks<<<MaxBodies + CapacityBlocks, 1>>>(src, a, g, r, p, diagnostic);
-#else
-            parseBlocks<<<MaxBodies + CapacityBlocks, 1>>>(src, a, g, r, p);
-#endif
-            joinBlocks<<<MaxBodies, Tile>>>(src, a, g, r, p);
-            obligations<<<1, MaxBodies>>>(src, a, g);
-            lower<<<MaxBodies, 1>>>(src, a, g);
-#ifdef LEXER_CONTROL_FLOW
-#ifdef CUDA_MODULE_INDEX
-            flow::indexModule<<<1, Lookup::Threads>>>(src, a, g);
-#endif
-            flow::resolveCalls<<<MaxBodies, 64>>>(src, a, g, r);
-#ifdef PARALLEL_BINDINGS
-            flow::bindingSlots<<<MaxBodies, Tile>>>(src, a, g, r);
-#endif
-#ifdef MATCH_ARMS
-            flow::matchBodies<<<MaxBodies, 32 * flow::ArmWarps>>>(src, a, g, r, diagnostic ? p->bodies : nullptr);
-#elif defined(SHARED_BODIES)
-            flow::sharedBodies<<<MaxBodies, 32>>>(src, a, g, r, diagnostic ? p->bodies : nullptr);
-#elif defined(WARP_DEPENDENCIES)
-            flow::bodiesWithEdges<<<MaxBodies, 32>>>(src, a, g, r);
-#elif defined(STREAM_WARP)
-            flow::bodies<<<MaxBodies, 32>>>(src, a, g, r);
-#else
-            flow::bodies<<<MaxBodies, 1>>>(src, a, g, r);
-#endif
-#endif
-            offsets<<<1, Tile>>>(a, g, &r->object);
-#ifdef LEXER_CONTROL_FLOW
-            flow::artifact<<<MaxBodies, 32>>>(src, a, g, &r->object);
-#else
-            artifact<<<MaxBodies, 32>>>(src, a, g, &r->object);
-#endif
-            check(cudaGetLastError());
+            enqueue(src, a, s.start[Files]);
             check(cudaMemcpy(&result, r, sizeof(Response), cudaMemcpyDeviceToHost));
             if (diagnostic && result.object.inventory.error == ~Wide(0) && !result.object.error)
                 audit(result);
         });
+    }
+    void enqueue(Source *src, Arena *a, U bytes) {
+        check(cudaMemsetAsync(r, 0, sizeof(Response)));
+        check(cudaMemsetAsync(&g->names.count, 0, sizeof(U)));
+        check(cudaMemsetAsync(&g->scope, 0, sizeof(Scope)));
+        check(cudaMemsetAsync(&p->count, 0, sizeof(U)));
+        U tiles = (bytes + Tile - 1) / Tile;
+        names<<<tiles, Tile>>>(src, a, g);
+        indexBlocks<<<tiles, Tile>>>(src, a, p);
+        definitions<<<MaxBodies, 1>>>(src, a, g);
+        signatures<<<MaxBodies, 1>>>(src, a, g, r);
+#ifdef SHARED_BODIES
+        parseBlocks<<<MaxBodies + CapacityBlocks, 1>>>(src, a, g, r, p, diagnostic);
+#else
+        parseBlocks<<<MaxBodies + CapacityBlocks, 1>>>(src, a, g, r, p);
+#endif
+        joinBlocks<<<MaxBodies, Tile>>>(src, a, g, r, p);
+        obligations<<<1, MaxBodies>>>(src, a, g);
+        lower<<<MaxBodies, 1>>>(src, a, g);
+#ifdef LEXER_CONTROL_FLOW
+#ifdef CUDA_MODULE_INDEX
+        flow::indexModule<<<1, Lookup::Threads>>>(src, a, g);
+#endif
+        flow::resolveCalls<<<MaxBodies, 64>>>(src, a, g, r);
+#ifdef PARALLEL_BINDINGS
+        flow::bindingSlots<<<MaxBodies, Tile>>>(src, a, g, r);
+#endif
+#ifdef MATCH_ARMS
+        flow::matchBodies<<<MaxBodies, 32 * flow::ArmWarps>>>(src, a, g, r, diagnostic ? p->bodies : nullptr);
+#elif defined(SHARED_BODIES)
+        flow::sharedBodies<<<MaxBodies, 32>>>(src, a, g, r, diagnostic ? p->bodies : nullptr);
+#elif defined(WARP_DEPENDENCIES)
+        flow::bodiesWithEdges<<<MaxBodies, 32>>>(src, a, g, r);
+#elif defined(STREAM_WARP)
+        flow::bodies<<<MaxBodies, 32>>>(src, a, g, r);
+#else
+        flow::bodies<<<MaxBodies, 1>>>(src, a, g, r);
+#endif
+#endif
+        offsets<<<1, Tile>>>(a, g, &r->object);
+#ifdef LEXER_CONTROL_FLOW
+        flow::artifact<<<MaxBodies, 32>>>(src, a, g, &r->object);
+#else
+        artifact<<<MaxBodies, 32>>>(src, a, g, &r->object);
+#endif
+        check(cudaGetLastError());
     }
 #else
     std::unique_ptr<Partition> p{new Partition};
@@ -417,4 +420,6 @@ struct Split : graph::Pipeline {
 #endif
 };
 } // namespace split
+#ifndef GRAPH_SOURCE_LIBRARY
 int main(int argc, char **argv) { return runSource<split::Split, graph::Response>(argc, argv); }
+#endif

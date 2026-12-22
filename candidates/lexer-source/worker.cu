@@ -180,10 +180,14 @@ struct Driver {
         cudaFree(src);
     }
     template <class Finish> void process(const Source &s,Finish finish) {
-        U n = s.start[Files], blocks = (n + WordBlock - 1) / WordBlock;
-        check(cudaMemset(a, 0, sizeof(Arena)));
-        check(cudaMemset(&a->out.error, 0xff, sizeof(Wide)));
+        U n = s.start[Files];
         check(cudaMemcpyAsync(src, &s, sizeof(s.start) + n, cudaMemcpyHostToDevice));
+        processDevice(src, n, finish);
+    }
+    template <class Finish> void processDevice(Source *src, U n, Finish finish) {
+        U blocks = (n + WordBlock - 1) / WordBlock;
+        check(cudaMemsetAsync(a, 0, sizeof(Arena)));
+        check(cudaMemsetAsync(&a->out.error, 0xff, sizeof(Wide)));
         lines<<<blocks, WordBlock>>>(src, a, n);
         compact<false>(a, n);
         if (indexed) {

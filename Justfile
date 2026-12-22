@@ -1337,3 +1337,13 @@ lexer-local-bindings-worker:
 [group('benchmarks')]
 lexer-local-bindings: lexer-shared-bodies-worker lexer-local-bindings-worker
     python3 -Bu candidates/lexer-local-bindings/experiment.py
+
+# Build the raw four-crate graph with matched CPU and CUDA implementations.
+[group('benchmarks')]
+graph-source-worker:
+    bash candidates/graph-source/build.sh
+
+# Measure clean publication of a freestanding Linux executable on GX10.
+[group('benchmarks')]
+graph-source: graph-source-worker
+    timeout 600s python3 -Bu candidates/graph-source/experiment.py

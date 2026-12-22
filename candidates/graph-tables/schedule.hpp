@@ -170,6 +170,7 @@ __global__ void lowerRows(const char *s, const Token *tokens, const Catalog *p, 
     lower_row(s, tokens, *p, index, out, status, blockIdx.x / BlocksPerTable,
               (blockIdx.x % BlocksPerTable) * RowLanes + threadIdx.x, witness);
 }
+#ifndef GRAPH_SOURCE_LIBRARY
 inline void enqueue(Arena &arena, const U *raw, Token *tokens, Catalog *catalog, U *out, Status *status,
                     U n, Wide nonce) {
     auto stream = arena.stream;
@@ -194,5 +195,6 @@ inline void enqueue(Arena &arena, const U *raw, Token *tokens, Catalog *catalog,
     fprintf(stderr, "GPU tables bytes=%u scratch=%zu witness=%u nonce=%llu\n", n,
             (4 * n + 1) * sizeof(U) + count * sizeof(Rank), unsigned(witness), (unsigned long long)nonce);
 }
+#endif
 #endif
 } // namespace graph_tables
