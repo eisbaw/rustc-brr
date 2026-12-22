@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-22T09:25:00Z'
+updated_date: '2026-12-22T16:42:00Z'
 labels:
   - wave5
   - research
@@ -39,4 +39,6 @@ Use candidates/resident-generics. Move original inference and query dependencies
 Deferred by the explicit TASK-069 and TASK-078 correctness branch. E-0dbf5144 neither native pre-MIR policy delivered even the smaller lexer. Require the revised approach to pass TASK-069 before attempting whole itertools.
 
 E-99809429 is a successful Cargo delivery of original lexer metadata. TASK-067 still has extra instances and TASK-115 needs complete row/ABI closure. TASK-069 remains pending upstream parity. Keep the original admission conditions.
+
+E-26d59ad0 pinned release profiles on GX10 show 581.639 ms type or trait query union and 246.642 ms borrow in itertools (1190 ms), 642.990 and 348.495 ms in serde_core (1560 ms). LLVM 13.242 / 15.736 ms. Nested query costs overlap. E-66c888d8 proves the existing lexer CUDA replacement only. Generic stock parity remains open.
 <!-- SECTION:NOTES:END -->
