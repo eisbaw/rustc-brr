@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-22T09:27:00Z'
-updated_date: '2026-12-22T10:02:00Z'
+updated_date: '2026-12-22T11:08:00Z'
 labels:
   - research
   - wave16
@@ -38,4 +38,6 @@ Use candidates/lexer-inline. Match the pinned rustc cross-crate inlining and sim
 Device code currently makes each unwind pass through an empty resume block. The pinned Rust cost_checker charges 50 for a cleanup and 45 for resume. Check GPU simplification of empty cleanups and redundant blocks first and measure the remaining cross-crate specialization and metadata row differences. Keep earlier LRM1 paths unchanged.
 
 GX10 E-e38d1fa5 supports H-0986a23b. Both source variants, both policies, both schedules preserve stock parents, caller output, panic and rejection controls. 26 empty resume blocks removed, 130 calls, 1280 blocks. GPU 53.952–58.496 us for this pass. 65 extra instance keys drop to 43 (7 lexer and 36 others). Direct calls touching the lexer still differ. The standalone 5262 row identities match. Combined lacks 34 deduced_param_attrs rows out of 5503. No payload claim. TASK-067 and TASK-115 stay open. AC1 needs payload, obligation, original loan, CTFE and residual specialization work. See candidates/lexer-inline.
+
+Rechecked E-e38d1fa5 encoder traces against library/export.rs. All eight original/edited × resolved/typed × CPU/CUDA combined runs record the same 32 of 66 deduced_param_attrs keys. None of the missing 34 are among the 35 REQUIRED LRM1 bodies. Missing local indices 12–18, 22, 26, 40, 42, 45, 49, 50, 60–62, 67, 68 and 70–84. The guard restricts mir_keys and returns empty attributes even on present rows. The pinned encoder iterates mir_keys for this table independently of cross-crate inlining.
 <!-- SECTION:NOTES:END -->

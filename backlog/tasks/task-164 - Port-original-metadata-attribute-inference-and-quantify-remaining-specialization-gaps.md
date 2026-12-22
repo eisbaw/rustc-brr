@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-22T11:05:00Z'
-updated_date: '2026-12-22T11:06:00Z'
+updated_date: '2026-12-22T11:08:00Z'
 labels:
   - research
   - wave18
@@ -31,3 +31,9 @@ Use candidates/lexer-attributes. Continue TASK-149 from the 34 missing deduced_p
 - [ ] #2 Measure GX10 CPU and CUDA pass cost and generated program runtime. Detect any host substitute and fail closed on unsupported owners.
 - [ ] #3 Record unexpected as well as missing attributes by owner and substitutions. Compare with and without cleanup selection. Trace the seven lexer and 36 other extra keys and apply the existing program runtime limit.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+The 34 absent owners are outside the current 35 exported MIR bodies (TASK-149). Derive parameter usage over the complete set of 66 eligible owners, including internal non-exported functions. Keep metadata table eligibility independent of availability for downstream inlining. Compare the 32 present payloads too. No fabricated empty rows.
+<!-- SECTION:NOTES:END -->
