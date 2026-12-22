@@ -586,6 +586,68 @@ Use the paired compilers, guards and timing rules above.
    and measure generated instruction count, frame traffic and runtime
    separately. Keep the frozen 1.05 runtime and 2× build gates intact.
 
+## Native whole-library acceptance
+
+The [fused Cargo screen](hyp/evidence/E-098b6365-ff5d-4f0c-9e1d-15c08f2ecabd.md)
+reached the real iterator after host resolution. It delivered one selected
+unit per clean build. The warm GPU compiler spent 3.00 ms in its worker
+inside a 77.96 ms request. Host projection took 17.11 ms and compilation
+of the adapter and metadata took 41.97 ms. These are separate medians.
+Paired clean speedups were 0.724× including startup and 1.193× steady,
+with a steady program time ratio of 1.877. Retain the original thresholds.
+The [eight-unit result](hyp/evidence/E-3c0c0263-106c-4f25-91e5-d1e754e44496.md)
+starts with independent typed buffers. No equivalent opportunity appeared
+in the four-crate Cargo timeline.
+
+Use the [original stock THIR and QIN5](hyp/evidence/E-3be23011-6fdd-424b-87c9-b3a1bbb65be5.md)
+in the diagnostic archive as a historical cross-check. Rebuild the
+inventory from the current pinned sources. Assign each body to its
+type-check root and count expressions by HIR owner. Count calls by
+their enclosing body in the stock THIR inventory. Match identities
+by resolved path, parent, declaration and source location across edits.
+
+| Family in the original lexer | Bodies | Roots | Expressions | Calls |
+|---|---:|---:|---:|---:|
+| Fused iterator including the sentinel | 30 | 29 | 1,044 | 192 |
+| Generated trait methods | 21 | 21 | 527 | 103 |
+| Escape routines and strip_shebang | 23 | 17 | 619 | 122 |
+| Whole library | 74 | 67 | 2,190 | 417 |
+
+1. Start with the generated formatting method at owner 129, the first
+   refusal of the current whole-library request. Include all generated
+   implementations of Debug, Clone, PartialEq, Eq, PartialOrd and Ord.
+   Distinguish compile-time assertions from emitted functions. Compare
+   variant discriminants, payload field order, clone and comparison
+   results and exact compact and alternate formatter output with stock.
+   Test a changed declaration and a missing trait implementation.
+   The device selects the fields, projections, dispatch and branches.
+   Report every standard-library intrinsic and CPU shim.
+2. Run the entire escape family with independent callbacks against
+   stock. Check ordered byte ranges, errors, byte and char results,
+   raw modes, Unicode and repeated mutable use. Check shebang removal
+   and its negative cases. Require a changed callback result, a
+   rejected alias or missing obligation, and a stock caller instantiating
+   a generic that was absent when the library was built. A fixed callback
+   ABI can demonstrate execution but cannot prove generic MIR export.
+3. For each boundary run all owners together. Verify the complete
+   instance graph and exported MIR separately from body counts.
+   Check drops, unwind edges, region constraints and invalid borrow
+   locations against pristine rustc. Force missing dependencies and
+   guard local providers after handoff. Count actual kernels, uploads
+   and terminal results. Require no host query between GPU stages.
+   Reject partial archives and mixed answers. Preserve the controls
+   in [the iterator audit](hyp/evidence/E-8086e9b9-647d-4679-8ef6-361ea292314d.md).
+4. Exercise a public change in an independent Cargo workspace and
+   revert it. Check separate metadata-only and combined requests.
+   Host rmeta serialization can use completed facts. A generated
+   Rust adapter or stock reanalysis cannot satisfy that requirement.
+   Trace required rows, allocations, definitions and exported bodies
+   into a stock import. Record preparation, publication and runtime
+   on GX10. Use the actual dependency schedule to bound the possible
+   gain before escalating the suite. Keep TASK-067 through TASK-069
+   open until their original delivery checks pass. Preserve the
+   prerequisites for TASK-073 through TASK-076.
+
 ## Research records
 
 Use one directory per design under `candidates/`. Log compact samples and
