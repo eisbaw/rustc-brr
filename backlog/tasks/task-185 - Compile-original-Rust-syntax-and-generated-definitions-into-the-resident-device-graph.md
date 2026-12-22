@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - codex
 created_date: '2026-12-22T15:57:00Z'
-updated_date: '2026-12-22T22:06:00Z'
+updated_date: '2026-12-22T22:10:00Z'
 labels:
   - research
   - wave21
@@ -66,4 +66,6 @@ ec3ba855 H-e0883d74 E-46c7dde4. Warp dependency masks cut graph offsets from 127
 59cdb4d4 H-6392a734 E-e6b43313. 74/74 emitted and linked including callbacks for all string APIs. 562 original and 580 edited callback events agreed with stock, exact 57096/57224 linked bytes after two Unicode relocations. Negative digit case retains 67. CUDA 1449.377 us vs 528.840 CPU. AC1 remains open for all expression, closure, loan and substitution checks, new owner, public type and callback-specific rejection.
 
 H-ec67a89b E-e852501e at 687064a1. GX10 emitted 74/74 and 80/80 bodies from original and novel source. Six new nested payload derives tested on ten values, eight captures compared by binding and specialized type over 11/12 uses, scalar, view, packed ABI and flow probes use one object. Both loan conflicts, missing Clone, import and escaping local matched primary offsets. Three E0308 callback changes blocked the two affected exports but missed primary offsets. Warm CPU 528.639 us vs CUDA 1446.9815 us. Keep AC1 open for full flow expression and substitution parity, loan equivalence and diagnostics.
+
+H-d3e5c921 E-37dad0c1 f4b37a07. Warp delimiter matching on GX10 reduced the kernel from 136.032 to 6.208 us and recovered 8.94% of whole CUDA request latency in six alternating groups. Seven complete response comparisons matched. Warm CPU 529.863 us vs CUDA 1313.3745 us. Body compilation 483.488 us and block parsing 183.328 us lead remaining GPU costs. No Cargo speed claim.
 <!-- SECTION:NOTES:END -->
