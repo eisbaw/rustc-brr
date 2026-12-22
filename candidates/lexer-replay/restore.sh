@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Run only in a clean clone on GX10. Reuse verified stage1 builds in the
+# prepared workspace, keeping experiment inputs and outputs in this clone.
+set -euo pipefail
+cache=${LEXER_CACHE:-"$HOME/topics/rust_gpu_accel/runs"}
+fork=candidates/resident-mir/rust
+base=520023de9bc5a90231e54237a7d453f9ed5f9a13
+test -z "$(git status --porcelain --untracked-files=all)"
+test "$(realpath "$cache")" != "$(realpath -m runs)"
+test "$(git -C "$cache/control/rust" rev-parse HEAD)" = "$base"
+if [[ ! -e $fork/.git ]]; then
+    git init -q "$fork"
+    git -C "$fork" fetch --no-tags --depth=1 "$cache/control/rust" "$base:refs/remotes/upstream/base"
+fi
+git -C "$fork" bundle verify ../rust.bundle
+just setup
+test -z "$(git status --porcelain --untracked-files=all)"
+mkdir -p runs/control
+for file in build.json rust; do
+    dest="runs/control/$file"
+    if [[ ! -e "$dest" ]]; then
+        ln -s "$cache/control/$file" "$dest"
+    fi
+    test "$dest" -ef "$cache/control/$file"
+done
+LEXER_CACHE="$cache" python3 -Bu candidates/lexer-replay/run.py

@@ -633,3 +633,8 @@ lexer-loans-alignment:
 [group('benchmarks')]
 lexer-instances:
     python3 -Bu candidates/lexer-instances/run.py
+
+# Restore the fork and compare fresh and persistent library services in a clean GX10 clone.
+[group('benchmarks')]
+lexer-replay:
+    bash candidates/lexer-replay/restore.sh

@@ -28,7 +28,7 @@ clock = time.monotonic_ns
 
 class Driver:
     """Fixed compiler environment. Only one request owns these paths at a time."""
-    def __init__(self, stack, root, shared, config, policy, mode, temp):
+    def __init__(self, stack, root, shared, config, policy, mode, temp, logs):
         self.base = temp / (policy+"-"+mode)
         self.base.mkdir()
         self.cfg = dict(json.loads(json.dumps(config, default=str)), policy=policy, worker=str(root/"shared"/mode), socket=shared[mode])
@@ -44,7 +44,7 @@ class Driver:
             env.update(extra, LPB_FORK=str(FORK), LPB_WRAPPER=str(root/"client"),
                        LPB_WORKER=self.cfg["worker"],
                        LD_LIBRARY_PATH=":".join(map(str,(libs,driver,llvm,env.get("LD_LIBRARY_PATH","")))))
-            log = root/(self.base.name+"-"+tag+".stderr")
+            log = logs/(self.base.name+"-"+tag+".stderr")
             self.logs[tag] = log
             self.procs[tag] = stack.enter_context(service["process"](root/"pack", env, log))
 
@@ -90,7 +90,7 @@ class Driver:
 
 
 @contextmanager
-def dispatch(root,config,shared,report):
+def dispatch(root,config,shared,report, *, policies=None, logs=None):
     start = clock()
     info = json.loads((root/"identity.json").read_text())
     stamps = service["stamp"]
@@ -111,9 +111,9 @@ def dispatch(root,config,shared,report):
     calls = []
     with ExitStack() as stack:
         temp = Path(stack.enter_context(tempfile.TemporaryDirectory(dir="/dev/shm")))
-        for policy in lib["POLICIES"]:
-            for mode in ("cpu","gpu"):
-                drivers[policy,mode] = Driver(stack,root,shared,config,policy,mode,temp)
+        for policy in policies or lib["POLICIES"]:
+            for mode in shared:
+                drivers[policy,mode] = Driver(stack,root,shared,config,policy,mode,temp,logs or root)
         server = stack.enter_context(socket.socket(socket.AF_UNIX))
         path = str(temp/"driver.sock")
         server.bind(path)
