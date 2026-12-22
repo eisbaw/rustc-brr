@@ -17,10 +17,11 @@ ELF = (MIR + 4096 * 24 + 7) & ~7
 SIZE = ELF + 64 + 6 * 64 + (48 + 24) * 259 + 4096 * 24 + 16384 * 4
 
 
-def decode(raw, folder, mode):
+def decode(raw, folder, mode, *, trailer=0):
     data = raw.inputs(folder / "src")
     binary = (folder / (mode + ".bin")).read_bytes()
-    raw.require(len(binary) == SIZE, len(binary))
+    raw.require(len(binary) == SIZE + trailer, len(binary))
+    binary = binary[:SIZE]
     r = raw.decode(binary[:23664], data)
     error, count, mir, words, accepted, size = struct.unpack_from("<6I", binary, 23664)
     raw.require(
@@ -161,6 +162,9 @@ def observed(b):
                 for n in nodes[arm]["children"][:-1]:
                     patterns.append((nodes[n]["lo"], nodes[n]["hi"]))
             kids = [kids[0]] + [nodes[n]["children"][-1] for n in kids[1:]]
+        elif x["kind"] == "Struct":
+            # rustc HIR stores field expressions directly under the literal.
+            kids = [nodes[n]["children"][0] for n in kids]
         elif x["kind"] == "Cast":
             kids = kids[:1]
         elif x["kind"] == "Let":
@@ -225,6 +229,9 @@ def compare(raw, folder, r, stock, thir):
                 span = re.search(r"^" + m[1] + r"    span: (.*),$", inner, re.M)[1]
                 pats.append(raw.oracle.location(span, folder / "src", files)[1:3])
             raw.require(pats == actual, (key, pats, actual))
+        if b.get("constructor"):
+            # The aggregate verifier checks its full multi-argument signature.
+            continue
         part = thir[source[key]["def_id"]]
         # A Copy receiver is represented by its discriminant after the
         # synthetic dereference. The private ABI never claims Rust layout.

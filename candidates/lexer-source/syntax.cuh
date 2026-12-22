@@ -39,7 +39,8 @@ enum Failure : U {
     UnavailableDerive,
     DuplicateBorrow,
     SharedBorrow,
-    EscapingLocal
+    EscapingLocal,
+    WrongFieldType
 };
 enum OwnerKind : U { Function = 1, Constant, Closure, Method, Generated };
 enum Role : U {

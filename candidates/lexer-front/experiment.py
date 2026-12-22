@@ -162,6 +162,7 @@ def screen(
     compare=verify.compare,
     caller=client.test,
     extra=5,
+    response=verify.SIZE,
     required=11,
     abi="private scalar u32, external UnicodeXID supplied at final link by stock Rust",
     trap_edits=(),
@@ -209,7 +210,7 @@ def screen(
                     trial,
                     12 if case == "original" else 3,
                     output=worker,
-                    response=verify.SIZE,
+                    response=response,
                 )
                 for m in order
             }
@@ -245,7 +246,7 @@ def screen(
         root,
         "parallel",
         output=worker,
-        response=verify.SIZE,
+        response=response,
         extra=extra,
         reference="cpu-indexed",
     )

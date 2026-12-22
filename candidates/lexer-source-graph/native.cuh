@@ -92,6 +92,10 @@ struct Native : Code {
                     put(0xd65f03c0);
                 }
                 break;
+            case AppendWord:
+                put(0xf9400024); // ldr x4,[x1]
+                put(0xf8008444); // str x4,[x2],#8
+                break;
             case Bytes:
                 for (U k = 0; k < x.b; k++)
                     writeByte((x.a >> (8 * k)) & 255);

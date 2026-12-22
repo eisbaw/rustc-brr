@@ -107,12 +107,27 @@ def packer(name, path, rows):
     )
 
 
-def exercise(name, path, functions, values):
+def exercise(name, path, functions, values, constructor=None):
     code = [
         f"{{ let values = [{', '.join(values)}];",
         f"let pack = |x:&{path}| {{let mut v=vec![]; pack_{name}(x,&mut v); v}};",
         "for x in &values { let left = pack(x);",
     ]
+    if constructor:
+        # Token::new is private. Compare to the unmodified public record
+        # with the same field values, including lengths above 32 bits.
+        code.append(f"""
+        for len in [0usize, 7, (1usize << 40) + 3, usize::MAX] {{
+            let token = stock::Token {{ kind: *x, len }};
+            let mut expected = pack(&token.kind);
+            expected.push(token.len as u64);
+            assert!(expected.len() < WORDS);
+            let (n, data) = invoke({constructor}, &left, &[len as u64]);
+            assert_eq!(n, expected.len() as i32, "Token::new {{:?}}", expected);
+            assert_eq!(&data[..expected.len()], expected.as_slice(), "Token::new");
+            assert_eq!(data[expected.len()], POISON, "Token::new");
+        }}
+        """)
     compare = []
     for trait, symbol in functions.items():
         desc = f'"{name}::{trait} {{:?}}", left'
@@ -168,13 +183,46 @@ fn require_eq<T: Eq>() {}
 """
 
 
-def probe(folder, owners, stock):
+def token_constructor(folder, owners, stock):
+    indices = [
+        i for i, b in enumerate(owners, 1) if b.get("constructor") and not b["reason"]
+    ]
+    if not indices:
+        return None
+    (index,) = indices
+    owner = owners[index - 1]
+    (row,) = [b for b in stock if b["path"] == owner["path"]]
+    source = (folder / "src/lib.rs").read_bytes()
+    if (
+        row["file"] != "lib.rs"
+        or row["name"] != "new"
+        or row["kind"] != "AssocFn"
+        or any(owner[k] != row[k] for k in ("name", "file", "start", "end"))
+        or not re.search(rb"impl\s+Token\s*\{\s*$", source[: row["start"]])
+        or not re.match(
+            rb"fn\s+new\s*\(\s*\w+\s*:\s*TokenKind\s*,\s*\w+\s*:\s*usize\s*,?\s*\)\s*->\s*Token\s*\{",
+            source[row["start"] : row["end"]],
+        )
+        or not re.search(
+            rb"pub\s+struct\s+Token\s*\{\s*pub\s+kind\s*:\s*TokenKind\s*,\s*pub\s+len\s*:\s*usize\s*,?\s*\}",
+            source,
+        )
+    ):
+        raise ValueError(f"unexpected Token constructor {row}")
+    return f"raw_{index:03}"
+
+
+def probe(folder, owners, stock, constructor=None):
     types, sites = inventory(folder)
     reference = {row["path"]: row for row in stock}
     groups = {}
     declarations = []
+    if constructor:
+        declarations.append(
+            f"fn {constructor}(kind:*const u64,length:*const u64,out:*mut u64) -> i32;"
+        )
     for index, owner in enumerate(owners, 1):
-        if owner["reason"] or not owner.get("aggregate"):
+        if owner["reason"] or owner.get("constructor") or not owner.get("aggregate"):
             continue
         oracle = reference[owner["path"]]
         trait = oracle["derive"]
@@ -189,6 +237,8 @@ def probe(folder, owners, stock):
         )
     if not groups:
         raise ValueError("no packed enum bodies reached the stock caller")
+    if constructor:
+        groups.setdefault("TokenKind", {})
     parts = [
         PRELUDE,
         scalar["BRIDGE"],
@@ -202,7 +252,8 @@ def probe(folder, owners, stock):
     for name, funcs in groups.items():
         values = samples(types, name)
         counts[name] = len(values)
-        parts.append(exercise(name, types[name][0], funcs, values))
+        symbol = constructor if name == "TokenKind" else None
+        parts.append(exercise(name, types[name][0], funcs, values, symbol))
     parts.append('println!("matched"); }')
     return "\n".join(parts), counts, groups
 
@@ -210,9 +261,13 @@ def probe(folder, owners, stock):
 def test(raw, case, folder, r, xid, stock):
     # Preserve symbol numbering when selecting the original scalar controls.
     owners = r["owners"]
-    only_scalars = [dict(b, reason=1) if b.get("aggregate") else b for b in owners]
+    constructor = token_constructor(folder, owners, stock)
+    only_scalars = [
+        dict(b, reason=1) if b.get("aggregate") or b.get("constructor") else b
+        for b in owners
+    ]
     result = scalar["test"](raw, case, folder, dict(r, owners=only_scalars), xid, stock)
-    source, counts, groups = probe(folder, owners, stock)
+    source, counts, groups = probe(folder, owners, stock, constructor)
     (folder / "derived.rs").write_text(source)
     _, result["timings_ns"]["derived"] = raw.stock(
         folder,
@@ -242,4 +297,7 @@ def test(raw, case, folder, r, xid, stock):
     result["called"].extend(
         f"{name}::{trait}" for name, funcs in groups.items() for trait in funcs
     )
+    if constructor:
+        result["called"].append("Token::new")
+        result["constructor_symbol"] = constructor
     return dict(result, enum_cases=counts, enum_symbols=groups)

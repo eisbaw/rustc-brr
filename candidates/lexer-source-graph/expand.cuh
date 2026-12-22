@@ -5,7 +5,7 @@ namespace graph {
 // Discriminants and fields consume consecutive words of the active value.
 // Guard jumps to the next arm. Join skips the other arms of this match.
 // The same numeric graph is used by CPU and GPU.
-enum Operation : U { Begin = 32, ReadTag, Guard, Value, Bytes, Join, Reject, Finish };
+enum Operation : U { Begin = 32, ReadTag, Guard, Value, Bytes, Join, Reject, Finish, AppendWord };
 struct Frame {
     const Shape *shape;
     U match, arm, field, miss, exits;
@@ -18,6 +18,7 @@ struct Expansion {
     U site, method;
     Frame stack[MaxNesting];
     U depth;
+    bool construct = false;
 
     DEVICE void fail(U token, U reason = Unsupported) {
         if (!j.reason) {
@@ -26,6 +27,8 @@ struct Expansion {
         }
     }
     DEVICE U node(U parent, U op, U ty, U index, U binding) {
+        if (construct)
+            return 0;
         auto &t = j.t;
         if (t.count == Limit) {
             fail(site, Capacity);
@@ -80,7 +83,8 @@ struct Expansion {
     }
 
     DEVICE void run(U receiver) {
-        j.t.root = j.t.count = j.t.error = 0;
+        if (!construct)
+            j.t.root = j.t.count = j.t.error = 0;
         j.t.nodes[0] = {};
         j.nir = j.imports = j.words = j.reason = j.at = 0;
         U result = method == CloneTrait     ? EnumBase + receiver
@@ -89,8 +93,11 @@ struct Expansion {
                    : method == PartialOrder ? OptionalOrdering
                    : method == TotalOrder   ? Ordering
                                             : FormatResult;
-        j.sig = {site, EnumBase + receiver, result, 0};
-        j.t.root = node(0, BlockExpr, result, method, receiver);
+        if (!construct) {
+            j.sig = {site, EnumBase + receiver, result, 0};
+            j.t.root = node(0, BlockExpr, result, method, receiver);
+        } else
+            j.tail[0] = 0;
         emit(Begin, method, EnumBase + receiver);
         enter(j.t.root, receiver, receiver);
         while (depth && !j.reason) {
@@ -135,6 +142,8 @@ struct Expansion {
             }
             --depth;
         }
+        if (construct && !j.reason)
+            emit(AppendWord, MachineSize);
         if (!j.reason)
             emit(Finish, method);
     }

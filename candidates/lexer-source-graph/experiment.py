@@ -13,21 +13,44 @@ front = HERE.parent / "lexer-front"
 sys.path.insert(0, str(front))
 base = SimpleNamespace(**runpy.run_path(str(front / "experiment.py")))
 stock_client = SimpleNamespace(**runpy.run_path(str(HERE / "client.py")))
+contracts = SimpleNamespace(**runpy.run_path(str(HERE / "contracts.py")))
 raw = base.raw
 require = raw.require
 OUT = raw.ROOT / "runs/lexer-source-graph"
-raw.INVALID.update(escape=(10, "E0515"), nested_obligation=(7, "E0369"))
+raw.INVALID.update(
+    stale_binding=(11, "E0308"), escape=(10, "E0515"), nested_obligation=(7, "E0369")
+)
 
 
 def edited(root, source):
     folders, cutoff = base.edited(root, source)
     fresh = secrets.token_hex(4)
-    for case in ("escape", "nested_obligation", "payload", "renamed"):
+    for case in (
+        "escape",
+        "nested_obligation",
+        "payload",
+        "renamed",
+        "constructor",
+        "stale_binding",
+        "callback",
+    ):
         folder = folders[case] = root / case
         shutil.copytree(source, folder / "src")
         lib = folder / "src/lib.rs"
         text = lib.read_text()
-        if case == "escape":
+        if case == "callback":
+            src = folder / "src/unescape.rs"
+            src.write_text(re.sub(r"\bF\b", "G" + fresh, src.read_text()))
+        elif case == "constructor":
+            old = "fn new(kind: TokenKind, len: usize) -> Token {\n        Token { kind, len }"
+            require(text.count(old) == 1, case)
+            text = text.replace(
+                old,
+                f"fn new(tag_{fresh}: TokenKind, size_{fresh}: usize) -> Token {{\n        Token {{ len: size_{fresh}, kind: tag_{fresh} }}",
+            )
+        elif case == "stale_binding":
+            text = text.replace("Token { kind, len }", "Token { kind: len, len }")
+        elif case == "escape":
             text += f"\npub fn escaped_{fresh}()->&'static u32{{let temp_{fresh}=7; &temp_{fresh}}}\n"
         elif case == "nested_obligation":
             text += "\n#[derive(Debug)] pub enum Leaf { A, B }\n#[derive(PartialEq)] pub enum Bad { A { slot: Leaf } }\n"
@@ -58,26 +81,36 @@ pub enum Fresh{fresh} {{
 
 
 def decode(raw, folder, mode):
-    product = base.verify.decode(raw, folder, mode)
+    product = base.verify.decode(raw, folder, mode, trailer=contracts.SIZE)
     if product["error"]:
         return product
+    contracts.decode(raw, folder, mode, product)
     generated = 0
     for b in product["owners"]:
         if b["derive"]:
             require(not b["reason"], b["path"])
             generated += 1
-        b["aggregate"] = bool(b["ir"] and b["ir"][0][0] == 32)
-        if b["aggregate"]:
-            require(b["derive"] and b["ir"][-1][0] == 39, b["path"])
+        special = bool(b["ir"] and b["ir"][0][0] == 32)
+        b["aggregate"] = special and bool(b["derive"])
+        b["constructor"] = special and not b["derive"]
+        if special:
+            require(b["ir"][-1][0] == 39, b["path"])
+            require(
+                [i for i, x in enumerate(b["ir"]) if x[0] == 40]
+                == ([len(b["ir"]) - 2] if b["constructor"] else []),
+                b["path"],
+            )
             for i, (op, _, a, v, target, nxt) in enumerate(b["ir"]):
-                require(32 <= op <= 39 and nxt == i + 1, op)
+                require(32 <= op <= 40 and nxt == i + 1, op)
                 if op in (34, 37):
                     require(i < target < len(b["ir"]), target)
+    require(sum(b["constructor"] for b in product["owners"]) == 1, "constructor")
     product["generated"] = generated
     return product
 
 
 def compare(raw, folder, result, stock, thir):
+    contracts.compare(raw, folder, result, stock, thir)
     scalars = [b for b in result["owners"] if not b["aggregate"]]
     verified = base.verify.compare(
         raw, folder, dict(result, owners=scalars), stock, thir
@@ -190,8 +223,16 @@ if __name__ == "__main__":
         decode=decode,
         compare=compare,
         caller=stock_client.test,
-        extra=7,
-        required=30,
-        trap_edits=("payload", "escape", "renamed"),
+        extra=8,
+        response=base.verify.SIZE + contracts.SIZE,
+        required=31,
+        trap_edits=(
+            "payload",
+            "escape",
+            "renamed",
+            "constructor",
+            "stale_binding",
+            "callback",
+        ),
         abi="private scalar u32 and packed active enum fields, with a stock UnicodeXID implementation at final link",
     )
