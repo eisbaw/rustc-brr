@@ -6,11 +6,11 @@ build rustc itself. Prepare and pin the [paired release toolchains](../../README
 and offline registry first. From the synchronized checkout on GX10 run
 
 ```sh
-nix-shell --run 'just whole-worker program-worker compiler-program'
+nix-shell --run 'just compiler-program'
 ```
 
-The first recipe provides the standalone GPU7 capture worker and the IPC
-client used by the fork. The second builds the two combined servers. Repeat
+The whole-worker prerequisite provides the standalone GPU7 capture worker and the IPC
+client used by the fork. The program-worker prerequisite builds the two combined servers. Repeat
 both builds when the native source fingerprint changes. The benchmark writes
 a new directory below `runs/`. The protocols assume trusted same-user peers
 and local files. The absolute sysroot argument and compiler version checks

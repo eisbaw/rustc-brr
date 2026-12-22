@@ -68,7 +68,9 @@ struct EscapeCheck : Check {
             borrow(receiver,MChars); subst(i,TChars);
         } else if ((self==MChars || self==RChars) && equal(name,"as_str")) {
             extraMethod(i,self,AsStr,16705,1,1,RStr);
-            if (self==MChars) borrow(receiver,RChars);
+            // Chars::as_str borrows the dereferenced receiver for the call,
+            // including when the original binding already holds &Chars.
+            reborrow(receiver,TChars,RChars,0);
             subst(i,Erased);
         } else if (self==RStr && equal(name,"bytes")) {
             extraMethod(i,self,callbacks::Bytes,17417,1,0,BytesIter);

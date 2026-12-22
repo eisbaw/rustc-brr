@@ -8,4 +8,3 @@ g++ "${common[@]}" -fno-strict-aliasing -pthread -x c++ candidates/compiler-prog
 export PATH=/usr/local/cuda/bin:/usr/bin:/bin
 nvcc -ccbin /usr/bin/g++ -arch=sm_121 -lineinfo "${common[@]}" -Xcompiler -fno-strict-aliasing \
     candidates/compiler-program/library.cu candidates/whole-backend/worker.cu -o runs/program/gpu
-g++ -std=c++17 -O3 -Wall -Wextra "-DWHOLE_VERSION=\"${version%% *}\"" candidates/whole-batch/client.cpp -o runs/program/whole-client

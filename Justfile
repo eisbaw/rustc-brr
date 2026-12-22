@@ -658,5 +658,10 @@ program-worker:
 
 # Measure the locked compiler workspace with both native code generators.
 [group('benchmarks')]
-compiler-program:
+compiler-program: whole-worker program-worker
     python3 -Bu candidates/compiler-program/run.py
+
+# Compare native places, loan identities and reachable events with pristine MIR.
+[group('benchmarks')]
+lexer-places:
+    python3 -Bu candidates/lexer-places/run.py

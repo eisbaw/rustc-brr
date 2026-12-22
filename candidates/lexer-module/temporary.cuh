@@ -97,6 +97,9 @@ struct Temporaries {
         U stack[8], top=0, pc=r.start, bit=1u<<(j%32);
         bool reached=false;
         for (;;) {
+            // The exhaustive-match failure sink consumes no references.
+            // NLL ends pending formatter receiver loans before this trap.
+            if (pc && w.m.code[pc].op==Unreachable) pc=0;
             // Short-circuiting may thread a guard directly into a body
             // or the next arm, bypassing its final branch instruction.
             if (pc && pc!=r.last && (r.cause==GuardPlace || r.cause==GuardBinding) &&

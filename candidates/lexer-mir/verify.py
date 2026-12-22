@@ -345,7 +345,7 @@ def reconcile_places(q, code, ref, phase):
     return folded
 
 
-def values(q, code, ref, variants):
+def values(q, code, ref, variants, phases=PHASES):
     """Check observable source places. Compiler-created storage differs between IRs."""
     counts = Counter()
     fields = dict(q.fields)
@@ -356,7 +356,7 @@ def values(q, code, ref, variants):
             name = q.text(q.nodes[op.a][8])
             check(q.nodes[site][10:13] == (2, 0, op.a), ("local", site))
             kind = "copy" if op.op == 10 else "move"
-            for phase in PHASES:
+            for phase in phases:
                 uses = [k for pos, var, k in ref[phase]["places"]
                         if (pos, var) == (ref["spans"].get(site), name)]
                 check(uses == [kind], (phase, site, name, kind, uses))
@@ -391,7 +391,7 @@ def values(q, code, ref, variants):
         if op.op in (28, 29, 30):
             check(op.next and op.other and op.next != op.other, ("pattern destinations", site))
             counts["pattern_tests"] += 1
-    for phase in PHASES:
+    for phase in phases:
         if phase in ref:
             count = ref[phase]["counts"]
             direct = count["unwind_continue"]
