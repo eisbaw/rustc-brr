@@ -92,9 +92,10 @@ def percentile(values, p):
     return sorted(values)[math.ceil(len(values)*p)-1]
 
 
-def analyze(out, record, inputs, mode, repeats):
+def analyze(out, record, inputs, mode, repeats, *, variants=(0, 1),
+            bodies=itr.BODIES, kernels=itr.tokens.KERNELS):
     width = len(inputs)
-    expected = {(policy, variant) for policy in POLICIES[mode] for variant in (0, 1)}
+    expected = {(policy, variant) for policy in POLICIES[mode] for variant in variants}
     samples = defaultdict(dict)
     for s in record["samples"]:
         key = s["policy"], int(s["parallel"])
@@ -111,7 +112,7 @@ def analyze(out, record, inputs, mode, repeats):
         if row["error"]:
             require((row["owner"], row["at"]) == (ref["owner"], ref["at"]), row)
         else:
-            require(sorted(row["bodies"]) == itr.BODIES, row)
+            require(sorted(row["bodies"]) == bodies, row)
         for policy, variant in expected:
             obj = out / f"{policy}-{variant}-{i}.o"
             require(not obj.exists() if row["error"] else sha(obj.read_bytes()) == ref["sha"], obj)
@@ -121,7 +122,7 @@ def analyze(out, record, inputs, mode, repeats):
         require(key not in traces, key)
         stages = traces[key] = overlap(trial["blocks"], width)
         complete = {(i, stage) for i, unit in enumerate(record["units"]) if not unit["error"]
-                    for stage in itr.tokens.KERNELS}
+                    for stage in kernels}
         observed = {(i, stage) for i, stage, _, start, end, lanes in trial["blocks"]
                     if lanes and end > start}
         require(complete <= observed, ("missing nonempty block", complete - observed))

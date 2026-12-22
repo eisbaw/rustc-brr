@@ -608,3 +608,8 @@ lexer-service:
 [positional-arguments]
 lexer-parity *args:
     python3 -B candidates/lexer-parity/run.py "$@"
+
+# Measure independent whole-library requests with matched serial, streamed and grouped schedules.
+[group('benchmarks')]
+lexer-wide:
+    python3 -Bu candidates/lexer-wide/run.py
