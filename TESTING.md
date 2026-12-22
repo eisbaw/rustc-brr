@@ -882,3 +882,54 @@ has independent work that the Cargo graph cannot supply.
    screen as exploratory. Use the same frozen suite and program-time
    gates before making any recommendation. Keep itertools and the larger
    dependency graphs deferred until the original prerequisites pass.
+
+## Original runtime MIR and concurrent Cargo builds
+
+The [combined replay](hyp/evidence/E-6ad3d8eb-1a27-4add-bbbd-865f25e6c87b.md)
+runs the frozen four-unit identifier benchmark. Three measured pairs gave
+1.489× and 1.496× warm speedups against pristine rustc for resolved and
+typed input, 0.975× and 1.019× against matched CPU. Fresh process totals
+were slower than pristine. The generated programs took 2.336× and 2.380×
+the pristine runtime. Even if both worker intervals were removed, with
+everything else held fixed, the [paired projection](candidates/compiler-audit/replay.py)
+leaves 56.2 or 55.5 ms to save for 2×. The
+[artifact audit](hyp/evidence/E-bdf4cc47-8d3e-495f-b8dc-ea682193aa38.md)
+covered actual linked programs and failures. The four CPU forwarding
+bodies still displace the original generic implementation. Keep the
+original library requirements and itertools admission unchanged.
+
+The [independent program experiment](hyp/evidence/E-df48f795-fd4c-445e-830b-2139bdab019d.md)
+replays Cargo arguments in separate processes with prebuilt libraries.
+Each trace covers 64 compilations with six kernels each. On eight streams,
+peak simultaneous kernels from different programs reached seven for
+prepared input and four starting from Rust source. Those peaks lasted
+16.384 and 12 microseconds in total. Overlap occupied 70.0% and 7.8% of
+kernel-active time respectively. Preparation spreads the arrival times.
+A serial control peaked at one. The paired width-eight result from source
+was 1.072× versus pristine and 0.981× versus the indexed CPU backend.
+Keep dependency publication and process startup in the next Cargo test.
+
+1. For the [original exports](candidates/lexer-instances/instances.md),
+   derive **executable** MIR from the native compiler's own facts. Require
+   all locals and operand types, normal and exceptional successors,
+   projections, instantiated calls, discriminants, closure captures and
+   referenced allocations. Compare against pinned stock imports after
+   compilation. A diagnostic pass may normalize indices and prove
+   equivalent straight-line segments. Preserve raw differences, and
+   fail on any unexplained semantic change. Exercise one real source
+   change and one invalid borrow under both entry policies. The encoder
+   can intern and serialize completed results. Neither stock bodies nor
+   their printed forms are compiler inputs. A private reader alone cannot
+   establish successful generic publication.
+2. Use a separate supplemental workspace with eight independent real
+   Cargo consumers. Hold Cargo jobs and dependencies fixed while varying
+   service concurrency. Count units actually ready at each dispatch.
+   Compare a serialized service to concurrent streams using the same
+   code. Measure the overlap of distinct requests with CUPTI separately
+   from the timing series. Require a trace of the actual Cargo build.
+   An isolated dependency chain cannot establish independent overlap.
+   Check the produced binaries and their dependency hashes on every path.
+   Keep the [clean replay rules](candidates/compiler-replay/README.md)
+   for no-op, leaf edits, API break and recovery. Trace quality and costs
+   for all consumers. Never include these generated variants in the
+   five-package confirmation statistic.

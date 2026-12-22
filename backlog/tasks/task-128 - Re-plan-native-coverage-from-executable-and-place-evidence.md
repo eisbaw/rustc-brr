@@ -1,9 +1,11 @@
 ---
 id: TASK-128
 title: Re-plan native coverage from executable and place evidence
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T06:26:00Z'
+updated_date: '2026-12-22T07:30:00Z'
 labels:
   - research
   - wave12
