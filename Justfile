@@ -1101,3 +1101,8 @@ mir-relations:
 [positional-arguments]
 visitor-costs stock:
     python3 -Bu candidates/borrow-phases/profile_units.py "$1" visitor
+
+# Prove independent MIR clauses for all bodies together before rustc code generation.
+[group('benchmarks')]
+crate-proofs:
+    python3 -Bu candidates/crate-proofs/run.py

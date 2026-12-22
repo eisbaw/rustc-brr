@@ -101,7 +101,7 @@ def environment(work):
     return dict(os.environ, LD_LIBRARY_PATH=os.pathsep.join(map(str, libs)))
 
 
-def build(work, instrument=None, *, grid_flags=()):
+def build(work, instrument=None, *, grid_flags=(), driver_flags=()):
     print(work, flush=True)
     copy = provider(work)
     if instrument is not None:
@@ -189,6 +189,7 @@ def build(work, instrument=None, *, grid_flags=()):
             *args,
             "--extern",
             "live_borrowck=" + str(lib),
+            *driver_flags,
             HERE / "driver.rs",
             "-L",
             work,

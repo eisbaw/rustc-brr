@@ -125,17 +125,42 @@ def relation_counts(row, mode, state):
     state["groups"] += row["type_groups"]
 
 
-def logs(folder, mode, state, relations=False):
+PROOF_FIELDS = "clauses admitted wf composite generic verified reference_ns submissions blocks contributing rejected wait_proof_ns".split()
+
+
+def proof_counts(row, mode, state):
+    n = row["admitted"]
+    check(0 <= row["composite"] <= row["wf"] <= n <= row["clauses"], row)
+    check(row["generic"] + row["wf"] <= n, row)
+    check(row["verified"] == (n if mode == "audit" else 0), row)
+    check(bool(row["verified"]) == bool(row["reference_ns"]), row)
+    check(
+        row["submissions"] == int(n > 0) and row["rejected"] == 3 * row["submissions"],
+        row,
+    )
+    check(row["blocks"] == (min(8, (n + 3 + 127) // 128) if n else 0), row)
+    check(bool(row["contributing"]) == bool(row["wait_proof_ns"]) == bool(n), row)
+    check(row["contributing"] <= min(row["solves"], n), row)
+    if mode == "cpu":
+        check(n == 0, row)
+    state["groups"] += row["blocks"]
+
+
+def logs(folder, mode, state, relations=False, proofs=False):
     rows = []
     for f in sorted(folder.glob("*.log")):
         head, sample, end = f.read_text().splitlines()
         label, setup, name = head.split()
         elapsed, values = sample.split(" ", 1)
-        keys = FIELDS + RELATION_FIELDS if relations else FIELDS
+        keys = FIELDS + (
+            RELATION_FIELDS if relations else PROOF_FIELDS if proofs else []
+        )
         fields = dict(zip(keys, json.loads(values), strict=True))
         if relations:
             relation_counts(fields, mode, state)
-        solver = "cpu" if relations else mode
+        if proofs:
+            proof_counts(fields, mode, state)
+        solver = "cpu" if relations or proofs else mode
         n = fields["solves"]
         check(
             label == mode and end == "done" and int(elapsed) > 0 and int(setup) > 0, f
@@ -166,7 +191,7 @@ def logs(folder, mode, state, relations=False):
     return rows
 
 
-def negative(worker, root, mode, relations=False):
+def negative(worker, root, mode, relations=False, proofs=False):
     f = root / ("invalid-" + mode)
     f.mkdir()
     with grid(worker, f, mode) as state:
@@ -192,9 +217,11 @@ def negative(worker, root, mode, relations=False):
             and not list(f.glob("*.rlib")),
             f,
         )
-        rows = logs(f, mode, state, relations)
+        rows = logs(f, mode, state, relations, proofs)
         if mode != "stock":
             check(len(rows) == 1 and rows[0]["solves"] == 1, rows)
+            if proofs and mode in ("gpu", "audit"):
+                check(rows[0]["admitted"] > 0 and rows[0]["submissions"] == 1, rows)
             if relations and mode in ("gpu", "audit"):
                 check(
                     all(rows[0][key] > 0 for key in ("device", "distinct", "edges")),
@@ -208,7 +235,7 @@ def stop_group(pid):
         os.killpg(pid, signal.SIGKILL)
 
 
-def trial(worker, root, mode, group, relations=False):
+def trial(worker, root, mode, group, relations=False, proofs=False):
     folder = root / f"{group}-{mode}"
     folder.mkdir()
     # Use the same absolute target name every time. Build scripts can
@@ -251,7 +278,7 @@ def trial(worker, root, mode, group, relations=False):
                     watchdog.cancel()
                     watchdog.join()
         check(run.returncode == 0, folder)
-        rows = logs(folder, mode, state, relations)
+        rows = logs(folder, mode, state, relations, proofs)
     messages = [
         json.loads(line) for line in (folder / "cargo.jsonl").read_text().splitlines()
     ]
@@ -305,9 +332,9 @@ def trial(worker, root, mode, group, relations=False):
     return data
 
 
-def run(worker, root, relations=False):
-    modes = MODES[:3] if relations else MODES
-    audits = ("audit",) if relations else ("audit", "audit-scc")
+def run(worker, root, relations=False, proofs=False):
+    modes = MODES[:3] if relations or proofs else MODES
+    audits = ("audit",) if relations or proofs else ("audit", "audit-scc")
     baseline.check_cargo_config(root)
     shutil.copytree(corpus.SUITE, root / "workspace")
     report = dict(
@@ -316,7 +343,10 @@ def run(worker, root, relations=False):
         workers={k: digest(worker / k) for k in ("server", "rustc")},
         trials=[],
     )
-    diag = {mode: negative(worker, root, mode, relations) for mode in (*modes, *audits)}
+    diag = {
+        mode: negative(worker, root, mode, relations, proofs)
+        for mode in (*modes, *audits)
+    }
     check(len(set(diag.values())) == 1, diag)
     report["invalid"] = diag
     # Audit is separate from all wall-time comparisons.
@@ -326,7 +356,7 @@ def run(worker, root, relations=False):
     for group in range(-1, len(modes)):
         order = ("stock", *audits) if group < 0 else modes[group:] + modes[:group]
         for mode in order:
-            sample = trial(worker, root, mode, group, relations)
+            sample = trial(worker, root, mode, group, relations, proofs)
             hashes = sample["hashes"]
             if expected is None:
                 expected = hashes
@@ -379,6 +409,36 @@ def run(worker, root, relations=False):
                             [c[:2] for c in counts] == [c[:2] for c in oracle],
                             "relation count drift",
                         )
+                if proofs:
+                    counts = sorted(
+                        (
+                            r["name"],
+                            r["clauses"],
+                            r["admitted"],
+                            r["wf"],
+                            r["composite"],
+                            r["generic"],
+                            r["contributing"],
+                        )
+                        for r in sample["rows"]
+                    )
+                    if mode == "audit":
+                        oracle = counts
+                        for name in ("serde_core", "itertools"):
+                            (r,) = [r for r in sample["rows"] if r["name"] == name]
+                            check(
+                                r["contributing"] > 1
+                                and r["composite"]
+                                and r["generic"],
+                                r,
+                            )
+                    elif mode == "gpu":
+                        check(oracle == counts, "audited proof coverage changed")
+                    else:
+                        check(
+                            [c[:2] for c in counts] == [c[:2] for c in oracle],
+                            "proof count changed",
+                        )
             if group >= 0:
                 report["trials"].append(sample)
     report["summary"] = {}
@@ -410,7 +470,7 @@ def run(worker, root, relations=False):
     print(report["summary"], root, flush=True)
 
 
-def main(compiler=build, relations=False):
+def main(compiler=build, relations=False, proofs=False):
     os.sched_setaffinity(0, POOL)
     check(
         os.sched_getaffinity(0) == POOL
@@ -419,7 +479,12 @@ def main(compiler=build, relations=False):
     )
     root = Path(
         tempfile.mkdtemp(
-            dir=BASE / "runs", prefix="mir-relations-" if relations else "live-regions-"
+            dir=BASE / "runs",
+            prefix="mir-relations-"
+            if relations
+            else "crate-proofs-"
+            if proofs
+            else "live-regions-",
         )
     )
     print(root, flush=True)
@@ -428,7 +493,7 @@ def main(compiler=build, relations=False):
     worker = root / "worker"
     worker.mkdir()
     compiler(worker)
-    run(worker, root, relations)
+    run(worker, root, relations, proofs)
 
 
 if __name__ == "__main__":

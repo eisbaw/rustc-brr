@@ -2,11 +2,22 @@
 extern crate live_borrowck;
 extern crate rustc_driver;
 extern crate rustc_interface;
+#[cfg(live_proofs)]
+extern crate rustc_middle;
 use std::io::Write;
 use std::time::Instant;
 
 struct Live;
 impl rustc_driver::Callbacks for Live {
+    #[cfg(live_proofs)]
+    fn after_analysis<'tcx>(
+        &mut self,
+        _: &rustc_interface::interface::Compiler,
+        _: rustc_middle::ty::TyCtxt<'tcx>,
+    ) -> rustc_driver::Compilation {
+        live_borrowck::prove_crate(false);
+        rustc_driver::Compilation::Continue
+    }
     fn config(&mut self, config: &mut rustc_interface::Config) {
         // Preserve the tracked options of rustc_driver::main, including
         // trimmed_def_paths, which participates in the crate hash.
@@ -50,6 +61,13 @@ fn main() -> std::process::ExitCode {
         status = rustc_driver::catch_with_exit_code(|| {
             rustc_driver::compiler_entrypoint(&args, &mut Live);
         });
+        // Fatal analysis diagnostics can terminate rustc before after_analysis.
+        // Drain only failed invocations here. A success must have passed the
+        // barrier before code generation.
+        #[cfg(live_proofs)]
+        if status != std::process::ExitCode::SUCCESS {
+            live_borrowck::prove_crate(true);
+        }
         writeln!(
             log,
             "{} {:?}",

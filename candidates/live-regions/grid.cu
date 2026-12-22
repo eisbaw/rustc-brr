@@ -43,7 +43,9 @@ static Shared *attach(bool create) {
 #include <cuda/atomic>
 #include <cuda_runtime.h>
 #define HD __host__ __device__
-#ifdef LIVE_TYPES
+#ifdef LIVE_PROOFS
+#include "../crate-proofs/prove.cuh"
+#elif defined(LIVE_TYPES)
 #include "../mir-relations/relate.cuh"
 #else
 #include "../resident-regions/propagate.cuh"
@@ -73,7 +75,9 @@ __global__ void serve(Shared *queue, U *wide) {
         __syncthreads();
         if (state == 2)
             return;
-#ifdef LIVE_TYPES
+#ifdef LIVE_PROOFS
+        prove_batch(p, blockIdx.x % Groups, t);
+#elif defined(LIVE_TYPES)
         relate_batch(p, blockIdx.x % Groups, t);
 #else
         Graph g(p, p, p);
@@ -134,7 +138,7 @@ extern "C" void live_start() {
 }
 static std::atomic<unsigned long long> submitted{0};
 extern "C" void live_submit(U *data) {
-#ifdef LIVE_TYPES
+#if defined(LIVE_TYPES) || defined(LIVE_PROOFS)
     U width = (data[2] + Threads - 1) / Threads;
     size_t words = data[1];
     size_t inputs = data[0];
@@ -164,6 +168,10 @@ extern "C" void live_submit(U *data) {
     auto first = queue->boxes + slot * Groups;
     auto p = queue->arena[slot];
     memcpy(p, data, inputs * sizeof(U));
+#if defined(LIVE_PROOFS) || defined(LIVE_TYPES)
+    // An unwritten verdict must never look like a rejection or an old success.
+    memset(p + inputs, 0xff, words * sizeof(U));
+#endif
     for (U i = 0; i < count; i++)
         __atomic_store_n(&first[i].state, 1, __ATOMIC_RELEASE);
     for (U i = 0; i < count; i++) {
