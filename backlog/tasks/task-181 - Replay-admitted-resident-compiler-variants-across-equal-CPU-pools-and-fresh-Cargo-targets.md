@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-22T14:00:00Z'
+updated_date: '2026-12-22T14:03:00Z'
 labels:
   - research
   - wave20
@@ -13,6 +14,12 @@ labels:
   - journey
 dependencies:
   - TASK-175
+references:
+  - TASK-176
+  - TASK-177
+  - TASK-178
+  - TASK-179
+  - TASK-180
 priority: high
 ordinal: 184000
 ---
@@ -27,4 +34,6 @@ Use candidates/graph-bulk. Require recorded experimental outcomes from TASK-176 
 <!-- AC:BEGIN -->
 - [ ] #1 Use clean GX10 checkout, Nix and just. Pin tools and live worker identities, compare ordinary and matched discovery, effective CPU placement, load and memory pressure at one and eight targets. Include cold setup, warm latency, changed inputs, actual per-unit queue and kernel timelines, transfers and mapped access. Reproduce isolated failure and interruption controls with actual Cargo.
 - [ ] #2 Publish all unsupported workloads. Test runtime and quality separately. Apply original PRD thresholds to any proposed win. Distinguish host savings, batch makespan and attributable CUDA improvement. Keep integrated replay runnable after rejection of any experimental arm.
+- [ ] #3 Block scoring until five distinct recorded Hyp outcomes for TASK-176 through TASK-180 are verified, accepting documented rejections. Freeze variant choice, CPU equivalents and pressure policy before timing. Compute the critical-path ceiling by rescheduling with eligible work removed.
+- [ ] #4 Independently replay indexed b9b4747 without experimental sources or builds using a dedicated selector and isolated revision caches and output roots. Verify live identities, effective CPU sets and residency with the versioned placement probe. Retain raw launch and thread correlations, request mappings, timestamps and randomized order.
 <!-- AC:END -->

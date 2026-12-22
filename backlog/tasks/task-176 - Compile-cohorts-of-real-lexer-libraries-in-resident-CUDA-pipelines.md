@@ -4,6 +4,7 @@ title: Compile cohorts of real lexer libraries in resident CUDA pipelines
 status: To Do
 assignee: []
 created_date: '2026-12-22T14:00:00Z'
+updated_date: '2026-12-22T14:03:00Z'
 labels:
   - research
   - wave20
@@ -26,4 +27,6 @@ Use candidates/lexer-cohort. E-5405a85e measured 200 serialized lexer launches o
 <!-- AC:BEGIN -->
 - [ ] #1 On GX10, compile eight independent targets with different source edits and a bad sibling, as well as unchanged 1 and 8 target controls. Map launches and every grouped block range back to unique jobs. Validate closure, panic, allocations, retained linkage, imported products and executable output against serial and stock. Exercise slot reuse, request isolation and recovery.
 - [ ] #2 Compare original driver and schedules with matched CPU and stock under fixed CPU placement and memory pressure monitoring. Charge queue waits and setup. Report actual overlap, memory, launch and per-unit time, distinct requests per grid, and end-to-end cold and warm Cargo wall.
+- [ ] #3 Verify two distinct valid requests in a single grid and reject a corrupted range with unchanged counts. Drain partial groups when a peer stalls or fails. Cancel in flight, then reuse the slot after completion and independently validate peer and replacement. Blocks must never require an unscheduled peer for progress.
+- [ ] #4 Version the placement probe as a Nix/Just command exposing CPU set, widths and worker residency. Verify effective affinity of Cargo children and resident workers.
 <!-- AC:END -->
