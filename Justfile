@@ -677,6 +677,12 @@ original-program *args: whole-worker original-program-worker
 original-journey:
     bash candidates/lexer-replay/restore.sh original-journey
 
+# Relink real native objects with static and shared Rust runtimes on GX10.
+[group('benchmarks')]
+[positional-arguments]
+program-runtime replay:
+    python3 -Bu candidates/program-runtime/run.py "$1"
+
 # Restore a clean GX10 checkout and check native Cargo builds and edits.
 [group('benchmarks')]
 compiler-replay:
