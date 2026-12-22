@@ -69,16 +69,15 @@ def diagnose(folder, row):
     print(folder.name, groups[0])
 
 
-def incompatible_arm(folder):
-    dest = folder.parent / "incompatible"
+def invalid_advance_token(folder, output, case, before, after):
+    dest = folder.parent / case
     shutil.copytree(folder / "src", dest / "src")
     lib = dest / "src/lib.rs"
     text = lib.read_text()
-    before = "';' => Semi,"
     raw.require(text.count(before) == 1, lib)
-    lib.write_text(text.replace(before, "';' => true,"))
-    raw.launch("cpu-indexed", dest, 3, output=OUT, response=flow.SIZE)
-    for worker in (shared.OUT, OUT):
+    lib.write_text(text.replace(before, after))
+    raw.launch("cpu-indexed", dest, 3, output=output, response=flow.SIZE)
+    for worker in (shared.OUT, output):
         trial = dest / worker.name
         shutil.copytree(dest / "src", trial / "src")
         raw.launch("parallel", trial, 3, output=worker, response=flow.SIZE)
@@ -119,7 +118,9 @@ def compile_source(folder, case):
     if case != "broken":
         diagnose(folder, row)
     if case == "original":
-        row["incompatible"] = incompatible_arm(folder)
+        row["incompatible"] = invalid_advance_token(
+            folder, OUT, "incompatible", "';' => Semi,", "';' => true,"
+        )
     return row
 
 

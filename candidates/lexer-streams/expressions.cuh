@@ -223,7 +223,27 @@ DEVICE U tokenPath(U i) {
         return MachineSize;
     if (q.word(name, "self") && term(s, 1) == RowType)
         return path(i);
-    for (U k = i; j.parent[k]; k = j.parent[k]) {
+    U search = i;
+#ifdef PARALLEL_BINDINGS
+    U slot = g.jobs[owner].pc[i];
+    if (slot && slot != ~0u) {
+        U pat = slot / 4, field = slot % 4;
+        if (field && type(pat) == Triple) {
+            j.facts[i].def = q.at(node(pat).first + 1 + 2 * (field - 1));
+            emit(CopyValue, i, pat, 1, field - 1);
+            return field == 1 ? MachineSize : Bool;
+        }
+        if (!field && j.facts[pat].def) {
+            j.facts[i].def = j.facts[pat].def;
+            j.dest[i] = pat;
+            move(i, pat);
+            return type(pat);
+        }
+    }
+    if (!slot)
+        search = 0;
+#endif
+    for (U k = search; k && j.parent[k]; k = j.parent[k]) {
         U parent = j.parent[k];
         auto outer = node(parent);
         if (outer.op != BlockExpr && outer.op != WhileExpr && outer.op != ArmExpr)

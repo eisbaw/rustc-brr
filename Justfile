@@ -1325,3 +1325,15 @@ lexer-match-arms-worker:
 [group('benchmarks')]
 lexer-match-arms: lexer-shared-bodies-worker lexer-match-arms-worker
     python3 -Bu candidates/lexer-match-arms/experiment.py
+
+# Build the parallel lexical lookup worker and CPU control on GX10.
+[group('benchmarks')]
+lexer-local-bindings-worker:
+    mkdir -p runs/lexer-local-bindings
+    g++ -x c++ -std=c++17 -O3 -Wall -Wextra -Werror candidates/lexer-local-bindings/worker.cu -o runs/lexer-local-bindings/cpu
+    PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-local-bindings/worker.cu -o runs/lexer-local-bindings/gpu
+
+# Compare early parallel resolution with ordered lookup in the source compiler.
+[group('benchmarks')]
+lexer-local-bindings: lexer-shared-bodies-worker lexer-local-bindings-worker
+    python3 -Bu candidates/lexer-local-bindings/experiment.py

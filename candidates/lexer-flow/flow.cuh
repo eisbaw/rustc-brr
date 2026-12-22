@@ -683,6 +683,9 @@ DEVICE void lower(Resolve q, Module &g, Response &r, U b) {
 #ifdef CUDA_MODULE_INDEX
 #include "../lexer-module-index/index.cuh"
 #endif
+#ifdef PARALLEL_BINDINGS
+#include "../lexer-local-bindings/bindings.cuh"
+#endif
 __global__ void resolveCalls(const Source *s, Arena *a, Module *g, Response *r) {
     Resolve q{{{*s, *a}}};
     U b = blockIdx.x + 1;

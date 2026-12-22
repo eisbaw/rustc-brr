@@ -345,6 +345,9 @@ struct Split : graph::Pipeline {
             flow::indexModule<<<1, Lookup::Threads>>>(src, a, g);
 #endif
             flow::resolveCalls<<<MaxBodies, 64>>>(src, a, g, r);
+#ifdef PARALLEL_BINDINGS
+            flow::bindingSlots<<<MaxBodies, Tile>>>(src, a, g, r);
+#endif
 #ifdef MATCH_ARMS
             flow::matchBodies<<<MaxBodies, 32 * flow::ArmWarps>>>(src, a, g, r, diagnostic ? p->bodies : nullptr);
 #elif defined(SHARED_BODIES)

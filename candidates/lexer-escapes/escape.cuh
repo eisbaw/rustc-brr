@@ -47,6 +47,21 @@ DEVICE U errorArm(U i) {
     auto x = node(i);
     if (x.token != x.first + 2 || q.kind(x.first + 1) != Path)
         return 0;
+#ifdef PARALLEL_BINDINGS
+    // Resolution already checked the complete qualified spelling. Verify
+    // the module and the declared error type before accepting that variant.
+    U id = j.order[i];
+    if (id) {
+        auto &shape = g.types[(id - 1) / MaxVariants];
+        U tag = (id - 1) % MaxVariants;
+        if (!shape.error && !shape.fields && q.file(shape.name) == q.file(x.first) &&
+            q.at(shape.name) == errorDef) {
+            j.facts[i].def = q.at(shape.arm[tag].name);
+            emit(ConstantValue, i, tag);
+            return ErrorTag;
+        }
+    }
+#endif
     U ty = nominal(q, g.scope, x.first);
     if (!ty || q.at(ty - EnumBase) != errorDef)
         return 0;
