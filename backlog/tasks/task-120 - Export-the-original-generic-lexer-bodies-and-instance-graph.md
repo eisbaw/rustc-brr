@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-22T05:22:00Z'
-updated_date: '2026-12-22T06:09:00Z'
+updated_date: '2026-12-22T06:28:00Z'
 labels:
   - research
   - wave11
@@ -36,4 +36,6 @@ Use candidates/lexer-instances. Port original generic lowering and closure subst
 H-be62f22b. Compare explicit -Zverbose-internals mono rows, allocations, original MIR exports and substitutions. Pursue the device payload independently of the unfinished TASK-119 location mapping. Keep experimental output isolated until parity permits integration.
 
 H-be62f22b falsified by E-0a5c1a13. GX10 just lexer-instances exports 35 native templates and one scalar, three closure environments, 54 uses of 53 immutable strings, rejects five mutations, matches both native policies across 2193 threaded instructions and traces 16 concrete callbacks from both consumers. The CPU forwarders still publish only four changed bodies, missing 31 original bodies, and upstream client mono items disappear. Keep both ACs open. Remaining integration depends on TASK-119 location and place mapping. Restore original optimized MIR, allocation locations and generic publication before using this result for full coverage.
+
+E-0a5c1a13 control has no standalone optimized bodies, 35 in combined rlib. Require decoded original bodies, parents and specialization graph on separate isolated stock roundtrips. Exchange a compatible wrong parent or upstream metadata with identical .text.
 <!-- SECTION:NOTES:END -->

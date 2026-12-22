@@ -4,7 +4,7 @@ title: Derive and compare actual loan flow on the native module CFG
 status: In Progress
 assignee: []
 created_date: '2026-12-22T05:22:00Z'
-updated_date: '2026-12-22T05:54:00Z'
+updated_date: '2026-12-22T06:26:00Z'
 labels:
   - research
   - wave11
@@ -12,6 +12,7 @@ labels:
   - regions
 dependencies:
   - TASK-116
+  - TASK-125
 priority: high
 ordinal: 122000
 ---
@@ -36,4 +37,6 @@ H-f09ecba9. Establish a separate diagnostic reference from pinned rustc borrows.
 E-66d338e7 replays stock CFG, seeds, issuance, overwrites and invalidations separately. CPU and CUDA agree with all 12,128 stock entry/exit pairs. Omitting scope kills causes 3,805 and 3,823 mismatches. E-a7fa61a8 exposed an early lifetime end in the native HIR solver. E-ba4b4836 corrects receiver and parent demand. The unedited native typed replay now pairs 310 loan origins by span, mode and multiplicity, at all issuance checkpoints and 417 calls. Ten edits add 82 issues and 56 calls. All 623 switch outcomes per phase align, 220 swapped targets and one guard redirect rejected, 813/814 LIR outcomes raw, remaining edge infeasible. AC1 open. 77 repeated keys and 5,327 stock / 10,674 native locations outside issue/call comparison. No complete individual place or location mapping.
 
 E-46a2976a then E-f50cdbb6. Checks in the existing obligations kernel use native issued/demand fixed points and temporary region traversal for call operands, guard places, implicit and explicit reborrows and captures. Sixteen rejected submissions over eight bad cases, both policies. Primary ranges match E0499/E0502, E0596 and unnumbered lifetime escape at 2019..2216 (private status 10001). The typed compiler initially accepted illegal mutable access through a shared reference. Fixed and replayed the same input. Ten valid libraries executed from stock rustc. Warm original GPU resolved 5777 vs CPU 1582 us, typed 2797 vs CPU 1402 us. No measured latency win. Keep AC1 open and require full mapping before TASK-120 integration.
+
+TASK-125 supplies place and location identities for the remaining original AC1. Continue validation here with the complete switch, loan and edit controls. Keep the real device checks already exercised by AC2.
 <!-- SECTION:NOTES:END -->

@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-22T05:22:00Z'
-updated_date: '2026-12-22T06:24:00Z'
+updated_date: '2026-12-22T06:28:00Z'
 labels:
   - research
   - wave11
@@ -34,4 +34,8 @@ Planning only. Re-invoke phase2-backlog-snowball with PRD.md, TESTING.md, Hyp re
 
 <!-- SECTION:NOTES:BEGIN -->
 Plan from E-752b458f, E-89caea08 and E-0a5c1a13. Preserve stalled original gates and keep both WebAssembly tasks paused. Prioritize a wider native region, exact original ownership and true generic MIR.
+
+Proposed TASK-124 through TASK-128. Keep the full metadata integration in existing TASK-120 after TASK-119. E-752b458f shows the need to reduce the remaining critical path, including real consumer compilation, independent of those original coverage gates.
+
+Phase2 review. Architecture GO with pinned program metadata session and isolation, QA GO with real cleanup and per-edit invalidation checks, compiler ABI/tooling GO with per-CGU manifests and stale metadata swaps at equal native code. These checks are recorded in TASK-124 through TASK-127 and TASK-120. No change to admission for original coverage, TASK-073 deferred, TASK-061 and TASK-062 paused.
 <!-- SECTION:NOTES:END -->
