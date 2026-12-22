@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-22T05:22:00Z'
-updated_date: '2026-12-22T06:28:00Z'
+updated_date: '2026-12-22T07:32:00Z'
 labels:
   - research
   - wave11
@@ -14,6 +14,7 @@ labels:
 dependencies:
   - TASK-116
   - TASK-119
+  - TASK-130
 priority: high
 ordinal: 123000
 ---
@@ -38,4 +39,6 @@ H-be62f22b. Compare explicit -Zverbose-internals mono rows, allocations, origina
 H-be62f22b falsified by E-0a5c1a13. GX10 just lexer-instances exports 35 native templates and one scalar, three closure environments, 54 uses of 53 immutable strings, rejects five mutations, matches both native policies across 2193 threaded instructions and traces 16 concrete callbacks from both consumers. The CPU forwarders still publish only four changed bodies, missing 31 original bodies, and upstream client mono items disappear. Keep both ACs open. Remaining integration depends on TASK-119 location and place mapping. Restore original optimized MIR, allocation locations and generic publication before using this result for full coverage.
 
 E-0a5c1a13 control has no standalone optimized bodies, 35 in combined rlib. Require decoded original bodies, parents and specialization graph on separate isolated stock roundtrips. Exchange a compatible wrong parent or upstream metadata with identical .text.
+
+After E-d45d2ab8 and E-bdf4cc47, use TASK-130 for the actual device MIR before integration. Distinguish the 35 optimized exports from EOF. Original generic execution and metadata verification remain prerequisites for original coverage.
 <!-- SECTION:NOTES:END -->

@@ -4,6 +4,7 @@ title: Audit original MIR and concurrent Cargo outcomes
 status: To Do
 assignee: []
 created_date: '2026-12-22T07:31:00Z'
+updated_date: '2026-12-22T07:32:00Z'
 labels:
   - research
   - wave13
@@ -26,4 +27,5 @@ Reconcile completed wave 13 candidates before widening coverage. Use independent
 <!-- AC:BEGIN -->
 - [ ] #1 Check crossing of request or library identities and equal-shape MIR substitutions, missing rejection and isolated recovery. Replay a relevant sanitizer on the new schedule. Reconcile actual Cargo ownership and errors against stock.
 - [ ] #2 Obtain independent architecture and QA review, repair reproduced defects and verify Hyp artifact hashes, task graph and documentation.
+- [ ] #3 Recompute paired medians and overlap from raw intervals. Verify startup, generated runtime and timing control boundaries.
 <!-- AC:END -->
