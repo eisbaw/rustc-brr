@@ -481,3 +481,8 @@ stock-graph: whole-worker source-flat-worker
 [group('benchmarks')]
 lexer-mir:
     python3 -Bu candidates/lexer-mir/run.py
+
+# Execute the CUDA-compiled unescape_char call graph against stock Rust on GX10.
+[group('benchmarks')]
+lexer-native:
+    python3 -Bu candidates/lexer-native/run.py

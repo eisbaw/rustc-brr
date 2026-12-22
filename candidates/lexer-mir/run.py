@@ -53,6 +53,10 @@ def profile(root, path, expected):
         root / "gpu", path, out, "1"])
     trace = verify.Module(out)
     require(expected.payload == trace.payload, "lowering changed in profile")
+    return check_profile(root, path, out.stat().st_size, ["mirrorSites", "resolvePlaces", "lowerBodies"])
+
+
+def check_profile(root, path, terminal_bytes, names):
     with sqlite3.connect(f"file:{root}/device.sqlite?mode=ro", uri=True) as db:
         ops = db.execute("""
             SELECT value,gridX,blockX,k.start,k.end,k.contextId,k.streamId,k.correlationId
@@ -62,10 +66,9 @@ def profile(root, path, expected):
         api = db.execute("""
             SELECT value,start,end,correlationId FROM CUPTI_ACTIVITY_KIND_RUNTIME
             JOIN StringIds ON nameId=id ORDER BY start""").fetchall()
-    require([k[0] for k in ops] == ["mirrorSites", "resolvePlaces", "lowerBodies"]
-            and len({k[5:7] for k in ops}) == 1, ops)
-    require(copies[0][:2] == (1, path.stat().st_size) and copies[0][3] <= ops[0][3], copies)
-    require(len(copies) == 2 and copies[1][:2] == (2, out.stat().st_size)
+    require([k[0] for k in ops] == names and len({k[5:7] for k in ops}) == 1, ops)
+    require(len(copies) == 2 and copies[0][:2] == (1, path.stat().st_size)
+            and copies[0][3] <= ops[0][3] and copies[1][:2] == (2, terminal_bytes)
             and copies[1][2] >= ops[-1][4], copies)
     launch, = [r for r in api if r[3] == ops[-1][-1]]
     require(all(t >= launch[1] for n, t, _, _ in api if "Synchronize" in n), "intermediate sync")
