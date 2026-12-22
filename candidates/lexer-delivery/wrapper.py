@@ -42,15 +42,18 @@ def adapter_source(source, entry, callback=None):
             + template.replace("GPU_ENTRY", entry).replace("VISIBILITY", visibility))
 
 
-def command(folder, receipt, tag, argv, extra=None):
+def command(folder, receipt, tag, argv, extra=None, *, driver=None):
     """Retain the precise invocation and time even for a rejected request."""
     cmd = list(map(str, argv))
     receipt["commands"][tag] = cmd
     if extra:
         receipt["env"][tag] = extra
     begin = CLOCK()
-    proc = subprocess.run(cmd, env={**os.environ, **(extra or {})}, capture_output=True,
-                          close_fds=False, timeout=60)
+    if driver is not None:
+        proc = driver.invoke(folder, receipt, tag, cmd, extra)
+    else:
+        proc = subprocess.run(cmd, env={**os.environ, **(extra or {})}, capture_output=True,
+                              close_fds=False, timeout=60)
     end = CLOCK()
     receipt[tag + "_ns"] = end - begin
     if tag == "worker":
@@ -58,7 +61,8 @@ def command(folder, receipt, tag, argv, extra=None):
     (folder / (tag + ".err")).write_bytes(proc.stderr)
     (folder / (tag + ".out")).write_bytes(proc.stdout)
     if proc.returncode:
-        sys.stderr.buffer.write(proc.stderr)
+        if driver is None:
+            sys.stderr.buffer.write(proc.stderr)
         raise RuntimeError(f"{tag} failed ({proc.returncode}) in {folder}")
     return proc
 
@@ -73,7 +77,8 @@ def project(folder, config, args, receipt):
     emit, = [a for a in args if a.startswith("--emit=")]
     require(set(emit[7:].split(",")) == {"dep-info", "metadata", "link"}, emit)
     flags[flags.index(emit)] = "--emit=metadata"
-    qin = folder / "input.qin"
+    driver = config.get("driver")
+    qin = driver.image if driver is not None else folder / "input.qin"
     require(not qin.exists(), f"existing projection {qin}")
     extra = dict(RUSTC_GPU_QUERY_INPUT=str(qin), RUSTC_GPU_QUERY_IMPORT="unicode_xid",
                  RUSTC_GPU_SOURCE_ABI=config["pin"], RUSTC_GPU_QUERY_JOINT="1",
@@ -81,7 +86,7 @@ def project(folder, config, args, receipt):
     fault = config.get("fault")
     if fault in ("host", "mir", "loan", "thir", "mono"):
         extra["RUSTC_GPU_QUERY_FAULT"] = fault
-    command(folder, receipt, "pack", [config["fork"], *flags, "--sysroot", config["sysroot"]], extra)
+    command(folder, receipt, "pack", [config["fork"], *flags, "--sysroot", config["sysroot"]], extra, driver=driver)
     require("RUSTC_GPU_QUERY_FAULT" not in extra, "provider fault did not reject request")
     require(not any(projection.iterdir()), "unexpected host output from guarded fork")
     image = qin.read_bytes()
@@ -101,18 +106,21 @@ def compile_native(folder, config, qin, receipt):
     receipt.update(nonce=nonce, entry=entry, member=obj.name)
     proc = command(folder, receipt, "worker", [config["worker"], qin, obj, 1],
                    dict(LEXER_NONCE=nonce, LEXER_XID_LOW=str(low),
-                        LEXER_XID_HIGH=str(high), LEXER_XID_SVH=svh))
+                        LEXER_XID_HIGH=str(high), LEXER_XID_SVH=svh), driver=config.get("driver"))
     result = json.loads(proc.stdout)
     require(result["error"] == 0 and result["upload_bytes"] == qin.stat().st_size
             and result["output_bytes"] == obj.stat().st_size and len(result["samples_us"]) == 1
             and len(set(result["bodies"])) == count, result)
+    if config.get("fault") == "crossed":
+        shutil.copyfile(Path(config["stale"]) / obj.name, obj)
     native = obj.read_bytes()
     require(native.startswith(b"\x7fELF\x02\x01") and native[16:20] == b"\x01\0\xb7\0",
             "expected AArch64 relocatable ELF")
     symbols = command(folder, receipt, "worker-symbols", ["nm", "-g", obj]).stdout.decode().splitlines()
     exports = [line.split()[-1] for line in symbols if " T " in line]
     require(entry in exports and receipt.get("callback", entry) in exports
-            and len(set(exports)) == len(exports) == count, symbols)
+            and len(set(exports)) == len(exports) == count, ("wrong native response", symbols))
+    require(config.get("fault") != "crossed", "response substitution went undetected")
     receipt["native_sha256"] = sha(native)
     return obj, native
 
@@ -171,7 +179,7 @@ def deliver(folder, config, args, receipt):
     flags[flags.index(src)] = adapter
     out = Path(args[args.index("--out-dir") + 1])
     flags[flags.index("--out-dir") + 1] = stage
-    encoded = command(folder, receipt, "encode", [config["stock"], *flags])
+    encoded = command(folder, receipt, "encode", [config["stock"], *flags], driver=config.get("driver"))
     rmeta, = stage.glob("lib*.rmeta")
     rlib, = stage.glob("lib*.rlib")
     deps, = stage.glob("*.d")
@@ -188,7 +196,7 @@ def deliver(folder, config, args, receipt):
     for path in (rlib, rmeta, deps):
         shutil.copyfile(path, out / path.name)
     # Delay Cargo's artifact notifications until all checked files exist.
-    sys.stderr.buffer.write(encoded.stderr.replace(os.fsencode(stage), os.fsencode(out)))
+    return encoded.stderr.replace(os.fsencode(stage), os.fsencode(out))
 
 
 def main(stock, *args):
@@ -205,7 +213,7 @@ def main(stock, *args):
         os.execv(stock, [stock, *args])
     receipt = dict(commands={}, env={}, published=False)
     try:
-        deliver(folder, config, args, receipt)
+        sys.stderr.buffer.write(deliver(folder, config, args, receipt))
         receipt["published"] = True
     finally:
         receipt["total_ns"] = CLOCK() - begin

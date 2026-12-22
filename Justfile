@@ -526,3 +526,8 @@ lexer-iterator:
 [group('benchmarks')]
 iterator-cargo:
     python3 -Bu candidates/iterator-cargo/run.py
+
+# Measure Cargo builds reusing rustc driver sessions and a native iterator service.
+[group('benchmarks')]
+iterator-driver:
+    python3 -Bu candidates/iterator-driver/run.py

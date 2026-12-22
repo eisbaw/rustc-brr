@@ -95,10 +95,14 @@ def build(root, config, mode, tag, *, target=None, shared=None, fault=None, stal
     if mode == "disabled":
         env["RUSTC"] = str(FORK)
     if native:
-        worker = DELIVERY / "client.py" if shared else root / "single" / mode
+        driver = config.get("driver_socket")
+        worker = (root / "shared" / mode if driver else
+                  DELIVERY / "client.py" if shared else root / "single" / mode)
         write(d / "config.json", dict(config, worker=worker, fault=fault, stale=stale))
         env.update(RUSTC_WRAPPER=str(DELIVERY / "wrapper.py"), DELIVERY_ATTEMPT=str(d))
-        if shared:
+        if driver:
+            env.update(RUSTC_WRAPPER=str(config["driver_client"]), ITERATOR_SOCKET=driver)
+        elif shared:
             env["TOKEN_SOCKET"] = shared
     project = config.get("project", root / "project")
     begin = time.monotonic_ns()
@@ -119,9 +123,9 @@ def build(root, config, mode, tag, *, target=None, shared=None, fault=None, stal
         check_dispatch(d / (name + ".dispatch"))
     deps = target / "release/deps"
     physical = int((d / "worker.out").exists())
-    row = dict(mode=mode, shared=bool(shared), wall_ns=end - begin, start_ns=begin, end_ns=end,
+    row = dict(mode=mode, shared=bool(shared or config.get("driver_socket") and native), wall_ns=end - begin, start_ns=begin, end_ns=end,
                exit=run.returncode, built=built, requests=physical, fault=fault, tag=tag)
-    require(physical == int("rustc_lexer" in sent and fault not in ("mir", "dependency")), row)
+    require(physical == int("rustc_lexer" in sent and fault not in ("mir", "dependency", "stale-service")), row)
     exe = target / "release" / PACKAGE
     if fault:
         require(not list(deps.glob("librustc_lexer-*")) and not exe.exists(), "fault published outputs")
@@ -181,7 +185,7 @@ def freshness(root, config, report):
     write(root / "progress.json", report)
 
 
-def journey(root, config, report):
+def edit_path(root, config, report, initial_text):
     # A separate path copy keeps registry bytes immutable. Cargo sees
     # the exact same library and executable paths throughout this edit.
     lib, _ = stock_graph.journey.prepare(root / "path")
@@ -194,7 +198,7 @@ def journey(root, config, report):
         targets[mode] = root / "targets" / tag
         rows[tag] = build(root, config, mode, tag)
     original = rows["path-gpu"]["text"]
-    require(original == report["cold"][1]["gpu"]["text"], "registry vs path object drift")
+    require(original == initial_text, "registry vs path object drift")
     closure = ("if input.is_empty() {", "if input.len() <= 1 {")
     visibility = ("pub fn tokenize(", "pub(crate) fn tokenize(")
     for step, patch in (("edit", closure), ("revert", closure[::-1]),
@@ -227,6 +231,13 @@ def journey(root, config, report):
         tag = "repair-noop-" + mode
         row = rows[tag] = build(root, config, mode, tag, changed=set(), target=target)
         require(row["binary"] == rows["repair-" + mode]["binary"], tag)
+    require(lib.read_bytes() == pristine, "failed to restore stock lexer")
+    return config
+
+
+def journey(root, config, report):
+    config = edit_path(root, config, report, report["cold"][1]["gpu"]["text"])
+    lib, rows = config["lib"], report["journey"]
     # Exercise refusal without publishing anything from a failed session.
     previous = root / "attempts/path-gpu"
     for fault, message in (("stale-native", "stale-native archive member differs"),
@@ -235,7 +246,6 @@ def journey(root, config, report):
                            ("mir", "forbidden host query mir_built")):
         rows[fault] = build(root, config, "gpu", fault, changed={"unicode_xid", "bench_input"},
                             error=message, fault=fault, stale=previous)
-    require(lib.read_bytes() == pristine, "bound probe requires the original stock lexer")
     delivery.tokens.replace(lib, "Iterator<Item = Token> + '_", "Iterator<Item = Token> + 'static")
     for mode, error in (("stock", "lifetime may not live long enough"), ("gpu", "worker failed")):
         tag = "bound-" + mode
