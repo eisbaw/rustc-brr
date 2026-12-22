@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - codex
 created_date: '2026-12-22T15:57:00Z'
-updated_date: '2026-12-22T21:44:00Z'
+updated_date: '2026-12-22T21:53:00Z'
 labels:
   - research
   - wave21
@@ -62,4 +62,6 @@ H-ddc1de7a / E-ac1a8905 and H-47725e57 / E-96d855ee. Raw source now reaches 55 o
 72dcdb04 H-07d89a07 E-5ce22a73. Device-wide name index and parallel enum layout preserve all measured results including original E-05110bb9 response. 1867.745 to 1705.769 us paired GPU medians, 8.62% median paired savings. Below 10%, CPU scan 518.080 us. GPU body pass 618 us, dependency and object offsets 128 us. Coverage unchanged.
 
 ec3ba855 H-e0883d74 E-46c7dde4. Warp dependency masks cut graph offsets from 127.520 to 7.520 us, paired warm raw GPU source compilation 1705.904 to 1597.697 us, median paired savings 6.42%. CPU 520.896 us. Same 65 original, 65 edited and 58 broken owners. Remaining nine in raw and cooked string callbacks.
+
+59cdb4d4 H-6392a734 E-e6b43313. 74/74 emitted and linked including callbacks for all string APIs. 562 original and 580 edited callback events agreed with stock, exact 57096/57224 linked bytes after two Unicode relocations. Negative digit case retains 67. CUDA 1449.377 us vs 528.840 CPU. AC1 remains open for all expression, closure, loan and substitution checks, new owner, public type and callback-specific rejection.
 <!-- SECTION:NOTES:END -->
