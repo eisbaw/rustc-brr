@@ -1272,3 +1272,15 @@ lexer-warp-dependencies-worker:
 [group('benchmarks')]
 lexer-warp-dependencies: lexer-module-index-worker lexer-warp-dependencies-worker
     python3 -Bu candidates/lexer-warp-dependencies/experiment.py
+
+# Build GPU and CPU string callback workers on GX10.
+[group('benchmarks')]
+lexer-string-callbacks-worker:
+    mkdir -p runs/lexer-string-callbacks
+    g++ -x c++ -std=c++17 -O3 -Wall -Wextra -Werror candidates/lexer-string-callbacks/worker.cu -o runs/lexer-string-callbacks/cpu
+    PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-string-callbacks/worker.cu -o runs/lexer-string-callbacks/gpu
+
+# Check generated Rust string callbacks against stock on GX10.
+[group('benchmarks')]
+lexer-string-callbacks: lexer-string-callbacks-worker
+    python3 -Bu candidates/lexer-string-callbacks/experiment.py

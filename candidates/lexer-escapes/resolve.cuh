@@ -36,7 +36,7 @@ DEVICE U escapeTarget(Resolve q, Module &g, Response &r, U b, Job &j, Expr x) {
         if (x.op == MethodCall) {
             if (f.kind != Method || c.error || c.bound || c.arity != 1 || c.count != 2 ||
                 term(c, 0) != SumType || term(c, 1) != Bool || s.count < 4 ||
-                c.types[0].origin != s.types[s.count - 4].origin)
+                c.types[0].origin != s.types[s.bound == 6 ? 2 : s.count - 4].origin)
                 continue;
         } else if (f.kind != Function)
             continue;

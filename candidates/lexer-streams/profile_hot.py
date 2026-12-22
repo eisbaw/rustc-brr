@@ -15,6 +15,53 @@ def union(spans):
     return total
 
 
+def whole_text(raw, folder, owners, addresses, device, loads, exe, base):
+    """Reconstruct the only two external BL relocations in the frozen lexer."""
+    expected = bytearray(device)
+    relocs = subprocess.check_output(["readelf", "-rW", folder / "native.o"], text=True)
+    targets = {"front_xid_start", "front_xid_continue"}
+    for line in relocs.splitlines():
+        if "R_AARCH64_" not in line:
+            continue
+        offset, _, kind, _, name, sign, addend = line.split()
+        raw.require(
+            kind == "R_AARCH64_CALL26"
+            and name in targets
+            and (sign, addend) == ("+", "0"),
+            line,
+        )
+        targets.remove(name)
+        offset = int(offset, 16)
+        delta = addresses[name][0] - (base + offset)
+        raw.require(
+            0 <= offset < len(device)
+            and offset % 4 == delta % 4 == 0
+            and -(1 << 27) <= delta < (1 << 27)
+            and struct.unpack_from("<I", device, offset)[0] >> 26 == 0b100101,
+            line,
+        )
+        struct.pack_into(
+            "<I", expected, offset, 0x94000000 | ((delta // 4) & 0x3FFFFFF)
+        )
+    raw.require(not targets, targets)
+    at = 0
+    for i, b in enumerate(owners, 1):
+        addr, size = addresses[f"raw_{i:03}"]
+        raw.require(
+            b["symbol"]
+            and size == b["words"] * 4 > 0
+            and addr - base == b["word"] * 4 == at,
+            b["path"],
+        )
+        at += size
+    raw.require(at == len(device), at)
+    (pos,) = [
+        off + base - lo for lo, hi, off in loads if lo <= base and base + at <= hi
+    ]
+    raw.require(exe[pos : pos + at] == expected, "linked module text drift")
+    return dict(owners=len(owners), bytes=at, sha256=raw.sha(bytes(expected)))
+
+
 def linked(raw, folder, row):
     """Check all direct calls, then compare linked symbol bytes with the device ELF."""
     product = json.loads((folder / "product.json").read_text())
@@ -39,7 +86,7 @@ def linked(raw, folder, row):
         ["nm", "-S", "--defined-only", folder / "probe"], text=True
     )
     for line in lines.splitlines():
-        if " raw_" in line:
+        if " raw_" in line or (row.get("whole_module") and " front_xid_" in line):
             address, size, kind, name = line.split()
             raw.require(kind == "T" and name not in addresses, line)
             addresses[name] = (int(address, 16), int(size, 16))
@@ -71,6 +118,10 @@ def linked(raw, folder, row):
         raw.require(n == 4 * b["words"] and code == device[start : start + n], name)
         result[name] = dict(address=addr, bytes=n, sha256=raw.sha(code))
     raw.require(len(bases) == 1, "direct call offsets changed")
+    if row.get("whole_module"):
+        row["linked_module"] = whole_text(
+            raw, folder, owners, addresses, device, loads, exe, bases.pop()
+        )
     return result
 
 

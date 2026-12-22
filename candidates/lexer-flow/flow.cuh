@@ -32,6 +32,9 @@ struct Overloads {
 #include "../lexer-escapes/resolve.cuh"
 #ifdef RAW_LITERALS
 #include "../lexer-literal-results/resolve.cuh"
+#ifdef RAW_STRINGS
+#include "../lexer-string-callbacks/resolve.cuh"
+#endif
 #endif
 #endif
 DEVICE bool candidate(Resolve q, Module &g, Response &r, U b) {
@@ -40,6 +43,10 @@ DEVICE bool candidate(Resolve q, Module &g, Response &r, U b) {
         return false;
     auto &j = g.jobs[b];
 #ifdef RAW_ESCAPES
+#ifdef RAW_STRINGS
+    if (stringOwner(q, r, j, b))
+        return true;
+#endif
 #ifdef RAW_LITERALS
     if (literalOwner(q, r, j, b))
         return true;
@@ -627,6 +634,10 @@ struct Builder {
             j.sig.input = Environment;
         else if (term(s, 1) == StringSlice)
             j.sig.input = StringSlice;
+#ifdef RAW_STRINGS
+        if (role != None)
+            j.sig.input = role == Skip ? U(BorrowChars) : role == Adapter ? U(CallbackAdapter) : U(Callback);
+#endif
 #endif
         return true;
     }

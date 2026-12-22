@@ -9,6 +9,10 @@ enum ValueType : U { Pair = 34, Triple, RecordValue };
 #include "../lexer-escapes/escape.cuh"
 #endif
 DEVICE U width(U t) {
+#ifdef RAW_STRINGS
+    if (role != None && (t == RangeType || t == ByteView || t == Position))
+        return 2;
+#endif
 #ifdef RAW_LITERALS
     if (t == CharOutcome || t == ByteOutcome)
         return 3;
@@ -403,7 +407,11 @@ DEVICE U tokenPattern(U i) {
             miss(arm, test, 0, lo, hi);
         }
 #ifdef RAW_ESCAPES
-        else if (result == ScanResult && t == x.last && q.kind(t) == Name && !guard && !next(arm) &&
+        else if ((result == ScanResult
+#ifdef RAW_STRINGS
+                  || role == Scanner
+#endif
+                  ) && t == x.last && q.kind(t) == Name && !guard && !next(arm) &&
                  !bind) {
             bind = t;
             j.dest[parent] = 3;

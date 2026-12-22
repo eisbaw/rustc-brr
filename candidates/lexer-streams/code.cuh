@@ -29,10 +29,21 @@ enum Extended : U {
     EmptySlice,
     LastField,
     SliceFrom,
+#ifdef RAW_STRINGS
+    PrepareCallback,
+    InvokeCallback,
+    LocalNext,
+    ByteAt,
+    Increment,
+    Utf8Width,
+#endif
 #endif
 };
 #ifdef RAW_ITERATOR
 static constexpr U FunctionAddress = 4;
+#ifdef RAW_STRINGS
+static constexpr U WithScalar = 5;
+#endif
 #endif
 DEVICE U offset(U i, U part = 0) { return 8 * i + part; }
 DEVICE void read(U reg, U i, U part = 0) { put(0xf94003e0 | (offset(i, part) << 10) | reg); }
@@ -63,11 +74,14 @@ DEVICE void instruction(U i) {
     auto x = j.ir[i];
     U d = x.dst, a = x.a, b = x.b;
     switch (x.op) {
+#ifdef RAW_STRINGS
+#include "../lexer-string-callbacks/emit.cuh"
+#endif
 #ifdef RAW_LITERALS
     case FrameField:
         read(3, 0);
         put(0xf9400060 | (a << 10)); // ldr x0,[x3,#8*a]
-        save(0, d);
+        save(0, d, b);
         break;
     case SetField:
         read(0, a, b);
@@ -108,6 +122,11 @@ DEVICE void instruction(U i) {
                 // The record constructor writes only its active fields.
                 for (U k = 0; k < 7; ++k)
                     save(31, d, k);
+#ifdef RAW_STRINGS
+            } else if (b == WithScalar) {
+                address(0, a);
+                read(1, x.next);
+#endif
             } else if (b == 3)
                 address(0, a);
             else {

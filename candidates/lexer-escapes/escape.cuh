@@ -13,11 +13,18 @@ enum EscapeType : U {
 U modeDef = 0, errorDef = 0;
 #ifdef RAW_LITERALS
 #include "../lexer-literal-results/literals.cuh"
+#ifdef RAW_STRINGS
+#include "../lexer-string-callbacks/strings.cuh"
+#endif
 #endif
 DEVICE bool escapeSignature() {
     auto &body = q.a.out.body[owner];
     bool child = body.kind == Closure;
     auto &sig = r.signatures[child ? body.parent : owner];
+#ifdef RAW_STRINGS
+    if (callbackContract(sig) || skipContract(sig))
+        return stringSignature(sig, child);
+#endif
 #ifdef RAW_LITERALS
     if (singleLiteral(sig) || byteCast(sig))
         return literalSignature();
@@ -191,6 +198,10 @@ DEVICE U escapeCall(U i) {
     return 0;
 }
 DEVICE U escapeExpr(U i) {
+#ifdef RAW_STRINGS
+    if (role != None)
+        return stringExpr(i);
+#endif
 #ifdef RAW_LITERALS
     if (result == U8)
         return castExpr(i);

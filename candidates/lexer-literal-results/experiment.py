@@ -33,12 +33,12 @@ def source(root, case):
     return folder
 
 
-def compile_source(folder, case, *, output=OUT):
+def compile_source(folder, case, *, output=OUT, methods=()):
     row = escapes.compile_source(
         folder,
         case,
         output=output,
-        methods=(CHAR, BYTE, CAST, CHAR + CLOSURE, BYTE + CLOSURE),
+        methods=(CHAR, BYTE, CAST, CHAR + CLOSURE, BYTE + CLOSURE, *methods),
     )
     calls = row["calls"]
     raw.require(
@@ -51,7 +51,7 @@ def compile_source(folder, case, *, output=OUT):
     return row
 
 
-def compare(folder, row, xid):
+def compare(folder, row, xid, *, string_probe=""):
     if folder.name == "broken":
         return escapes.compare(folder, row, xid)
     probe = (
@@ -60,6 +60,12 @@ def compare(folder, row, xid):
         .replace("SYMBOL_char", row["bindings"][CHAR])
         .replace("SYMBOL_byte", row["bindings"][BYTE])
     )
+    if string_probe:
+        entry = "fn check_literals() {"
+        raw.require(probe.count(entry) == 1, entry)
+        probe = (
+            probe.replace(entry, entry + "\n    check_strings();") + "\n" + string_probe
+        )
     fixtures = escapes.compare(folder, row, xid, literal_probe=probe)
     calls, char, byte = map(int, (folder / "literal.report").read_text().split())
     raw.require(
