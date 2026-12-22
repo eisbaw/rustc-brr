@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-22T16:42:00Z'
+updated_date: '2026-12-22T16:52:00Z'
 labels:
   - wave5
   - research
@@ -41,4 +41,6 @@ Deferred by the explicit TASK-069 and TASK-078 correctness branch. E-0dbf5144 ne
 E-99809429 is a successful Cargo delivery of original lexer metadata. TASK-067 still has extra instances and TASK-115 needs complete row/ABI closure. TASK-069 remains pending upstream parity. Keep the original admission conditions.
 
 E-26d59ad0 pinned release profiles on GX10 show 581.639 ms type or trait query union and 246.642 ms borrow in itertools (1190 ms), 642.990 and 348.495 ms in serde_core (1560 ms). LLVM 13.242 / 15.736 ms. Nested query costs overlap. E-66c888d8 proves the existing lexer CUDA replacement only. Generic stock parity remains open.
+
+H-aeb8a9f2 E-671ca26a and E-e75b15ce. Profile-driven native experiment in candidates/resident-generics at 6aa14270. Batch all 3915 bodies from guarded pre-typeck inputs for the original lexer, itertools and serde_core together on GX10. After correcting the pilot’s 88 contextual coercion errors, 17265/64756 expression type shapes match, 47491 unresolved. Includes 5286/23848 itertools. Exact assignment error site on invalid fixture. Warm 871.649 us including transfers vs 939.464 us early convergence CPU. CUDA setup 195.893 ms and three host projection launches cost 409.314 ms. No full inference, instantiation, ownership or Cargo replacement. Preserve TASK-069 admission for the full compiler. Complete method selection, obligations, substitutions and contextual coercions before treating any partial shape as a type checking answer.
 <!-- SECTION:NOTES:END -->
