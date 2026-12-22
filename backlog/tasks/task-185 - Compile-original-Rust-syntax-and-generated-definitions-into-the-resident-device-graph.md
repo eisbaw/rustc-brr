@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - codex
 created_date: '2026-12-22T15:57:00Z'
-updated_date: '2026-12-22T16:23:00Z'
+updated_date: '2026-12-22T17:03:00Z'
 labels:
   - research
   - wave21
@@ -44,4 +44,6 @@ Use a separate lexer-source-graph candidate to parse nominal types, resolve nest
 H-e2d7aadc E-e92ef450 supports generated-body subset. See first failed oracle E-d8a5707d. GX10 Nix just lexer-source-graph at 646a0f9. Reached 30/74 original bodies from bytes including all 21 generated definitions, 36/80 on a new payload enum. Six invalid sources matched primary locations. All native and candidate hashes verified. CPU indexed 0.402 ms vs GPU 1.218 ms. Device expansion 0.564 ms. E-4c7817c5 full projected lexer path has different work including 16.99 ms projection and 9.62 ms encoding on host. No speedup claim. Private packed caller handles validated active enum payloads, with trusted buffer sizes. Only direct local reference escape tested. Keep AC1 open. 43 unsupported signatures beginning Token::new at lib.rs 1502 plus byte_from_char. All original bodies have trees but this is not structural HIR parity for blocked functions. Require independent unmodified macros, guards, canonical desugaring, captures, complete substitutions, loans, original ABI and metadata. No closure of TASK-171 or TASK-178.
 
 H-74e76782 E-b9127b53 2800720c9 passes 46 explicit original declarations and 31/74 bodies. Fresh constructor, callback and invalid edits. Native packed Token construction with 284 original comparisons to a public stock literal. Warm CPU 0.406 ms GPU 1.254 ms. 62.7% of traced kernel time uses one thread per block including expansion 0.556 ms. AC1 remains open. Feed resolved types to executable lowering for 42 bodies starting at strip_shebang and handle byte_from_char, closures, macro and borrow parity.
+
+H-cdd7cee6 E-34d6e775, 02dbd855e. From raw Rust through device typed expressions, private IR and AArch64: strip_shebang and every original cursor method including UTF-8 bump, Option residual, mutable place updates and the nth_char to chars call. 39/74 original bodies, 437 comparisons across the new bodies for each of 14 valid variants. Seven invalid inputs retained. Warm CPU 409 us vs CUDA 1255 us. Expansion 558 us. Keep AC1 open. Trusted private ABI. Next source rejection first_token depends on advance_token, 34 unsupported and one unbound byte_from_char. Still need original borrow, closure and method-substitution parity, not only tested cursor loans or signatures.
 <!-- SECTION:NOTES:END -->
