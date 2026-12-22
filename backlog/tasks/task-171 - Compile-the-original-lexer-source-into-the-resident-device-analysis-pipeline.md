@@ -4,7 +4,7 @@ title: Compile the original lexer source into the resident device analysis pipel
 status: In Progress
 assignee: []
 created_date: '2026-12-22T12:32:00Z'
-updated_date: '2026-12-22T13:17:00Z'
+updated_date: '2026-12-22T15:16:00Z'
 labels:
   - research
   - wave19
@@ -39,4 +39,6 @@ H-16a2ee2e F-0db347d8. Starting from a byte-only source request on GX10. Use a s
 E-78e7a5e1 falsifies H-16a2ee2e for this candidate. Reproduce in a pinned GX10 tree with just lexer-source. Only three fixed-order raw files, offsets, release cfg and built-in syntax/derive rules. No dependency or query packets. One upload 28152 B and one reply 23664 B. Stock comparison only after workers exit. 4847 tokens and 74/74 original owners matched by path and span, valid edits match stock incl new closure (76) and derive edit (73). CPU and GPU agree bytewise on all 10 inputs. Diagnostic positions agree on E0499/E0502/E0433. Missing Clone reported 16 bytes earlier than E0277.
 First missing input is the expanded resolved expression tree for inference. Raw typed 0, blocked 74, no GPU metadata, executable or caller. TASK-067, TASK-115 and TASK-149 unchanged, all 35 optimized MIR bodies and 66 attribute values unavailable from raw path. Original projection remains required. Keep AC1/2 open through actual compilation and publication.
 Three groups after warmup. Terminal warm service us CUDA 2208.781 vs parallel CUDA 382.719, indexed one-core CPU 275.536. Implementation numbering 1348 to 16.6 us. Remaining delimiter and lookup kernels 136 and 80 us. Source read and CUDA startup (~192ms) separate. Python renders names and compares stock after timing. This is a source inventory experiment only.
+
+TASK-178 E-cb605b18 extends raw source beyond inventory. The source worker now types and emits 11 original scalar bodies on GX10. First missing expansion is TokenKind Clone. 63 original bodies remain blocked and stock still supplies the test adapter and UnicodeXID implementation. Keep the full pipeline gates open.
 <!-- SECTION:NOTES:END -->
