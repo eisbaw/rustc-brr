@@ -1,5 +1,5 @@
 #pragma once
-#include "../iterator-fused/compiler.cuh"
+#include "../iterator-batch/requests.cuh"
 
 namespace derives {
 using namespace token;

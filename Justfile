@@ -571,3 +571,8 @@ lexer-derives:
 [group('benchmarks')]
 lexer-callbacks:
     python3 -Bu candidates/lexer-callbacks/run.py
+
+# Compile the typed lexer in one native submission and unwind across callbacks.
+[group('benchmarks')]
+lexer-module:
+    python3 -Bu candidates/lexer-module/run.py

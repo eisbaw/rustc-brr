@@ -224,7 +224,7 @@ def phase_check(graph, f, code, ref, phase):
         if op.op == CALL and op.site in where:
             row = where[op.site]
             compare("call", op.site, graph[pc], row["successors"])
-            if row["cleanup"] != "resume" or code[op.unwind].op != RESUME:
+            if row["cleanup"] not in ("resume", "continue") or code[op.unwind].op != RESUME:
                 differences.append(dict(kind="cleanup", site=op.site))
         if op.op == BRANCH:
             options = switches[ref["spans"].get(op.a)]
@@ -394,7 +394,10 @@ def values(q, code, ref, variants):
     for phase in PHASES:
         if phase in ref:
             count = ref[phase]["counts"]
-            check(not count["drop"] and count["cleanup"] == count["resume"] == int(bool(ref["calls"])),
+            direct = count["unwind_continue"]
+            check(not direct or (phase == "ElaborateDrops" and direct == len(ref["calls"])), count)
+            cleanup = int(bool(ref["calls"]) and not direct)
+            check(not count["drop"] and count["cleanup"] == count["resume"] == cleanup,
                   (phase, ref["path"], count))
     return counts
 

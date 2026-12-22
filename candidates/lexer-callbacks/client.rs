@@ -2,7 +2,7 @@
 type Event = [u64; 4]; // start, end, success value, one-based error or zero
 
 #[cfg(pristine)]
-mod library {
+pub mod library {
     use super::*;
     use rustc_lexer::unescape::*;
     use std::ops::Range;
@@ -52,14 +52,14 @@ mod library {
 }
 
 #[cfg(not(pristine))]
-mod library {
+pub mod library {
     use super::*;
     use std::ffi::c_void;
 
-    type Callback = unsafe extern "C" fn(*mut c_void, u64, u64, u64, u64);
+    type Callback = unsafe extern "C-unwind" fn(*mut c_void, u64, u64, u64, u64);
     #[repr(C)]
     struct Pair(u64, u64);
-    extern "C" {
+    extern "C-unwind" {
         fn gpu_in_single_quotes(mode: u64, pad: u64) -> Pair;
         fn gpu_in_double_quotes(mode: u64, pad: u64) -> Pair;
         fn gpu_is_bytes(mode: u64, pad: u64) -> Pair;
@@ -98,7 +98,7 @@ mod library {
         (n, err)
     }
 
-    unsafe extern "C" fn callback<F: FnMut(Event)>(
+    unsafe extern "C-unwind" fn callback<F: FnMut(Event)>(
         ctx: *mut c_void,
         start: u64,
         end: u64,
@@ -121,7 +121,7 @@ mod library {
     }
 }
 
-fn main() {
+pub fn main() {
     for mode in 0..4 {
         println!("[3,{mode},{:?}]", library::flags(mode));
     }

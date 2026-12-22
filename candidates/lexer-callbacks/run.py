@@ -15,8 +15,9 @@ KERNELS = ["mirrorSites", "resolvePlaces", "lowerBodies", "visit", "collect", "d
            "select", "sizeBodies", "linkObject", "encode"]
 
 
-def prepare(d, case, dep):
+def prepare(d, case, dep, *, panic="abort"):
     args = itr.source(d, "original", dep)
+    args[args.index("-Cpanic=abort")] = f"-Cpanic={panic}"
     if case != "original":
         args[0] = shutil.copytree(args[0].parent, d.parent / "src") / "lib.rs"
         src = args[0].with_name("unescape.rs")

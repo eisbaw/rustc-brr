@@ -48,7 +48,7 @@ fn tokens(input: &str) -> impl Iterator<Item = Row> + '_ {
     })
 }
 
-fn main() {
+pub fn main() {
     let rounds: u32 = std::env::args().nth(1).map(|x| x.parse().unwrap()).unwrap_or(1);
     let inputs = [
         ("", "a"),

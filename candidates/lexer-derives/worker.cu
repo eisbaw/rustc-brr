@@ -1,3 +1,6 @@
+#ifndef LEXER_DERIVES_LIBRARY
+#include "../iterator-fused/compiler.cuh"
+#endif
 #include "debug.cuh"
 #include "order.cuh"
 
@@ -5,7 +8,7 @@ namespace derives {
 
 // Before layout, only B, BL and B.cond carry zero branch immediates.
 // Require all placeholders to have matching fixups, including external BLs.
-MIR_HD inline bool edges(Context w,U pc,Fragment &f) {
+MIR_HD inline bool edges(Context w,U pc,Fragment &f,U adapterTarget=0) {
     if (f.links>3 || f.count>48) return false;
     U k=0;
     for (U j=0;j<f.count;++j) {
@@ -19,6 +22,10 @@ MIR_HD inline bool edges(Context w,U pc,Fragment &f) {
         bool placeholder=(cond && !(ins&0xffffe0)) || (branch && !(ins&0x3ffffff));
         if (k<f.links && f.edge[k].offset==j) {
             U target=f.edge[k++].target;
+            if (adapterTarget && k==1) {
+                if (ins!=0x1000000a || target!=adapterTarget) return false; // adr x10,closure
+                continue;
+            }
             if (!placeholder || !target || ((ins==0x94000000)!=(target>=w.m.slots))) return false;
             if (target>=w.m.slots && target-w.m.slots>=w.q.l.bodies) return false;
         } else if (placeholder) {
@@ -27,7 +34,7 @@ MIR_HD inline bool edges(Context w,U pc,Fragment &f) {
             if (ins!=0x94000000 || !external) return false;
         }
     }
-    return k==f.links;
+    return k==f.links && (!adapterTarget || k);
 }
 
 MIR_HD inline void validate(Context w,U pc) {
@@ -164,6 +171,7 @@ __global__ void deriveBodies(Work w,Code *code,bool missing) { compile(w,code,bl
 __global__ void assembleDerives(Work w,Code *code) { assemble(w,code); }
 #endif
 
+#ifndef LEXER_DERIVES_LIBRARY
 struct Checked {
     static void run(Context w) {
 #ifdef __CUDACC__
@@ -189,6 +197,9 @@ struct Schedule : Base {
 #endif
     }
 };
+#endif
 } // namespace derives
 
+#ifndef LEXER_DERIVES_LIBRARY
 int main(int argc,char **argv) { return native::run<derives::Schedule,true>(argc,argv); }
+#endif

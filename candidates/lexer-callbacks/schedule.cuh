@@ -41,6 +41,8 @@ MIR_HD inline bool pinnedStd(Image q) {
 
 MIR_HD inline void discover(Context w, bool all, bool missing) {
     if (!w.pinnedCore() || !pinnedStd(w.q)) { w.fail(95); return; }
+    // Append to an existing module plan without changing its entry ABI.
+    U first=w.plan->requested;
     w.plan->missing=missing ? w.named("scan_escape") : None;
     const char *names[]={"unescape_char","unescape_byte","unescape_str","unescape_byte_str",
                          "unescape_raw_str","unescape_raw_byte_str","strip_shebang"};
@@ -49,10 +51,11 @@ MIR_HD inline void discover(Context w, bool all, bool missing) {
         if (b==None) { w.fail(404); return; }
         w.request(b);
     }
-    w.plan->root=w.plan->index[0];
-    if (!Types{w.q}.entry(w.q.body(w.plan->root))) { w.fail(95); return; }
+    if (w.plan->requested==first) { w.fail(95); return; }
+    if (!first) w.plan->root=w.plan->index[0];
+    if (!Types{w.q}.entry(w.q.body(w.plan->index[first]))) { w.fail(95); return; }
     if (all) for (U b=0; b<w.q.l.bodies; ++b) w.request(b);
-    for (U i=0; i<w.plan->requested; ++i) {
+    for (U i=first; i<w.plan->requested; ++i) {
         U b=w.plan->index[i], def=w.q.body(b).def;
         auto &r=w.reach[b];
         if (r.error) { w.fail(r.error,r.site,def); return; }

@@ -50,6 +50,13 @@ def inventory(root, d, args, *, extra_escape_exprs=0):
     q = Image(d / "QIN5.qin")
     lower.reference(d, args)
     refs = lower.stock.collect(d, q)
+    phases = {}
+    for phase in ("built", "ElaborateDrops"):
+        counts = Counter()
+        for ref in refs.values():
+            if phase in ref:
+                counts.update(ref[phase]["counts"])
+        phases[phase] = counts
     result = lower.verify.compare(lower.verify.Module(lir), q, refs, lower.stock.variants(d))
     write(d / "lowering.json", result)
     summary = result["summary"]
@@ -69,7 +76,7 @@ def inventory(root, d, args, *, extra_escape_exprs=0):
                     values=result["owners"][i]["values"]) for i in bodies})
     methods = Counter(v["path"].split("::")[-1] for v in details["derive"]["owners"].values())
     require(methods == dict(fmt=5, clone=4, eq=4, assert_fields_are_eq=2, cmp=3, partial_cmp=3), methods)
-    return dict(details, methods=methods, summary=summary)
+    return dict(details, methods=methods, summary=summary, phases=phases)
 
 
 def stale_field(d):
@@ -98,11 +105,11 @@ def reject(root, d, tag, image, error, *options):
     return results
 
 
-def execute(d, dep, renamed):
+def execute(d, dep, renamed, *, profile=FLAGS):
     lib = d / "librustc_lexer.rlib"
     exe = d / "exe-derives"
     flags = ["--cfg", "changed"] if renamed else []
-    link, _ = invoke(d, "client", [STOCK, *FLAGS, HERE / "client.rs", *flags,
+    link, _ = invoke(d, "client", [STOCK, *profile, HERE / "client.rs", *flags,
         "--extern", f"rustc_lexer={lib}", "--extern", f"unicode_xid={dep}", "-L",
         f"dependency={dep.parent}", f"-Clink-arg={d / 'gpu.o'}", "-o", exe])
     invoke(d, "derived", ["timeout", "8", exe])
@@ -118,7 +125,7 @@ def execute(d, dep, renamed):
                 render=sha((d / "derived.out").read_bytes()))
 
 
-def setup(candidate):
+def setup(candidate, *, panic="abort"):
     info = control.preflight()
     info["candidate"] = control.verified_candidate(FORK, info["fork"])
     root = Path(tempfile.mkdtemp(prefix=candidate.name + "-", dir=control.ROOT / "runs"))
@@ -131,7 +138,7 @@ def setup(candidate):
     info["mir"] = sha(mir.read_bytes())
     dep = root / "libunicode_xid.rlib"
     invoke(root, "dep", [STOCK, "--edition=2015", "--crate-name=unicode_xid", "--crate-type=lib",
-           "-O", "-Cpanic=abort", "-Cembed-bitcode=no", "--cfg", 'feature="default"',
+           "-O", f"-Cpanic={panic}", "-Cembed-bitcode=no", "--cfg", 'feature="default"',
            unicode_source("unicode-xid", "0.2.6"), "-o", dep])
     info["dependency"] = sha(dep.read_bytes())
     os.sched_setaffinity(0, {6})

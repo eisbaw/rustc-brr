@@ -70,7 +70,13 @@ def read_mir(path):
         if " = " in term and " -> " in term:
             kind = "call"
             normal = [int(x) for x in re.findall(r"return: bb(\d+)", term)]
-            unwind = int(re.search(r"(?:unwind:|->) bb(\d+)", term)[1])
+            target = re.search(r"(?:unwind:|->) bb(\d+)", term)
+            if target:
+                unwind = int(target[1])
+            else:
+                # With panic=unwind the drop-elaborated module can
+                # propagate directly, without a dedicated resume block.
+                check(term.endswith(("unwind continue];", "-> unwind continue;")), (path, term))
         elif term.startswith("switchInt("):
             kind = "switch"
             cases = {k: int(v) for k, v in re.findall(r"(\w+): bb(\d+)", term)}
@@ -168,8 +174,9 @@ def summarize(blocks, ref):
                 matched = [j for j in candidates if set(ref["calls"][j]["operands"]) & keys]
                 if matched:
                     candidates = matched
-            calls[bb] = dict(sites=candidates, span=b["span"], text=b["code"][-1],
-                             cleanup=blocks[b["unwind"]]["kind"])
+            cleanup = "continue" if b["unwind"] is None else blocks[b["unwind"]]["kind"]
+            counts["unwind_continue"] += int(cleanup == "continue")
+            calls[bb] = dict(sites=candidates, span=b["span"], text=b["code"][-1], cleanup=cleanup)
             if len(candidates) == 1 and ref["calls"][candidates[0]]["diverges"] and normal[bb]:
                 # Built MIR can have a syntactic continuation after a call
                 # returning !. The drop-elaborated dump removes this edge.
