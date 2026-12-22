@@ -307,7 +307,11 @@ struct Split : graph::Pipeline {
             lower<<<MaxBodies, 1>>>(src, a, g);
 #ifdef LEXER_CONTROL_FLOW
             flow::resolveCalls<<<MaxBodies, 64>>>(src, a, g, r);
+#ifdef STREAM_WARP
+            flow::bodies<<<MaxBodies, 32>>>(src, a, g, r);
+#else
             flow::bodies<<<MaxBodies, 1>>>(src, a, g, r);
+#endif
 #endif
             offsets<<<1, Tile>>>(a, g, &r->object);
 #ifdef LEXER_CONTROL_FLOW

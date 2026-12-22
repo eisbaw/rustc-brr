@@ -1188,3 +1188,27 @@ hir-bounds:
 [group('benchmarks')]
 hir-bodies:
     python3 -Bu candidates/hir-bodies/run_bodies.py
+
+# Build raw token graph compilers on GX10.
+[group('benchmarks')]
+lexer-streams-worker:
+    mkdir -p runs/lexer-streams
+    g++ -x c++ -std=c++17 -O3 -Wall -Wextra -Werror candidates/lexer-streams/worker.cu -o runs/lexer-streams/cpu
+    PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-streams/worker.cu -o runs/lexer-streams/gpu
+
+# Compare native token streams with a stock Rust caller on GX10.
+[group('benchmarks')]
+lexer-streams: lexer-streams-worker
+    python3 -Bu candidates/lexer-streams/experiment.py
+
+# Build warp-parallel token graph compilers on GX10.
+[group('benchmarks')]
+lexer-streams-parallel-worker:
+    mkdir -p runs/lexer-streams-parallel
+    g++ -x c++ -std=c++17 -O3 -Wall -Wextra -Werror candidates/lexer-streams-parallel/worker.cu -o runs/lexer-streams-parallel/cpu
+    PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-streams-parallel/worker.cu -o runs/lexer-streams-parallel/gpu
+
+# Compare warp-parallel token streams with a stock Rust caller on GX10.
+[group('benchmarks')]
+lexer-streams-parallel: lexer-streams-parallel-worker
+    python3 -Bu candidates/lexer-streams/experiment.py --parallel

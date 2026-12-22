@@ -7,6 +7,9 @@ struct FlowCode : ViewCode {
     DEVICE FlowCode(Job &job, Reply *o, U p, U start, U relocation = 0)
         : ViewCode(job, o, p, start, relocation) {}
 
+#ifdef LEXER_TOKENS
+#include "../lexer-streams/code.cuh"
+#else
     DEVICE void run() {
         if (j.ir[0].op != BeginFlow)
             return ViewCode::run();
@@ -116,5 +119,6 @@ struct FlowCode : ViewCode {
         }
         j.words = pos;
     }
+#endif
 };
 } // namespace flow

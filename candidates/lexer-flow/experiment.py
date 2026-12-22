@@ -105,7 +105,7 @@ def check_object(folder, product):
     return calls
 
 
-def compile_case(folder, case):
+def compile_case(folder, case, *, output=OUT, methods=METHODS, dependents=()):
     groups = []
     checksum = None
     for i in range(6 if case == "original" else 1):
@@ -116,7 +116,7 @@ def compile_case(folder, case):
         group = {}
         for mode in MODES[:: 1 if i % 2 else -1]:
             group[mode] = raw.launch(
-                mode, d, 16 if case == "original" else 3, output=OUT, response=SIZE
+                mode, d, 16 if case == "original" else 3, output=output, response=SIZE
             )
             digest = raw.sha((d / (mode + ".bin")).read_bytes())
             if not checksum:
@@ -134,7 +134,8 @@ def compile_case(folder, case):
         if not b["ir"] or b["ir"][0][0] != 80:
             continue
         name = b["name"]
-        require(b["path"] == "{impl#1}::" + name and name not in bindings, name)
+        path = name if name == "first_token" else "{impl#1}::" + name
+        require(b["path"] == path and name not in bindings, name)
         bindings[name] = f"raw_{i:03}"
         for op, _, _, _, target, _ in b["ir"]:
             if op == 15:
@@ -142,11 +143,14 @@ def compile_case(folder, case):
                     0 < target <= len(owners) and owners[target - 1]["symbol"],
                     (name, target),
                 )
-            if op in (16, 17, 81, 82):
+            if op in (16, 17, 81, 82, 90, 91):
                 require(0 < target < b["nir"], (name, target))
-    expected = set(METHODS)
+    expected = set(methods)
     if case == "broken":
-        expected -= {"float_exponent", "eat_decimal_digits"}
+        expected -= {"float_exponent", "eat_decimal_digits", *dependents}
+        for name in dependents:
+            failed = next(b for b in owners if b["name"] == name)
+            require(failed["status"] == "dependency" and not failed["symbol"], name)
         failed = next(b for b in owners if b["name"] == "eat_decimal_digits")
         require(
             failed["status"] == "type"
@@ -173,7 +177,7 @@ def compile_case(folder, case):
         bindings=bindings,
         groups=groups,
         warm_us={m: median(g[m]["median_ns"] for g in groups) / 1000 for m in MODES},
-        trap=graph.base.trap(folder, OUT),
+        trap=graph.base.trap(folder, output),
     )
 
 
@@ -227,8 +231,15 @@ def compare(folder, row, xid):
     return lines
 
 
-def main():
-    root = Path(tempfile.mkdtemp(dir=OUT.parent, prefix="lexer-flow-"))
+def main(
+    *,
+    output=OUT,
+    prepare=source,
+    compile_source=compile_case,
+    oracle=compare,
+    expected_changes=("eat_decimal_digits", "float_exponent"),
+):
+    root = Path(tempfile.mkdtemp(dir=OUT.parent, prefix=output.name + "-"))
     print(root)
     identity = raw.control.preflight()
     cpus = os.sched_getaffinity(0)
@@ -239,14 +250,19 @@ def main():
         ),
     )
     raw.write(root / "identity.json", dict(**identity, core=core))
-    workers = {m: raw.sha((OUT / m).read_bytes()) for m in ("cpu", "gpu")}
+    workers = {m: raw.sha((output / m).read_bytes()) for m in ("cpu", "gpu")}
     os.sched_setaffinity(0, {core})
     cases = {}
     for case in ("original", "edit", "broken"):
-        row = cases[case] = compile_case(source(root, case), case)
+        row = cases[case] = compile_source(prepare(root, case), case)
         print(case, row["accepted"], row["warm_us"])
     trace = raw.profile(
-        root, "parallel", output=OUT, response=SIZE, extra=12, reference="cpu-indexed"
+        root,
+        "parallel",
+        output=output,
+        response=SIZE,
+        extra=12,
+        reference="cpu-indexed",
     )
     os.sched_setaffinity(0, cpus)
     xid = root / "libunicode_xid.rlib"
@@ -267,20 +283,20 @@ def main():
             xid,
         ],
     )
-    results = {k: compare(root / k, v, xid) for k, v in cases.items()}
+    results = {k: oracle(root / k, v, xid) for k, v in cases.items()}
     changed = {
         a.split()[0]
         for a, b in zip(results["original"], results["edit"], strict=True)
         if a != b
     }
     require(
-        changed == {"eat_decimal_digits", "float_exponent"}
+        changed == set(expected_changes)
         and cases["original"]["object"] != cases["edit"]["object"],
         changed,
     )
     require(
         identity == raw.control.preflight()
-        and all(raw.sha((OUT / m).read_bytes()) == v for m, v in workers.items()),
+        and all(raw.sha((output / m).read_bytes()) == v for m, v in workers.items()),
         "input drift",
     )
     raw.write(

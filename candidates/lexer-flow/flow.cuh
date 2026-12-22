@@ -8,19 +8,31 @@ DEVICE bool cursor(const Contract &s, U origin) {
     return !s.error && !s.bound && (term(s, 0) == SharedRef || term(s, 0) == UniqueRef) &&
            term(s, 1) == RowType && s.types[1].origin == origin && term(s, 2) == ErasedLife;
 }
-DEVICE bool candidate(Resolve q, Module &g, const Response &r, U b) {
+DEVICE bool candidate(Resolve q, Module &g, Response &r, U b) {
     if (q.a.out.error != ~Wide(0) || b > q.a.out.bodies || g.names.count > MaxBodies ||
-        g.scope.count > MaxBodies || q.a.out.body[b].kind != Method || q.a.out.body[b].file != 0)
+        g.scope.count > MaxBodies || q.a.out.body[b].file != 0)
         return false;
     auto &j = g.jobs[b];
     auto &s = r.signatures[b];
-    return j.reason == Signature && j.t.root && j.t.count <= 160 && s.arity == 1 && term(s, 0) == UniqueRef &&
+#ifdef LEXER_TOKENS
+    if ((j.reason != Signature && j.reason != Unsupported) || !j.t.root || j.t.count > 500 ||
+        s.error || s.bound)
+        return false;
+    if (q.a.out.body[b].kind == Function)
+        return s.count == 3 && s.arity == 1 && term(s, 0) == SharedRef &&
+               term(s, 1) == StringSlice && term(s, 2) == RowType;
+    return q.a.out.body[b].kind == Method && (s.arity == 1 || s.arity == 2) &&
+           term(s, 0) == UniqueRef && cursor(s, s.types[1].origin);
+#else
+    return q.a.out.body[b].kind == Method && j.reason == Signature && j.t.root &&
+           j.t.count <= 160 && s.arity == 1 && term(s, 0) == UniqueRef &&
            cursor(s, s.types[1].origin);
+#endif
 }
 
 // Overload lookup runs per expression on immutable declarations. No dependence
 // on the scheduling order or the success of the other bodies in this grid.
-DEVICE void resolve(Resolve q, Module &g, const Response &r, U b, U lane, U stride) {
+DEVICE void resolve(Resolve q, Module &g, Response &r, U b, U lane, U stride) {
     if (!candidate(q, g, r, b))
         return;
     auto &j = g.jobs[b];
@@ -36,13 +48,38 @@ DEVICE void resolve(Resolve q, Module &g, const Response &r, U b, U lane, U stri
         if (!method && x.op != CallExpr)
             continue;
         U name = method ? x.token : j.t.nodes[x.child].token;
+#ifdef LEXER_TOKENS
+        auto callee = j.t.nodes[x.child];
+        U origin = r.signatures[b].types[1].origin;
+        bool associated = !method && callee.first != callee.last;
+        if (associated || (method && callee.op == CallExpr)) {
+            auto path = associated ? callee : j.t.nodes[callee.child];
+            if (path.last != path.first + 2 || q.kind(path.first + 1) != Path)
+                continue;
+            U def = Read{q, g.names, q.a.out.body[b], r.signatures[b], 0}.definition(path.first);
+            if (!def)
+                continue;
+            origin = q.at(def);
+        }
+#endif
         U hit = 0;
         for (U k = 1; k <= q.a.out.bodies; k++) {
             const auto &f = q.a.out.body[k];
+#ifdef LEXER_TOKENS
+            auto &c = r.signatures[k];
+            if (f.kind != (method || associated ? Method : Function) || !q.equal(name, f.symbol))
+                continue;
+            if (associated) {
+                if (c.count < 3 || term(c, 2) != RowType || c.types[2].origin != origin)
+                    continue;
+            } else if (method ? !cursor(c, origin) : f.file != 0)
+                continue;
+#else
             if (f.kind != (method ? Method : Function) || !q.equal(name, f.symbol))
                 continue;
             if (method ? !cursor(r.signatures[k], r.signatures[b].types[1].origin) : f.file != 0)
                 continue;
+#endif
             if (hit) {
                 hit = 0;
                 break;
@@ -82,7 +119,11 @@ struct Builder {
             target = j.nir;
         }
     }
+#ifdef LEXER_TOKENS
+#include "../lexer-streams/expressions.cuh"
+#else
     DEVICE U width(U t) { return t >= EnumBase || t == OptionalChar ? 2 : 1; }
+#endif
     DEVICE void move(U d, U a) {
         if (type(a) != Unit && type(a) != Never)
             emit(CopyValue, d, a, width(type(a)));
@@ -101,8 +142,8 @@ struct Builder {
                 for (U h = 0; h < g.names.count; h++) {
                     U t = g.names.items[h];
                     if (q.file(t) == body.file && q.word(t, "use") && q.word(t + 1, "self") &&
-                        q.kind(t + 2) == Path && q.equal(t + 3, shape.name) && q.kind(t + 4) == Path &&
-                        q.kind(t + 5) == '*' && q.kind(t + 6) == ';')
+                        q.kind(t + 2) == Path && q.equal(t + 3, shape.name) &&
+                        q.kind(t + 4) == Path && q.kind(t + 5) == '*' && q.kind(t + 6) == ';')
                         result = EnumBase + shape.name;
                 }
             }
@@ -136,12 +177,14 @@ struct Builder {
     DEVICE bool constant(U token, U &value) {
         for (U k = 1; k <= q.a.out.bodies; k++) {
             auto &f = q.a.out.body[k];
-            if (f.kind == Constant && f.file == 1 && q.equal(token, f.symbol) && q.kind(f.value + 1) == ';' &&
-                term(r.signatures[k], 0) == Char && front::literal(q, f.value, value) == Char) {
+            if (f.kind == Constant && f.file == 1 && q.equal(token, f.symbol) &&
+                q.kind(f.value + 1) == ';' && term(r.signatures[k], 0) == Char &&
+                front::literal(q, f.value, value) == Char) {
                 for (U h = 0; h < g.names.count; h++) {
                     U t = g.names.items[h];
                     if (q.word(t + 3, "cursor") &&
-                        Read{q, g.names, q.a.out.body[owner], r.signatures[owner], 0}.exported(t, token))
+                        Read{q, g.names, q.a.out.body[owner], r.signatures[owner], 0}.exported(
+                            t, token))
                         return true;
                 }
             }
@@ -287,8 +330,9 @@ struct Builder {
         if (pat.op != PatternExpr || next(b) || !b)
             return 0;
         if (node(j.parent[i]).op == WhileExpr) {
-            if (type(b) != OptionalChar || !q.word(pat.token, "Some") || pat.last != pat.token + 3 ||
-                q.kind(pat.token + 1) != '(' || q.kind(pat.token + 2) != Name || q.kind(pat.last) != ')')
+            if (type(b) != OptionalChar || !q.word(pat.token, "Some") ||
+                pat.last != pat.token + 3 || q.kind(pat.token + 1) != '(' ||
+                q.kind(pat.token + 2) != Name || q.kind(pat.last) != ')')
                 return 0;
             j.facts[a] = {Char, 0, q.at(pat.token + 2)};
             emit(CopyValue, i, b, 1);
@@ -306,6 +350,11 @@ struct Builder {
     DEVICE U end(U i) {
         auto x = node(i);
         U p = j.parent[i], a = x.child, b = next(a), c = next(b), t = x.token, last = j.tail[i];
+#ifdef LEXER_TOKENS
+        U lowered = tokenEnd(i);
+        if (lowered != ~0u)
+            return lowered;
+#endif
         if (node(p).op == ArmExpr && next(i) && !q.word(t, "if"))
             return pattern(i);
         switch (x.op) {
@@ -357,7 +406,8 @@ struct Builder {
                 patch(i);
                 return Bool;
             }
-            if (q.kind(t) != Equality || (type(a) != Bool && type(a) != Char && type(a) != MachineSize))
+            if (q.kind(t) != Equality ||
+                (type(a) != Bool && type(a) != Char && type(a) != MachineSize))
                 return 0;
             emit(q.word(t, "==") ? Eq : Ne, i, a, b);
             return Bool;
@@ -463,7 +513,11 @@ struct Builder {
         return true;
     }
     DEVICE bool run() {
+#ifdef LEXER_TOKENS
+        if (!tokenSignature())
+#else
         if (!signature())
+#endif
             return false;
         j.reason = Unsupported;
         j.nir = 0;
@@ -524,13 +578,47 @@ DEVICE void lower(Resolve q, Module &g, Response &r, U b) {
 }
 #ifdef __CUDACC__
 __global__ void resolveCalls(const Source *s, Arena *a, Module *g, Response *r) {
-    resolve(Resolve{{{*s, *a}}}, *g, *r, blockIdx.x + 1, threadIdx.x, blockDim.x);
+    Resolve q{{{*s, *a}}};
+    U b = blockIdx.x + 1;
+    resolve(q, *g, *r, b, threadIdx.x, blockDim.x);
+#ifdef STREAM_WARP
+    if (!candidate(q, *g, *r, b))
+        return;
+    Job &j = g->jobs[b];
+    Builder builder{q, *g, *r, b, j, r->signatures[b]};
+    for (U i = 1 + threadIdx.x; i <= j.t.count; i += blockDim.x) {
+        auto x = j.t.nodes[i];
+        if (x.op == PathExpr || x.op == StructExpr)
+            j.order[i] = builder.selectVariant(i);
+    }
+#endif
 }
 __global__ void bodies(const Source *s, Arena *a, Module *g, Response *r) {
+#ifdef STREAM_WARP
+    U b = blockIdx.x + 1;
+    Resolve q{{{*s, *a}}};
+    if (b > a->out.bodies)
+        return;
+    if (!threadIdx.x)
+        lower(q, *g, *r, b);
+    __syncwarp();
+    auto &j = g->jobs[b];
+    if (!j.reason && j.nir && j.ir[0].op == BeginFlow)
+        FlowCode{j, nullptr, 0, 0}.layoutWarp();
+#else
     lower(Resolve{{{*s, *a}}}, *g, *r, blockIdx.x + 1);
+#endif
 }
 __global__ void artifact(const Source *s, Arena *a, Module *g, Reply *r) {
     publish<FlowCode>(Resolve{{{*s, *a}}}, *g, *r, blockIdx.x + 1, threadIdx.x, blockDim.x);
+#ifdef STREAM_WARP
+    U b = blockIdx.x + 1;
+    if (r->error || a->out.error != ~Wide(0) || b > a->out.bodies || r->summary[b].reason)
+        return;
+    auto &j = g->jobs[b];
+    if (j.nir && j.ir[0].op == BeginFlow)
+        FlowCode{j, r, 0, r->summary[b].word}.emitWarp();
+#endif
 }
 #endif
 } // namespace flow
