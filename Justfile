@@ -779,6 +779,21 @@ graph-bulk-audit:
 graph-bulk-indexed checkout cache:
     script="$PWD/candidates/graph-bulk/indexed.py"; export LEXER_CACHE="$(realpath -e "$2")"; cd "$1" && python3 -Bu "$script"
 
+# Profile stock rustc across the suite and check the prepared graph-bulk checkout on GX10.
+[group('benchmarks')]
+[positional-arguments]
+graph-activity checkout:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    logs=$(mktemp -d "$PWD/runs/activity-XXXXXXXX")
+    python3 -Bu candidates/graph-activity/stock.py | tee "$logs/stock.log"
+    driver="$PWD/candidates/graph-activity/run.py"
+    export LEXER_CACHE="$PWD/runs"
+    (cd "$1" && python3 -Bu "$driver") | tee "$logs/native.log"
+    stock=$(tail -1 "$logs/stock.log")
+    native=$(dirname "$(tail -1 "$logs/native.log")")
+    python3 -B candidates/graph-activity/evidence.py "$stock" "$native" | tee "$logs/verified.json"
+
 # Compare guarded single-context and split lexer builds from a clean GX10 checkout.
 [group('benchmarks')]
 [positional-arguments]
