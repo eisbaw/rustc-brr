@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-22T01:05:00Z'
+updated_date: '2026-12-22T01:06:00Z'
 labels:
   - research
   - wave7
@@ -25,6 +26,6 @@ Use candidates/typed-declarations. Replace the paired projection of E-23be38d7 w
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Match the complete frozen lexer inventory, typed facts and dependencies with the existing paired inputs and independent stock oracle. Explain additions and reject a stale or omitted capture. Force forbidden local MIR and THIR providers and require absence of output.
+- [ ] #1 Match the complete frozen lexer inventory, typed facts and dependencies with the existing paired inputs and independent stock oracle. Explain additions and reject a stale or omitted capture. Force forbidden local MIR and THIR providers and require absence of output. Use structural type and argument IDs, selected field and call identities, binding modes and indexed capture projections, use kinds and types. Lexical scopes are allowed. Solved loans and drops are forbidden.
 - [ ] #2 Profile projection time and bytes on GX10 under both policies. Confirm the exact host query boundary, report errors, and leave all local lowering and loan decisions to the resident compiler.
 <!-- AC:END -->

@@ -377,7 +377,9 @@ library before crediting it with coverage across the library.
 1. **Stock compatibility control.** Use the exact Rust 2018 package,
    2015 unicode-xid dependency and pristine Rust 2021 client. Start with
    the working concrete MIR backend. Bind the opt-in to the pinned
-   release compiler and explicit stock sysroot. Leave the default fork
+   release compiler and explicit stock sysroot. Verify the recorded
+   sysroot digest before selecting it. Rebuild and fingerprint the
+   compiler and native workers after edits. Leave the default fork
    unchanged. The stock client must import both dependencies, call the
    GPU definition of `first_token` on multibyte input and exercise
    generic code instantiated from exported MIR. Require the expected
@@ -391,12 +393,21 @@ library before crediting it with coverage across the library.
    adjustments and types. Guard against local THIR, MIR, borrow checking,
    monomorphization and codegen in this projection. Compare GPU output
    offline to a separate stock compilation with identical sources, flags
-   and dependency identities. Require all 74 body owners and 67 roots.
+   and dependency identities. Keep lexical scopes separate from solved
+   regions, loans and drops. Index types, generic arguments, binding
+   modes, capture bases and projections, use kinds and upvar types.
+   Printed debug strings alone cannot establish identity.
+   Require all 74 body owners and 67 roots.
    Use definition and local IDs plus source ranges to join records.
    Reconcile the 2,190 input expressions, 234 method sites, closure
    environments and generated impls. Explain all elided constructors and
-   compiler-generated temporaries. Compare ordered effects, operands,
-   discriminants, control-flow successors, cleanup and destruction.
+   compiler-generated temporaries. Map each owner to the appropriate
+   stock MIR phase. An [earlier trace](hyp/evidence/E-625f8dc0-c88d-41fc-b0d0-bfd35192b959.md)
+   observed 73 MIR builds and 66 borrow checks. Keep built MIR and
+   drop-elaborated MIR separate with matched panic and optimization
+   settings. Reconcile missing records explicitly. Compare ordered
+   effects, definitions and uses, projections, discriminants, branch
+   destinations, cleanup and destruction after normalizing numbering.
    A node visit, type echo or liveness equation alone cannot demonstrate
    executable lowering. Change one real call destination and one branch
    target independently and require detection.
@@ -416,7 +427,10 @@ library before crediting it with coverage across the library.
    units invoke the compiler, the physical requests and which kernels
    overlap. Measure with cold setup and teardown, and separately with
    a live shared context. A fresh worker per unit cannot establish
-   persistence. Compare identical CPU algorithms including a multicore
+   persistence. Bind requests to fresh nonces and verified executables.
+   Keep the frozen timing run separate from the editable path copy.
+   Require a failed unchanged caller on an API break, successful repair,
+   and zero physical requests for fresh units. Compare identical CPU algorithms including a multicore
    control where available. Charge instrumentation outside the
    denominator only if collected in a separate process. The
    [10.12 ms replay budget](hyp/evidence/E-6b46fdf7-113e-48b5-9f91-c1964910dc94.md)

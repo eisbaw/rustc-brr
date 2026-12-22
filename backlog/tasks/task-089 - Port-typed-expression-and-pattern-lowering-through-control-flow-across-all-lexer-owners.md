@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-22T01:05:00Z'
+updated_date: '2026-12-22T01:06:00Z'
 labels:
   - research
   - wave7
@@ -25,6 +26,6 @@ Use candidates/lexer-mir. Adapt the pinned rustc_mir_build THIR mirroring, match
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Require the TESTING.md whole-module lowering comparison across all 74 owners. Compare stock call, branch, move, drop and cleanup behavior, not just syntax counts. Require both a redirected call and an altered branch to fail.
+- [ ] #1 Require the TESTING.md whole-module lowering comparison across all 74 owners. Compare stock call, branch, move, drop and cleanup behavior, not just syntax counts. Require both a redirected call and an altered branch to fail. Distinguish 124 HIR owners, 74 bodies, 67 roots and observed provider counts. Map built MIR separately from drop-elaborated MIR per body and justify missing records per TESTING.md.
 - [ ] #2 Measure one upload through completed lowered records on GX10. Show simultaneous activity across bodies and within a large root. Identify remaining divergences with exact owner, provider and position. Never substitute host MIR.
 <!-- AC:END -->
