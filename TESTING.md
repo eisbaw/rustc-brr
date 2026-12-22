@@ -629,6 +629,10 @@ by resolved path, parent, declaration and source location across edits.
    rejected alias or missing obligation, and a stock caller instantiating
    a generic that was absent when the library was built. A fixed callback
    ABI can demonstrate execution but cannot prove generic MIR export.
+   Test callback execution in TASK-111. For both whole-module paths
+   also panic after partial progress with unwinding enabled. Compare
+   the caught panic, mutation sequence and exact drop counts. A trap
+   or process abort fails this check.
 3. For each boundary run all owners together. Verify the complete
    instance graph and exported MIR separately from body counts.
    Check drops, unwind edges, region constraints and invalid borrow
@@ -647,6 +651,21 @@ by resolved path, parent, declaration and source location across edits.
    gain before escalating the suite. Keep TASK-067 through TASK-069
    open until their original delivery checks pass. Preserve the
    prerequisites for TASK-073 through TASK-076.
+5. Use the same publication contract for both boundaries. Bind item
+   paths, dependency identities and body revisions to each response.
+   Track the opaque hidden type, lifetimes, captures, FnMut ABI,
+   exported codegen and CTFE MIR and all reachable allocations.
+   Reject missing or stale rows even after a body-only change.
+   TASK-114 inventories the gaps for the iterator publisher.
+   TASK-115 owns closing them for the whole library. Keep provider
+   guards active through publication. Pin compiler and sysroot.
+6. Freeze the combined rlib before generating a new generic caller.
+   Use a clean Cargo target with only the published dependency.
+   Trace the imported MIR and downstream CPU specialization, and
+   identify a non-inlined native symbol in its linked archive member.
+   Removing required exported MIR must break the consumer. Reject a
+   caller that outlives the borrowed input. Check standalone rmeta
+   separately against the corresponding stock emission mode.
 
 ## Research records
 
