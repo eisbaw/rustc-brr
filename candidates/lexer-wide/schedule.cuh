@@ -5,8 +5,13 @@
 namespace batch {
 using Profile=lexer_resolved::Profile;
 using Compiler=lexer_module::Backend;
+#ifdef GPU_LEXER_COHORT
+constexpr U Width=4;
+struct Block { Tick start, end; U lanes, ordinal; Tick nonce; };
+#else
 constexpr U Width=8;
 struct Block { Tick start, end; U lanes; };
+#endif
 struct Job {
     Context w;
     Info *info;
@@ -17,6 +22,15 @@ struct Job {
     infer::State *state;
     Adjustment *pending;
     Tick *refused;
+#ifdef GPU_LEXER_COHORT
+    instances::Row *rows;
+    runtime_mir::BodyMap *bodies;
+    runtime_mir::Slot *slots;
+    Tick nonce;
+    MIR_HD runtime_mir::Runtime runtime() const {
+        return {{{w,rows,code,tables},bodies,slots}};
+    }
+#endif
 
     MIR_HD infer::Syntax syntax() const { return {w.q,state,info,pending}; }
 };
@@ -26,17 +40,27 @@ constexpr U Tile=128;
 enum Stage : U {
     Mirror, Resolve, Load, Signatures, Infer, Adjust, Propagate, Lowering,
     Visit, Collect, Obligations, Request, SelectPC, Fixups, Optimize,
-    Size, Link, Encode, Derive, Assemble, Export, Stages
+    Size, Link, Encode, Derive, Assemble, Export,
+#ifdef GPU_LEXER_COHORT
+    Locals, Blocks, LayoutIndex, RuntimeBytes, Seal,
+#endif
+    Stages
 };
 constexpr const char *names[]={
     "mirrorSites","resolvePlaces","loadSchema","signatures","inferOwners",
     "publishAdjustments","propagateErrors","lowerBodies","visit","collect",
     "obligations","requests","select","verifyFixups","optimizeIterator",
-    "sizeBodies","linkObject","encode","deriveBodies","assembleDerives","exportLibrary"
+    "sizeBodies","linkObject","encode","deriveBodies","assembleDerives","exportLibrary",
+#ifdef GPU_LEXER_COHORT
+    "runtimeLocals","runtimeBlocks","runtimeLayout","runtimeEncode","runtimeSeal",
+#endif
 };
 constexpr U widths[]={
     Tile,Tile,1,1,1,1,1,Lanes,parallel::Threads,parallel::Warp,64,parallel::Threads,
-    Tile,Tile,parallel::Threads,parallel::Threads,1,Lanes,1,1,32
+    Tile,Tile,parallel::Threads,parallel::Threads,1,Lanes,1,1,32,
+#ifdef GPU_LEXER_COHORT
+    1,128,runtime_mir::LayoutLanes,128,32,
+#endif
 };
 static_assert(sizeof(names)/sizeof(*names)==Stages && sizeof(widths)/sizeof(*widths)==Stages);
 static_assert(widths[Request]>160);
@@ -50,6 +74,9 @@ MIR_HD inline U blocks(Stage s,const Job &job) {
     case Signatures: case Infer: case Adjust: case Propagate: return job.state ? job.header.bodies : 0;
     case SelectPC: case Fixups: return tiles(job.header.slots);
     case Request: case Link: case Assemble: case Export: return 1;
+#ifdef GPU_LEXER_COHORT
+    case LayoutIndex: case Seal: return 1;
+#endif
     default: return job.header.bodies;
     }
 }
@@ -153,11 +180,33 @@ __global__ void stage(const __grid_constant__ Grid grid,Block *trace) {
         __syncthreads();
         lexer_library::seal(w,lane);
         active=true;
+#ifdef GPU_LEXER_COHORT
+    } else if constexpr (S==Locals) {
+        j.runtime().declare(b);
+        active=true;
+    } else if constexpr (S==Blocks) {
+        j.runtime().blocks(b,lane,blockDim.x);
+        active=true;
+    } else if constexpr (S==LayoutIndex) {
+        __shared__ runtime_mir::Scratch temp;
+        runtime_mir::LayoutPass{j.runtime(),temp,lane,blockDim.x}.run();
+        active=true;
+    } else if constexpr (S==RuntimeBytes) {
+        j.runtime().encode(b,lane,blockDim.x);
+        active=true;
+    } else if constexpr (S==Seal) {
+        j.runtime().receipt(lane);
+        active=true;
+#endif
     }
     if (trace) {
         if constexpr (S==Lowering) __syncthreads();
         else lanes=__syncthreads_count(active);
+#ifdef GPU_LEXER_COHORT
+        if (!lane) trace[b*gridDim.x+blockIdx.x]={start,now(),lanes,b,j.nonce};
+#else
         if (!lane) trace[b*gridDim.x+blockIdx.x]={start,now(),lanes};
+#endif
     }
 }
 

@@ -1,6 +1,10 @@
 #pragma once
 #include <string>
+#ifdef GPU_LEXER_COHORT
+extern "C" int compileCohort(const char *, FILE *, unsigned long long, int, int);
+#else
 extern "C" int compileLibrary(bool, const char *, FILE *);
+#endif
 
 // The ordinary GPU7 program uses the full binary IPC frame. A separate
 // library opcode shares that local IPC protocol and CUDA context.
@@ -23,7 +27,12 @@ static bool libraryRequest(int fd, const ipc::Frame &request, const std::vector<
     auto begin=ipc::now();
     auto closeReport = [](FILE *file) { fclose(file); };
     std::unique_ptr<FILE, decltype(closeReport)> guard(stream, closeReport);
+#ifdef GPU_LEXER_COHORT
+    if (words[1]) fail("lexer cohort requires resolved QIN4");
+    int status=compileCohort(path.c_str(),stream,request.nonce,slot,fd);
+#else
     int status=compileLibrary(words[1],path.c_str(),stream);
+#endif
     guard.release();
     if (fclose(stream) || (status!=0 && status!=1)) fail("library invocation");
     auto end=ipc::now();

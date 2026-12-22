@@ -70,6 +70,8 @@ def verify(g, srv, pin):
     srv.check_identity()
     maps = Path(f"/proc/{srv.pid}/maps").read_text()
     env = Path(f"/proc/{srv.pid}/environ").read_bytes().split(b"\0")
+    for key, value in pin.get("settings", {}).items():
+        g.require(f"{key}={value}".encode() in env, ("wrong live setting", key))
     g.require(
         str(srv.executable) == pin["worker"]
         and srv.digest == pin["sha256"]
@@ -85,7 +87,19 @@ def verify(g, srv, pin):
 
 
 @contextmanager
-def worker(g, native, parallel, root, report, mode, label, width, trace=False):
+def worker(
+    g,
+    native,
+    parallel,
+    root,
+    report,
+    mode,
+    label,
+    width,
+    trace=False,
+    *,
+    diagnostics=None,
+):
     if mode.startswith("stock"):
         yield None
         return
@@ -107,6 +121,13 @@ def worker(g, native, parallel, root, report, mode, label, width, trace=False):
     )
     if pin["indexed"]:
         srv.settings["GPU_PARALLEL_TABLES"] = "1"
+    srv.settings.update(pin.get("settings", {}))
+    if diagnostics:
+        g.require(
+            set(diagnostics) <= {"GPU_LEXER_TRACE", "GPU_LEXER_CANCEL_TEST"},
+            diagnostics,
+        )
+        srv.settings.update(diagnostics)
     with (
         native.service(g, root, report, label, pin["dev"], base=srv)
         if pin["indexed"]

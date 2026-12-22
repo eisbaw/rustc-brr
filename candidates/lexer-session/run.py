@@ -57,14 +57,15 @@ def select(srv, fused, audit):
             srv.native_env.pop("RUSTC_GPU_SESSION_AUDIT", None)
 
 
-def sample(exp, mode, label, width, srv, cold, audit=False):
+def sample(exp, mode, label, width, srv, cold, audit=False, *, pool=POOL, fused=None):
     g = exp.g
-    fused = mode.endswith("-session")
+    if fused is None:
+        fused = mode.endswith("-session")
     seen = {}
     if srv:
         pid = srv.native_stats["server_pid"]
         for p in (pid, srv.pid):
-            g.require(os.sched_getaffinity(p) == POOL, (label, p))
+            g.require(os.sched_getaffinity(p) == pool, (label, p))
     if audit and srv:
         stop = threading.Event()
         th = threading.Thread(target=observe, args=(pid, stop, seen))
@@ -117,7 +118,7 @@ def sample(exp, mode, label, width, srv, cold, audit=False):
                 )
         if audit:
             g.require(
-                seen and seen.keys() == ids and set.union(*seen.values()) <= POOL,
+                seen and seen.keys() == ids and set.union(*seen.values()) <= pool,
                 (label, seen),
             )
             data["child_cores"] = {k: sorted(v) for k, v in seen.items()}

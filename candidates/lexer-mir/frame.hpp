@@ -4,12 +4,20 @@
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
+#ifdef GPU_LEXER_COHORT
+#include <stdexcept>
+#endif
 
 namespace lir {
 using Clock = std::chrono::steady_clock;
 using Words = std::vector<U>;
 static void check(bool valid, const char *why) {
+#ifdef GPU_LEXER_COHORT
+    // The resident service catches malformed QIN4 packets per client.
+    if (!valid) throw std::runtime_error(why);
+#else
     if (!valid) { fprintf(stderr,"lexer-mir: %s\n",why); exit(2); }
+#endif
 }
 static double elapsed(Clock::time_point t) {
     return std::chrono::duration<double,std::micro>(Clock::now()-t).count();

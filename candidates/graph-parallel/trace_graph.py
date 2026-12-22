@@ -85,6 +85,7 @@ def bind(sample, launches):
                 kernels=[],
             )
     members = {r["nonce"]: r for r in sample.get("batches", [])}
+    lexer = sample.get("lexer_grids", {})
     groups = defaultdict(dict)
     for n, r in members.items():
         if jobs[n]["unit"] != "unicode_xid":
@@ -106,13 +107,21 @@ def bind(sample, launches):
             expected.insert(expected.index("sizeBodies"), "inlineCalls")
         if n in members:
             expected[2:4] = ["groupModules"] if n in groups else []
+        is_lexer = bool(lexer) and job["unit"] == "rustc_lexer"
+        if is_lexer:
+            expected = ["stage"] * len(expected) if n in lexer else []
         queue = threads[job["tid"]]
         group = queue[: len(expected)]
         if [r["name"] for r in group] != expected:
             raise RuntimeError((job, expected, group))
         del queue[: len(expected)]
-        for kernel in group:
+        for stage, kernel in enumerate(group):
             owners = [n]
+            if is_lexer:
+                owners = lexer[n]
+                kernel["name"] = KERNELS["rustc_lexer"].split()[stage]
+                if kernel["grid"] != len(owners):
+                    raise RuntimeError(("wrong number of lexer units", kernel))
             if kernel["name"] == "groupModules":
                 owners = [groups[n][i] for i in range(len(groups[n]))]
                 if kernel["grid"] != len(owners) or kernel["block"] != 32:
@@ -126,6 +135,15 @@ def bind(sample, launches):
             kernels.append(dict(kernel, issuer=n, owners=owners))
     if any(threads.values()) or len(kernels) != len(launches):
         raise RuntimeError("unclaimed launch")
+    if lexer:
+        expected = KERNELS["rustc_lexer"].split()
+        for job in jobs.values():
+            if job["unit"] == "rustc_lexer":
+                stages = [kernels[i] for i in job["kernels"]]
+                if [k["name"] for k in stages] != expected or any(
+                    a["end_ns"] > b["start_ns"] for a, b in zip(stages, stages[1:])
+                ):
+                    raise RuntimeError(("incomplete or unordered lexer grid", job))
     for n in members:
         stages = sorted(
             (kernels[i] for i in jobs[n]["kernels"]), key=lambda k: k["start_ns"]

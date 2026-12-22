@@ -722,6 +722,18 @@ graph-parallel *args: whole-worker graph-resident-worker
 graph-streams-worker:
     bash candidates/compiler-program/build.sh --graph-streams
 
+# Build the persistent multi-library CUDA compiler and its pinned client.
+[group('compiler')]
+lexer-cohort-worker:
+    bash candidates/lexer-cohort/build.sh
+
+# Profile independent CUDA streams and grouped grids on real GX10 Cargo builds.
+[group('benchmarks')]
+[positional-arguments]
+lexer-cohort *args: whole-worker graph-resident-worker lexer-cohort-worker
+    bash candidates/program-discovery/build.sh
+    python3 -Bu candidates/lexer-cohort/run.py "$@"
+
 # Compare shared and independent lexer streams on eight fresh Cargo targets.
 [group('benchmarks')]
 graph-streams: whole-worker graph-resident-worker graph-streams-worker

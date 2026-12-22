@@ -10,7 +10,13 @@
 
 namespace native {
 #ifdef __CUDACC__
+#ifdef GPU_LEXER_COHORT
+// A CUDA failure can poison all in-flight jobs on the shared context.
+#define CUDA(call) do { auto status=(call); if (status!=cudaSuccess) { \
+    fprintf(stderr,"lexer cohort CUDA %s: %s\n", #call, cudaGetErrorString(status)); _Exit(1); } } while (0)
+#else
 #define CUDA(call) do { auto status=(call); check(status==cudaSuccess,cudaGetErrorString(status)); } while (0)
+#endif
 #endif
 
 template<class T> struct Arena {
