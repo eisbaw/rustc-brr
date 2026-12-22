@@ -147,6 +147,11 @@ def validate(file, fields, mode, state, name, *, sizes=None):
     r = dict(zip(FIELDS, a + b, strict=True))
     fields["selection"] = r
     n = r["admitted"]
+    extra = fields.get("bounds", {})
+    n_extra = extra.get("admitted", 0)
+    extra_ns = extra.get("ns", 0)
+    wf_ns = extra.get("wf_ns", 0)
+    controls = 3 + 5 * int(bool(n_extra))
     markers = sizes["admitted"] if sizes else 0
     attempted = sizes["attempts"] if sizes else 0
     marker_ns = sizes["ns"] if sizes else 0
@@ -154,8 +159,8 @@ def validate(file, fields, mode, state, name, *, sizes=None):
         r["marker"] <= markers
         and r["composite"]
         <= r["proved_wf"]
-        == n - markers
-        <= r["attempts"] - attempted
+        == n - markers - n_extra
+        <= r["attempts"] - attempted - n_extra
         <= r["wf"]
         <= r["evaluations"]
         and markers <= attempted <= r["evaluations"] - r["wf"],
@@ -168,15 +173,21 @@ def validate(file, fields, mode, state, name, *, sizes=None):
         == int(bool(n))
         == int(bool(r["wait_ns"]))
         == int(bool(r["contributors"]))
-        and r["negatives"] == 3 * r["batches"],
+        and r["negatives"] == controls * r["batches"],
         r,
     )
     ex.check(
-        r["blocks"] == (min(8, (n + 3 + 127) // 128) if n and mode != "cpu" else 0), r
+        r["blocks"]
+        == (min(8, (n + controls + 127) // 128) if n and mode != "cpu" else 0),
+        r,
     )
     ex.check(r["checked"] == (n if mode == "audit" else 0), r)
     ex.check(
-        0 <= r["covered_ns"] - marker_ns <= r["wf_ns"] <= r["total_ns"] - marker_ns, r
+        0
+        <= r["covered_ns"] - marker_ns - extra_ns
+        <= r["wf_ns"] - wf_ns
+        <= r["total_ns"] - marker_ns - extra_ns,
+        r,
     )
     for count, k in [
         ("evaluations", "total_ns"),

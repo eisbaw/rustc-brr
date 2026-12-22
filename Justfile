@@ -1178,3 +1178,8 @@ lexer-flow: lexer-flow-worker
 [group('benchmarks')]
 hir-sized:
     python3 -Bu candidates/hir-sized/run_sized.py
+
+# Resolve generic caller bounds and associated types during live rustc selection.
+[group('benchmarks')]
+hir-bounds:
+    python3 -Bu candidates/hir-bounds/run_bounds.py

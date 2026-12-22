@@ -96,6 +96,7 @@ def validate(file, fields, mode, state, name):
     d.validate(file, fields, mode, state, name, sizes=a)
     q = fields["selection"]
     decl = fields["declarations"]
+    extra = fields.get("bounds", {})
     audit = mode == "audit"
     n = a["admitted"]
     ex.check(
@@ -108,9 +109,10 @@ def validate(file, fields, mode, state, name):
         and a["declaration_ns"] <= a["ns"]
         and bool(a["ns"] - a["declaration_ns"])
         == bool(a["checked"] - a["declaration_checked"])
-        and bool(q["covered_ns"] - a["ns"]) == (audit and bool(q["proved_wf"]))
-        and decl["checked"] <= q["checked"] - a["checked"]
-        and decl["covered_ns"] <= q["covered_ns"] - a["ns"]
+        and bool(q["covered_ns"] - a["ns"] - extra.get("ns", 0))
+        == (audit and bool(q["proved_wf"]))
+        and decl["checked"] <= q["checked"] - a["checked"] - extra.get("checked", 0)
+        and decl["covered_ns"] <= q["covered_ns"] - a["ns"] - extra.get("ns", 0)
         and decl["wf"] + a["declarations"] <= decl["evaluations"]
         and q["wf"] - decl["wf"] + n - a["declarations"]
         <= q["evaluations"] - decl["evaluations"]
@@ -166,7 +168,7 @@ def report(sample):
     )
 
 
-def verify(root):
+def verify(root, *, validator=validate, inventory=coverage):
     # Reconstruct the counters before any positive coverage claim. The
     # shared harness's coverage_threshold_met concerns HIR reborrows.
     d.compare(root)
@@ -178,7 +180,7 @@ def verify(root):
         path = root / f"{i}-{mode}"
         sample = json.loads((path / "sample.json").read_text())
         state = {"groups": 0}
-        rows = ex.logs(path, mode, state, proofs=validate)
+        rows = ex.logs(path, mode, state, proofs=validator)
         ex.check(
             sample["mode"] == mode
             and sample["group"] == i
@@ -192,7 +194,7 @@ def verify(root):
                 path,
             )
         decision = size_coverage(sample)
-        observed = (coverage(sample), decision)
+        observed = (inventory(sample), decision)
         if baseline is None:
             baseline = observed
         ex.check(observed == baseline, "trait coverage drift")

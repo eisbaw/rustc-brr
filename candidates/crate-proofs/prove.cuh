@@ -1,7 +1,14 @@
 // Each lane proves one positive clause over a postorder type tree, using
 // unsolved bounds from that body's parameter environment. Result bits are
 // WellFormed, Sized, MetaSized. A malformed program never succeeds.
+#ifdef LIVE_BOUNDS
+#include "../hir-bounds/rules.cuh"
+#endif
 HD U prove(const U *p, const U *j) {
+#ifdef LIVE_BOUNDS
+    if (j[4] == 8)
+        return prove_bound(p, j);
+#endif
     U stack[32], top = 0;
     for (U i = j[0]; i < j[1]; ++i) {
         U ins = p[i], op = ins & 255, arg = ins >> 8;
