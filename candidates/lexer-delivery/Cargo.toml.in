@@ -1,0 +1,16 @@
+[package]
+name = "token-client"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+exclude = ["rustc_lexer"]
+
+[dependencies]
+rustc_lexer = { path = "rustc_lexer" }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+incremental = false

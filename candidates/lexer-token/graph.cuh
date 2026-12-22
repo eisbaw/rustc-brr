@@ -5,6 +5,12 @@ namespace token {
 using namespace native;
 
 constexpr U Xid=20, Start=19, Continue=20;
+// Kernel parameters from the independently pinned dependency. An empty
+// entry keeps the standalone symbol emitted by the common layout pass.
+struct Delivery {
+    U low, high;
+    char svh[96], entry[sizeof("gpu_first_token_")+32];
+};
 // Within this compiler profile, values are arrays of up to seven words.
 // Rust ABI does not prescribe this representation. It is also the wire
 // layout used by the private caller for the top-level Token result.
@@ -18,13 +24,13 @@ struct Metadata {
 struct Context : parallel::Context {
     Metadata *meta;
     MIR_HD U local(U site) const { return 16+56*q.node(site).local; }
-    MIR_HD bool pinnedXid() const {
+    MIR_HD bool pinnedXid(const Delivery &pin) const {
         for (U j=0; j<q.p[1]; ++j) {
             auto c=q.p+11+j*5;
             if (c[0]==Xid)
-                return c[1]==1160351160u && c[2]==4219602195u &&
+                return c[1]==pin.low && c[2]==pin.high &&
                     equal(q.text(c[3]),"unicode_xid") &&
-                    equal(q.text(c[4]),"Svh { hash: Fingerprint(13287745078597032779, 14317768661448323278) }");
+                    equal(q.text(c[4]),pin.svh);
         }
         return false;
     }
@@ -71,8 +77,8 @@ struct Context : parallel::Context {
     }
     // A compact work queue per whole compilation. Collection has already
     // identified each call site, so no rescanning the local CFG here.
-    MIR_HD void discover(bool all, bool omit) const {
-        if (!pinnedCore() || !pinnedXid() || !declarations()) { fail(95); return; }
+    MIR_HD void discover(bool all, bool omit, const Delivery &pin) const {
+        if (!pinnedCore() || !pinnedXid(pin) || !declarations()) { fail(95); return; }
         U start=named("first_token");
         if (start==None) { fail(404); return; }
         auto f=q.body(start);

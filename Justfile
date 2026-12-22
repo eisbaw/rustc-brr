@@ -501,3 +501,8 @@ lexer-token:
 [group('benchmarks')]
 lexer-packing:
     python3 -Bu candidates/lexer-packing/run.py
+
+# Screen a locked Cargo first_token client with private native delivery.
+[group('benchmarks')]
+lexer-delivery:
+    python3 -Bu candidates/lexer-delivery/run.py

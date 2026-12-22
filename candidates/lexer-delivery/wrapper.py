@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""RUSTC_WRAPPER for the one locked, trusted first_token Cargo experiment."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import time
+
+CLOCK = time.monotonic_ns
+# From rustc_lexer 0.1.0, Token through Base inclusive. The ordinal decoder
+# assumes this exact layout and no executable declarations in that span.
+DECLARATIONS = "f0659c5d686db8d37d2a30b9d4bbe1ffe9491eebce62231f9df3f9ab82f9154d"
+
+
+def require(ok, why):
+    if not ok:
+        raise RuntimeError(why)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def adapter_source(source, entry):
+    declarations = source[source.index("pub struct Token {"):source.index("impl Token {")]
+    require(sha(declarations.encode()) == DECLARATIONS, "unexpected Rust token declarations")
+    visibility, = re.findall(r"^(pub(?:\(crate\))?) fn first_token\(input: &str\) -> Token \{$",
+                             source, re.MULTILINE)
+    template = Path(__file__).with_name("adapter.rs").read_text()
+    return declarations + template.replace("GPU_ENTRY", entry).replace("VISIBILITY", visibility)
+
+
+def command(folder, receipt, tag, argv, extra=None):
+    """Retain the precise invocation and time even for a rejected request."""
+    cmd = list(map(str, argv))
+    receipt["commands"][tag] = cmd
+    if extra:
+        receipt["env"][tag] = extra
+    begin = CLOCK()
+    proc = subprocess.run(cmd, env={**os.environ, **(extra or {})}, capture_output=True,
+                          close_fds=False, timeout=60)
+    receipt[tag + "_ns"] = CLOCK() - begin
+    (folder / (tag + ".err")).write_bytes(proc.stderr)
+    (folder / (tag + ".out")).write_bytes(proc.stdout)
+    if proc.returncode:
+        sys.stderr.buffer.write(proc.stderr)
+        raise RuntimeError(f"{tag} failed ({proc.returncode}) in {folder}")
+    return proc
+
+
+def project(folder, config, args, receipt):
+    # Keep Cargo's input, dependency flags and target profile. The guarded
+    # exporter must stop before any metadata or object is produced.
+    projection = folder / "projection"
+    projection.mkdir()
+    flags = list(args)
+    flags[flags.index("--out-dir") + 1] = projection
+    emit, = [a for a in args if a.startswith("--emit=")]
+    require(set(emit[7:].split(",")) == {"dep-info", "metadata", "link"}, emit)
+    flags[flags.index(emit)] = "--emit=metadata"
+    qin = folder / "input.qin"
+    require(not qin.exists(), f"existing projection {qin}")
+    extra = dict(RUSTC_GPU_QUERY_INPUT=str(qin), RUSTC_GPU_QUERY_IMPORT="unicode_xid",
+                 RUSTC_GPU_SOURCE_ABI=config["pin"], RUSTC_GPU_QUERY_JOINT="1",
+                 RUSTC_GPU_QUERY_FAST="1")
+    fault = config.get("fault")
+    if fault and fault not in ("stale-native", "stale-metadata"):
+        extra["RUSTC_GPU_QUERY_FAULT"] = fault
+    command(folder, receipt, "pack", [config["fork"], *flags, "--sysroot", config["sysroot"]], extra)
+    require("RUSTC_GPU_QUERY_FAULT" not in extra, "provider fault did not reject request")
+    require(not any(projection.iterdir()), "unexpected host output from guarded fork")
+    image = qin.read_bytes()
+    require(image.startswith(b"QIN5"), "missing QIN5")
+    receipt["image_sha256"] = sha(image)
+    return qin
+
+
+def compile_native(folder, config, qin, receipt):
+    low, high, svh = config["xid"]
+    nonce = secrets.token_hex(16)
+    entry = "gpu_first_token_" + nonce
+    obj = folder / "output.o"
+    receipt.update(nonce=nonce, entry=entry, member=obj.name)
+    proc = command(folder, receipt, "worker", [config["worker"], qin, obj, 1],
+                   dict(LEXER_NONCE=nonce, LEXER_XID_LOW=str(low),
+                        LEXER_XID_HIGH=str(high), LEXER_XID_SVH=svh))
+    result = json.loads(proc.stdout)
+    require(result["error"] == 0 and result["upload_bytes"] == qin.stat().st_size
+            and result["output_bytes"] == obj.stat().st_size and len(result["samples_us"]) == 1
+            and len(set(result["bodies"])) == 27, result)
+    native = obj.read_bytes()
+    require(native.startswith(b"\x7fELF\x02\x01") and native[16:20] == b"\x01\0\xb7\0",
+            "expected AArch64 relocatable ELF")
+    symbols = command(folder, receipt, "worker-symbols", ["nm", "-g", obj]).stdout.decode().splitlines()
+    exports = [line.split()[-1] for line in symbols if " T " in line]
+    require(entry in exports and len(set(exports)) == len(exports) == 27, symbols)
+    receipt["native_sha256"] = sha(native)
+    return obj, native
+
+
+def bind_archive(folder, config, receipt, obj, native, rlib, rmeta):
+    """Challenge the same staged bytes we validate before publishing to Cargo."""
+    metadata = rmeta.read_bytes()
+    receipt["metadata_sha256"] = sha(metadata)
+    require(receipt["entry"].encode() in metadata, "missing native entry in Rust metadata")
+    if config.get("fault") == "stale-native":
+        obj = Path(config["stale"]) / obj.name
+    if config.get("fault") == "stale-metadata":
+        old, = (Path(config["stale"]) / "stage").glob("lib*.rmeta")
+        shutil.copyfile(old, rmeta)
+    command(folder, receipt, "archive", ["ar", "rcs", rlib, obj])
+    member = command(folder, receipt, "extract", ["ar", "p", rlib, obj.name]).stdout
+    require(member == native, "stale-native archive member differs from worker reply")
+    require(rmeta.read_bytes() == metadata, "stale-metadata differs from adapter output")
+    require(config.get("fault") not in ("stale-native", "stale-metadata"),
+            "stale control did not change artifact")
+
+
+def deliver(folder, config, args, receipt):
+    lib = Path(config["lib"])
+    src, = [arg for arg in args if arg.endswith(".rs")]
+    require(Path(src).resolve() == lib.resolve(), f"unexpected lexer input {src}")
+    dep, = [Path(arg.split("=", 1)[1]).with_suffix(".rmeta")
+            for arg in args if arg.startswith("unicode_xid=")]
+    require(dep.name == config["dep"]["file"] and sha(dep.read_bytes()) == config["dep"]["hash"],
+            f"unexpected unicode-xid dependency {dep}")
+    sources = [lib, lib.with_name("cursor.rs"), lib.with_name("unescape.rs")]
+    original = {p: p.read_bytes() for p in sources}
+    qin = project(folder, config, args, receipt)
+    obj, native = compile_native(folder, config, qin, receipt)
+    adapter = folder / "adapter.rs"
+    adapter.write_text(adapter_source(original[lib].decode(), receipt["entry"]))
+    stage = folder / "stage"
+    stage.mkdir()
+    flags = list(args)
+    flags[flags.index(src)] = adapter
+    out = Path(args[args.index("--out-dir") + 1])
+    flags[flags.index("--out-dir") + 1] = stage
+    encoded = command(folder, receipt, "encode", [config["stock"], *flags])
+    rmeta, = stage.glob("lib*.rmeta")
+    rlib, = stage.glob("lib*.rlib")
+    deps, = stage.glob("*.d")
+    bind_archive(folder, config, receipt, obj, native, rlib, rmeta)
+    require(all(p.read_bytes() == data for p, data in original.items()), "source changed during build")
+    # Cargo tracks the original non-test modules across edits. The generated
+    # adapter belongs to this attempt and must never become a source input.
+    files = [str(p).replace(" ", "\\ ") for p in sources]
+    targets = [out / p.name for p in (deps, rlib, rmeta)]
+    deps.write_text("".join(f"{p}: {' '.join(files)}\n\n" for p in targets)
+                    + "".join(f"{p}:\n" for p in files))
+    receipt.update(rlib=str(out / rlib.name), rmeta=str(out / rmeta.name),
+                   archive_sha256=sha(rlib.read_bytes()))
+    for path in (rlib, rmeta, deps):
+        shutil.copyfile(path, out / path.name)
+    # Delay Cargo's artifact notifications until all checked files exist.
+    sys.stderr.buffer.write(encoded.stderr.replace(os.fsencode(stage), os.fsencode(out)))
+
+
+def main(stock, *args):
+    begin = CLOCK()
+    folder = Path(os.environ["DELIVERY_ATTEMPT"])
+    config = json.loads((folder / "config.json").read_text())
+    require(stock == config["stock"], f"unexpected compiler {stock}")
+    if "--crate-name" not in args or "--out-dir" not in args:
+        os.execv(stock, [stock, *args])
+    name = args[args.index("--crate-name") + 1]
+    with (folder / f"{name}.dispatch").open("x") as log:
+        json.dump(dict(cwd=os.getcwd(), command=[stock, *args]), log)
+    if name != "rustc_lexer":
+        os.execv(stock, [stock, *args])
+    receipt = dict(commands={}, env={}, published=False)
+    try:
+        deliver(folder, config, args, receipt)
+        receipt["published"] = True
+    finally:
+        receipt["total_ns"] = CLOCK() - begin
+        (folder / "receipt.json").write_text(json.dumps(receipt, indent=2))
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

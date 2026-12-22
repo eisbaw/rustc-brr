@@ -10,7 +10,7 @@ MIR_HD inline U append(Output &out, U &cursor, const char *name) {
     do { out.object[cursor++]=*name; } while (*name++);
     return start;
 }
-MIR_HD inline void link(Context w) {
+MIR_HD inline void link(Context w, const Delivery &pin) {
     layout(w);
     auto &out=*w.out;
     if (out.error) return;
@@ -19,7 +19,7 @@ MIR_HD inline void link(Context w) {
     constexpr U extra=2*sizeof(Elf64_Sym)+sizeof("gpu_cursor_new")+sizeof("gpu_token_new")+
         sizeof("gpu_xid_start")+sizeof("gpu_xid_continue")+sizeof(".rela.text")+7+
         2*sizeof(Elf64_Rela)+5*sizeof(Elf64_Shdr);
-    if (out.size+extra>TextBytes) { w.fail(96); return; }
+    if (out.size+extra+(pin.entry[0] ? sizeof(pin.entry) : 0)>TextBytes) { w.fail(96); return; }
     auto &elf=*reinterpret_cast<Elf*>(out.object);
     auto &h=elf.header;
     auto &sym=elf.sections[2];
@@ -33,6 +33,8 @@ MIR_HD inline void link(Context w) {
     U constructors=0;
     for (U j=0; j<out.count; ++j) {
         auto body=w.q.body(w.plan->index[j]);
+        if (pin.entry[0] && w.plan->index[j]==w.plan->root)
+            symbols[j+1].st_name=append(out,cursor,pin.entry)-str.sh_offset;
         if (equal(w.q.text(w.q.node(body.item).name),"new")) {
             auto t=w.type(body.value);
             U bit=t.def==w.meta->record.cursor ? 1 : t.def==w.meta->record.token ? 2 : 0;

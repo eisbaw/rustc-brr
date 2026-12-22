@@ -4,7 +4,7 @@ title: Review native scheduling, source ownership and typed library delivery
 status: To Do
 assignee: []
 created_date: '2026-12-22T01:50:00Z'
-updated_date: '2026-12-22T02:06:00Z'
+updated_date: '2026-12-22T02:22:00Z'
 labels:
   - research
   - wave8
@@ -36,4 +36,6 @@ Consolidate hardening of the executed native paths and deferred findings. If a k
 
 <!-- SECTION:NOTES:BEGIN -->
 E-c2610f60 trusted release layout. Check structural edits, especially reordered fields, wrong entry signatures, same-spelling constructors, lifetime invalidity on projected paths, shared packed schedule limits and stale dependencies. TASK-094 checks only the last object in its repeat processes. E-dca21e6b verifies slash replacement despite earlier guard. Performance follow-up if relevant in replan: single-lane requests 389 µs, per-body frame lookups could move into collect. Program code quality and CPU projection cost dominate.
+
+TASK-098 review. Count physical requests separately by device and failed publication. Also challenge the embedded lib.rmeta member in a staged archive, not just the standalone rmeta and the native member. Check visibility edit, nonce and layout guards.
 <!-- SECTION:NOTES:END -->
