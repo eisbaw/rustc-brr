@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-22T19:46:00Z'
+updated_date: '2026-12-22T20:06:00Z'
 labels:
   - wave5
   - research
@@ -90,4 +90,6 @@ GX10 at 7044c554, just hir-outlives. E-04a5ebd5 CUDA checked 28961/35348 critica
 E-3ea14bd9-1790-4735-8126-d0b84b04f082 Fixed-core serde_derive replay of captured release invocation. All 18 objects matched stock. Selection including full gate 64.333 ms original solver, 62.779 ms matched CPU, 65.921 ms CUDA. GPU wins 2/6 and 1/6 respectively. Median CUDA gate 2.407 ms including 2.320 ms submit. CPU preparation and retained work still dominate. Further speed work should include the unresolved/nominal cases and inference graph.
 
 b308ef20. Recompiled rustc_hir_analysis and extended the shared pre-codegen HIR proof batch into declaration checking. H-2dff6dda, E-a2f483b6, E-889fd831. 14,367 extra structural declarations, 8,568 composite, through the same 28 submissions. Combined 97,996 of 187,056 evaluated WF goals. GPU rejection on a declaration-only generic struct stopped rustc before object publication. Full frozen release workspace 26 clean builds with all 44 files in 28 compiler-artifact records matching stock in each. 10,159 lifetime effects checked. H-2815999e E-6353cf60 failed the timing target. Medians in ms stock 2832.645, packed CPU 2739.212, CUDA HIR 2779.104 and joint HIR plus MIR 2771.026. Startup-inclusive 2978.254 and 2968.262. Keep AC1 open. Declaration proof coverage leaves dependent lifetimes, general inference, codegen and the complete original lexer equivalence gate unresolved.
+
+H-8ad170f7 E-09ce98d1 E-e7d12bc3 and H-c713103d E-08a37edc at bf09f497. Repeated CPU profile E-40040070 shows 566 ms type or trait on itertools and 408 ms on serde_core. GX10 just hir-sized adds 1138 Sized and 242 MetaSized obligations in the live HIR batch including 808 in itertools and 423 in serde_core, with no new submissions. 99376 of 371012 observed selection evaluations total, 74.666 of 463.363 ms original audited CPU duration. All 44 files in 26 builds matched. Device-only forced failure of one original lexer Sized proof blocks the object by assertion. Warm Cargo medians stock 2859.597, matched CPU 2817.199, HIR 2811.650, HIR plus MIR 2801.467 ms. HIR won 2/6 and joint 3/6 against CPU, no reliable GPU gain. Keep open. More expensive inference, aliases, normalization and region effects still rely on CPU.
 <!-- SECTION:NOTES:END -->
