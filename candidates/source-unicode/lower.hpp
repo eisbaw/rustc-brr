@@ -397,10 +397,9 @@ struct Lower : Read {
             out[slice.body + i] = i == 2 ? count : 0;
     }
 };
-__global__ void lower_bundle(const U *raw, const Token *tokens, const Catalog *prog, U *out,
-                             Status *status) {
+__device__ void lower_one(const U *raw, const Token *tokens, const Catalog *prog, U *out,
+                          Status *status, U id) {
     auto &p = *prog;
-    U id = threadIdx.x + blockIdx.x * blockDim.x;
     // Resolution publishes a nonzero count only for a valid module. Do not
     // stop on a peer's error. All bodies compete for the minimum source offset.
     if (id >= p.count || p.count > MaxItems)
@@ -494,5 +493,9 @@ __global__ void lower_bundle(const U *raw, const Token *tokens, const Catalog *p
         }
     }
     m.check(m.pos == end || (id >= search && id < wrapper));
+}
+__global__ void lower_bundle(const U *raw, const Token *tokens, const Catalog *prog, U *out,
+                             Status *status) {
+    lower_one(raw, tokens, prog, out, status, threadIdx.x + blockIdx.x * blockDim.x);
 }
 } // namespace bundle

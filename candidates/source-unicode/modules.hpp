@@ -453,7 +453,7 @@ struct Read : Cursor {
         check(p.count <= MaxItems);
     }
 };
-__global__ void resolve_modules(const char *s, Token *t, Catalog *p, Status *error) {
+__device__ void resolve_one(const char *s, Token *t, Catalog *p, Status *error) {
     if (*error != ~0ull)
         return;
     auto f = p->files[0];
@@ -466,5 +466,8 @@ __global__ void resolve_modules(const char *s, Token *t, Catalog *p, Status *err
     r.end = f.end;
     r.module(*p);
     if (!r.ok) p->count = 0;
+}
+__global__ void resolve_modules(const char *s, Token *t, Catalog *p, Status *error) {
+    resolve_one(s, t, p, error);
 }
 } // namespace bundle

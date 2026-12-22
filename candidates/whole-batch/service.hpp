@@ -71,7 +71,7 @@ template<class Compiler> struct Service {
         if (graph_store::control(fd,h,words)) return;
         graph_store::Lease lease(h.pad,words[0]);
 #endif
-        if (libraryRequest(fd,h,words)) return;
+        if (libraryRequest(fd,h,words,slot,accepted,now())) return;
 #endif
         auto received = now();
         std::unique_lock lock(gate, std::defer_lock);

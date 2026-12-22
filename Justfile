@@ -711,6 +711,12 @@ graph-resident-worker:
 graph-resident *args: whole-worker graph-resident-worker
     python3 -Bu candidates/graph-resident/run.py "$@"
 
+# Profile isolated Cargo builds with serial, concurrent and grouped GPU modules.
+[group('benchmarks')]
+[positional-arguments]
+graph-parallel *args: whole-worker graph-resident-worker
+    python3 -Bu candidates/graph-parallel/run.py "$@"
+
 # Build the GPU7 and PIE1 compiler workers for GX10.
 [group('compiler')]
 program-linked-worker:

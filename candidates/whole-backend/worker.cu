@@ -22,6 +22,9 @@
 #include "../whole-batch/arena.hpp"
 #ifdef GPU_COMPILER_PIE
 #include "../program-linked/fused.hpp"
+#ifdef GPU_GRAPH_XID
+#include "../graph-parallel/schedule.cuh"
+#endif
 #endif
 // Final publication only. The output size stays on device until the ELF is complete.
 // On GB10 these mapped host pages support direct coalesced writes.
@@ -251,10 +254,17 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
         CUDA(cudaGetLastError());
         bundle::lex_files<<<(limits.bytes + 255)/256, 256, 0, stream>>>(text, limits.bytes, tokens, catalog, error);
         CUDA(cudaGetLastError());
-        bundle::resolve_modules<<<1, 1, 0, stream>>>(text, tokens, catalog, error);
-        CUDA(cudaGetLastError());
-        bundle::lower_bundle<<<1, 32, 0, stream>>>(raw, tokens, catalog, input, error);
-        CUDA(cudaGetLastError());
+#ifdef GPU_GRAPH_XID
+        if (unsigned us = grouped::delay()) {
+            grouped::enqueue(arena, {raw, tokens, catalog, input, error}, nonce, us);
+        } else
+#endif
+        {
+            bundle::resolve_modules<<<1, 1, 0, stream>>>(text, tokens, catalog, error);
+            CUDA(cudaGetLastError());
+            bundle::lower_bundle<<<1, 32, 0, stream>>>(raw, tokens, catalog, input, error);
+            CUDA(cudaGetLastError());
+        }
     }
     if (instantiate) {
         instances::discover<<<1, 128, 0, stream>>>(image, keys, error);
