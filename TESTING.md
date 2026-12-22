@@ -933,3 +933,34 @@ Keep dependency publication and process startup in the next Cargo test.
    for no-op, leaf edits, API break and recovery. Trace quality and costs
    for all consumers. Never include these generated variants in the
    five-package confirmation statistic.
+
+## Tenfold end-to-end target
+
+Keep the original 2× milestone and apply the same confirmation rules at
+10×. The [observed budget](candidates/compiler-budget/README.md) shows that
+even free device requests on the original schedule would miss both. Use
+three paired samples after warmup to reject or prioritize candidates. These
+screens cannot establish a suite win.
+
+* For a direct executable, feed identical Rust files to all compilers.
+  Freeze the generator, seeds, graph size and settings before measuring.
+  Keep all computed leaves reachable from runtime inputs. Compare complete
+  numeric outputs for different arguments, including an unseen argument.
+  Require a wrong branch or modified operand to change behavior. Inspect
+  entry, load bounds and permissions, resolved calls and any imports. Source
+  outside the supported language must fail without an executable.
+* Record the entire source-to-final-file path under Cargo, including
+  dep-info, driver selection, freshness and the full cost of linking.
+  Charge cold service readiness. For persistent trials show startup
+  separately. Test invalidation after editing one binary, breaking a
+  callable signature and repairing it. Check physical work independently
+  from replayed Cargo stderr. Show the matched native CPU schedule and
+  serialized GPU comparison. A special linker or runtime changes the
+  compiler configuration. Attribute only the difference from the matched
+  CPU implementation to GPU execution.
+* The direct path is a supplemental experiment. The frozen graph still
+  needs Rust metadata. For [runtime MIR](candidates/lexer-runtime-mir/README.md)
+  require original local, closure, substitution and allocation identities
+  in compiler memory, query tripwires and a stock import before claiming
+  publication. Never use pristine MIR or an existing application artifact
+  as a compiler input.

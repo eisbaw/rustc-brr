@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-22T05:22:00Z'
-updated_date: '2026-12-22T07:57:00Z'
+updated_date: '2026-12-22T08:01:00Z'
 labels:
   - research
   - wave11
@@ -15,6 +15,7 @@ dependencies:
   - TASK-116
   - TASK-119
   - TASK-130
+  - TASK-137
 priority: high
 ordinal: 123000
 ---
