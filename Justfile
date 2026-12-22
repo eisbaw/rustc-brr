@@ -1106,3 +1106,8 @@ visitor-costs stock:
 [group('benchmarks')]
 crate-proofs:
     python3 -Bu candidates/crate-proofs/run.py
+
+# Measure CPU proof time represented by eligible vs retained MIR clauses.
+[group('benchmarks')]
+proof-costs:
+    python3 -Bu candidates/crate-proofs/costs.py
