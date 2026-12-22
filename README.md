@@ -59,6 +59,16 @@ of preparation in 90.4 ms combined. These measurements end before
 device execution. Stock THIR independently confirmed the eight captures
 and 2,159 expression types with corresponding scopes.
 
+The [typed control-flow compiler](candidates/lexer-mir/README.md)
+then lowers all 74 bodies on CUDA, with one block per body.
+The [GX10 comparison](hyp/evidence/E-aeb75b1c-a8b4-45c0-b7b0-a26d968224db.md)
+matched 417 stock call targets and 646 next-event checks in each of
+two MIR phases. Warm lowering including upload and graph return took
+362 µs versus 205 µs for the same algorithm pinned to CPU core 6.
+The comparison ends at a typed control-flow graph. It covers named
+source reads and selected effects, leaving compiler-generated storage
+lifetimes and general destructor handling unverified.
+
 The [borrowed aggregate candidate](candidates/borrowed-aggregates/README.md)
 compiles all seven methods and the constant in the unchanged release
 `cursor.rs` module. [GX10 execution](hyp/evidence/E-23be38d7-9511-4598-b641-e8623df7249c.md)

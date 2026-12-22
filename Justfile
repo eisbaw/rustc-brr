@@ -476,3 +476,8 @@ typed-declarations:
 [group('benchmarks')]
 stock-graph: whole-worker source-flat-worker
     python3 -Bu candidates/stock-graph/run.py
+
+# Compare resident typed lowering across all lexer bodies with stock MIR.
+[group('benchmarks')]
+lexer-mir:
+    python3 -Bu candidates/lexer-mir/run.py
