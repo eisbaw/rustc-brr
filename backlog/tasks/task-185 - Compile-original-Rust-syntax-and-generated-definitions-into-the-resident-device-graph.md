@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - codex
 created_date: '2026-12-22T15:57:00Z'
-updated_date: '2026-12-22T17:13:00Z'
+updated_date: '2026-12-22T19:59:00Z'
 labels:
   - research
   - wave21
@@ -48,4 +48,6 @@ H-74e76782 E-b9127b53 2800720c9 passes 46 explicit original declarations and 31/
 H-cdd7cee6 E-34d6e775, 02dbd855e. From raw Rust through device typed expressions, private IR and AArch64: strip_shebang and every original cursor method including UTF-8 bump, Option residual, mutable place updates and the nth_char to chars call. 39/74 original bodies, 437 comparisons across the new bodies for each of 14 valid variants. Seven invalid inputs retained. Warm CPU 409 us vs CUDA 1255 us. Expansion 558 us. Keep AC1 open. Trusted private ABI. Next source rejection first_token depends on advance_token, 34 unsupported and one unbound byte_from_char. Still need original borrow, closure and method-substitution parity, not only tested cursor loans or signatures.
 
 H-31cc8180 E-3739fcaa on 6fc3085a. GX10 original warm GPU 1255→1081→930 us with independent blocks then match arms. One-core CPU 401→418→423 us. All 21 complete responses match across modes. Nsight saw one upload and final download, no intermediate. AC1 remains open, 39/74 original bodies emit code.
+
+H-7a9b7e11 E-3ee3a4de, 5a883be6. GX10 just lexer-flow reaches 50/74 from bytes. Eleven more native cursor methods including nested comments, guarded string matches, decimal and hex loops, identifier predicates and a direct call from float_exponent. 54 direct calls verified. 429 stock comparisons on each of original and edited source. Wrong assignment withholds both methods and points at the RHS. One upload and terminal result. Median 443 us indexed CPU and 1070 us CUDA. Private release ABI only. Keep AC1 open. 24 owners remain including advance_token, lifetime_or_char, number, raw_double_quoted_string and public entry paths. E-40040070 E-46c6e225 independently repeat the stock bottleneck and projected Cargo replacement. CUDA 145 ms vs stock 320 ms and indexed CPU 137 ms. The raw candidate still does not replace that host projection.
 <!-- SECTION:NOTES:END -->
