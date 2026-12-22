@@ -107,6 +107,24 @@ class Reader:
                 code = {pc: self.block() for pc in range(1, blocks + 1)}
                 self.bodies[owner] = Body(parent, root, kind, entry, argc, decls, code)
             check(self.pos == stop, ("body length", owner, self.pos, stop))
+        self.attributes = {}
+        self.attribute_offset = self.pos
+        if self.pos < self.end:
+            check(self.raw[self.pos:self.pos + 4] == b"LRA1", "unknown extension")
+            self.pos += 4
+            for expected in self.rows:
+                check(self.pos + 8 <= self.end, "short LRA1")
+                owner, packed = struct.unpack_from("<II", raw, self.pos)
+                self.pos += 8
+                check(owner == expected, "attribute owner")
+                if packed == MASK:
+                    continue
+                count, payload = packed >> 28, packed & 0x0FFF_FFFF
+                check(count <= 7 and not payload >> (4 * count), "attribute width")
+                values = [(payload >> (4 * j)) & 15 for j in range(count)]
+                check(not values or values[0] & 4, "attribute return")
+                check(not values or values[-1] & 12 != 12, "attribute padding")
+                self.attributes[owner] = values
         check(self.pos == self.end, "trailing data")
 
     def get(self):

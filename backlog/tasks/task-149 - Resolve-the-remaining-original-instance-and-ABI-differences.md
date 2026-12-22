@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-22T09:27:00Z'
-updated_date: '2026-12-22T11:08:00Z'
+updated_date: '2026-12-22T12:12:00Z'
 labels:
   - research
   - wave16
@@ -40,4 +40,6 @@ Device code currently makes each unwind pass through an empty resume block. The 
 GX10 E-e38d1fa5 supports H-0986a23b. Both source variants, both policies, both schedules preserve stock parents, caller output, panic and rejection controls. 26 empty resume blocks removed, 130 calls, 1280 blocks. GPU 53.952–58.496 us for this pass. 65 extra instance keys drop to 43 (7 lexer and 36 others). Direct calls touching the lexer still differ. The standalone 5262 row identities match. Combined lacks 34 deduced_param_attrs rows out of 5503. No payload claim. TASK-067 and TASK-115 stay open. AC1 needs payload, obligation, original loan, CTFE and residual specialization work. See candidates/lexer-inline.
 
 Rechecked E-e38d1fa5 encoder traces against library/export.rs. All eight original/edited × resolved/typed × CPU/CUDA combined runs record the same 32 of 66 deduced_param_attrs keys. None of the missing 34 are among the 35 REQUIRED LRM1 bodies. Missing local indices 12–18, 22, 26, 40, 42, 45, 49, 50, 60–62, 67, 68 and 70–84. The guard restricts mir_keys and returns empty attributes even on present rows. The pinned encoder iterates mir_keys for this table independently of cross-crate inlining.
+
+E-75e5c435 restores inventory via opt-in device attribute analysis in TASK-164, but 14 of 66 values still differ across both inputs. Validate post-inlining MIR uses, moves, reference escapes, ABI and trimming including potentially stronger annotations before enabling any new attributes. Direct cleanup retains all 43 extra specializations and differing calls. Kept cleanup has 19 instance keys without matched direct callers. Preserve TASK-067 and TASK-115.
 <!-- SECTION:NOTES:END -->

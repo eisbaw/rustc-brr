@@ -53,7 +53,13 @@ def imported(folder):
     bodies, mir, memory, uses, scalars = {}, {}, {}, [], {}
     for line in (folder / "import-graph.out").read_text().splitlines():
         label, key, tail = line.split(" ", 2)
-        if label == "scalar":
+        if label == "attrs":
+            # The stock reader also reports parameter flags for native-only
+            # methods. These rows have no MIR allocation or relocation.
+            require(key.isdecimal() and (tail == "-" or all(
+                v.isdecimal() and int(v) < 16 for v in tail.split(",")
+            )), line)
+        elif label == "scalar":
             scalars[int(key)] = tail
         elif label == "body":
             phase, args, locals_, blocks, name = tail.split(" ", 4)

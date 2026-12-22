@@ -30,6 +30,9 @@ struct Slot {
 struct BodyMap {
     static constexpr U Limit=512, Literals=128;
     U error,site,locals,blocks,header,strings;
+#ifdef GPU_PARAM_ATTRS
+    U attributes;
+#endif
     U keys[Literals];
     Decl decl[Limit];
 

@@ -861,6 +861,12 @@ lexer-exports:
 lexer-inline:
     python3 -Bu candidates/lexer-inline/run.py
 
+# Compare GPU parameter usage with the pinned metadata encoder and stock imports.
+[group('benchmarks')]
+[positional-arguments]
+lexer-attributes *args:
+    python3 -Bu candidates/lexer-attributes/run.py "$@"
+
 # Trace concrete call paths and stock instance keys from a completed lexer-exports run.
 [group('benchmarks')]
 [positional-arguments]

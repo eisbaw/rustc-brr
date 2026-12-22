@@ -136,6 +136,21 @@ struct LayoutPass {
         rows(out,part);
 
         offset=reserve(cursor,bytes);
+#ifdef GPU_PARAM_ATTRS
+        // Fixed-width owner records sit inside the existing terminal seal.
+        // The metadata table covers native-only owners as well as exports.
+        if (cursor>TextBytes-136-4-8*n) { if (!lane) e.w.fail(90); return; }
+        if (!lane) {
+            data[cursor]='L'; data[cursor+1]='R'; data[cursor+2]='A'; data[cursor+3]='1';
+        }
+        cursor+=4;
+        for (U i=part.first;i<part.stop;++i) {
+            U pos=cursor+8*i;
+            for (U value:{e.rows[i].def,e.bodies[i].attributes})
+                for (U j=0;j<4;++j) data[pos++]=value>>(8*j);
+        }
+        cursor+=8*n;
+#endif
         if (cursor>TextBytes-136) { if (!lane) e.w.fail(90); return; }
         for (U i=part.first;i<part.stop;++i) {
             e.rows[i].offset=offset;

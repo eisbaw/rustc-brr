@@ -76,6 +76,12 @@ impl Callbacks for Inspect {
                 krate,
                 index: DefIndex::from_u32(n as u32),
             };
+            if matches!(tcx.def_kind(id), rustc_hir::def::DefKind::Fn | rustc_hir::def::DefKind::AssocFn) {
+                let values = tcx.deduced_param_attrs(id).iter()
+                    .map(|attr| attr.usage.bits().to_string())
+                    .collect::<Vec<_>>().join(",");
+                println!("attrs {n} {}", if values.is_empty() { "-" } else { &values });
+            }
             if let Some((value, ty)) = tcx.trivial_const(id) {
                 println!("scalar {n} {} {ty:?} {value:?}", tcx.def_path_str(id));
             }

@@ -37,6 +37,7 @@ def publication(
     dependency=None,
     packet=None,
     direct_unwind=False,
+    attributes=False,
 ):
     packet = packet or root / case / policy
     folder.mkdir(parents=True)
@@ -49,6 +50,8 @@ def publication(
     env.update(RUSTC_GPU_INTERN="1", RUSTC_GPU_EXPORT="1")
     if direct_unwind:
         env["RUSTC_GPU_INLINE_MIR"] = "1"
+    if attributes:
+        env["RUSTC_GPU_ATTRIBUTES"] = "1"
     if probe:
         env["RUSTC_GPU_ITERATOR_PROBE"] = probe
     # Match the reference crate flags, with no request to force extra MIR.
@@ -169,11 +172,12 @@ def inspect(root, folder, case, link):
     return dict(import_us=elapsed, read_us=read_us, owners=actual)
 
 
-def trial(root, out, case, policy, tool, obj, originals, *, direct_unwind=False):
+def trial(root, out, case, policy, tool, obj, originals, *, direct_unwind=False, attributes=False):
     row = {}
     for name, kind in [("metadata", "metadata"), ("link", "metadata,link")]:
         d = out / name
-        m = row[name] = publication(root, d, case, policy, tool, obj, kind, direct_unwind=direct_unwind)
+        m = row[name] = publication(root, d, case, policy, tool, obj, kind,
+                                    direct_unwind=direct_unwind, attributes=attributes)
         print(d, "wall_us", m["wall_us"], "metadata_us", m["metadata_us"], flush=True)
         m.update(inspect(root, d, case, name == "link"))
     d = out / "link"
@@ -243,6 +247,7 @@ def trial(root, out, case, policy, tool, obj, originals, *, direct_unwind=False)
             reject="stale projected dependency",
             dependency=altered,
             direct_unwind=direct_unwind,
+            attributes=attributes,
         )
         variants = mutations(obj.read_bytes())
         for label, reason in (
@@ -278,6 +283,7 @@ def trial(root, out, case, policy, tool, obj, originals, *, direct_unwind=False)
                 reject=reason,
                 probe=probe,
                 direct_unwind=direct_unwind,
+                attributes=attributes,
             )
     return row
 

@@ -1,5 +1,8 @@
 #include "blocks.cuh"
 #include "layout.cuh"
+#ifdef GPU_PARAM_ATTRS
+#include "../lexer-attributes/usage.cuh"
+#endif
 
 namespace runtime_mir {
 struct Runtime : Builder {
@@ -89,6 +92,9 @@ struct Schedule : instances::Base {
         if (e.direct) runtimeInline<<<n,128>>>(e);
 #endif
         runtimeBlocks<<<n,128>>>(e);
+#ifdef GPU_PARAM_ATTRS
+        runtimeAttributes<<<n,32>>>(e);
+#endif
         runtimeLayout<<<1,LayoutLanes>>>(e);
         runtimeEncode<<<n,128>>>(e);
         runtimeSeal<<<1,32>>>(e);
@@ -98,6 +104,12 @@ struct Schedule : instances::Base {
         if (e.direct) for (U b=0;b<n;++b) e.inlineCleanup(b,0,1);
 #endif
         for (U b=0;b<n;++b) e.blocks(b,0,1);
+#ifdef GPU_PARAM_ATTRS
+        auto started=Clock::now();
+        for (U b=0;b<n;++b) Usage{e,b,w.q.body(b)}.run(0,1);
+        auto ns=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-started);
+        fprintf(stderr,"attributes_ns=%lld\n",static_cast<long long>(ns.count()));
+#endif
         Scratch temp;
         LayoutPass{e,temp,0,1}.run();
         for (U b=0;b<n;++b) e.encode(b,0,1);
