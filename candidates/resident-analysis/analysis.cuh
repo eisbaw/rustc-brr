@@ -218,7 +218,10 @@ struct Compiler {
             fail(Capacity, pat);
             return;
         }
-        if (!q.op(pat, "Binding") || !q.syntax(pat).tag) {
+        // The scalar path binds by value only. QIN4 also represents
+        // reference bindings and subpatterns that require a match.
+        auto s = q.syntax(pat);
+        if (!q.op(pat, "Binding") || (s.tag != 1 && s.tag != 2) || s.count) {
             fail(Pattern, pat);
             return;
         }
@@ -477,7 +480,7 @@ HD U Compiler::expr(U i, U expected, U depth, bool discriminant) {
             auto operands = q.edges(stmt);
             U count = q.syntax(stmt).count;
             if (q.op(stmt, "Let") && (count == 2 || count == 3)) {
-                if (template_def)
+                if (template_def || !q.eq(q.node(operands[1]).kind, "Expr"))
                     return fail(Expression, stmt);
                 U annotation = count == 3 ? declared(operands[2]) : U(Unknown);
                 U init = expr(operands[1], annotation, depth + 1);

@@ -1,11 +1,11 @@
 ---
 id: TASK-083
 title: Return importable Rust declarations and native code together from resolved HIR
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-22T00:10:00Z'
-updated_date: '2026-12-22T00:31:00Z'
+updated_date: '2026-12-22T00:42:00Z'
 labels:
   - research
   - wave6
@@ -27,8 +27,8 @@ Use candidates/analysis-rlib. Close the independent metadata gap demonstrated by
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 On the pinned upstream ABI and stock sysroot have pristine rustc import metadata-only output and link its caller object to the matching combined archive. Require link failure with an old archive. Check execution against stock. State whether foreign-item semantics are retained. For both modes reject stale declarations and stale objects separately in fresh envelopes and a host MIR request before any dep-info, metadata, object or archive.
-- [ ] #2 Trace provider ownership through archive completion and report total wall and phase costs on GX10. Include matching CPU and disabled controls, native runtime and object size. List missing exported generic MIR, CTFE, layouts and allocations. Leave TASK-074 open for device metadata.
+- [x] #1 On the pinned upstream ABI and stock sysroot have pristine rustc import metadata-only output and link its caller object to the matching combined archive. Require link failure with an old archive. Check execution against stock. State whether foreign-item semantics are retained. For both modes reject stale declarations and stale objects separately in fresh envelopes and a host MIR request before any dep-info, metadata, object or archive.
+- [x] #2 Trace provider ownership through archive completion and report total wall and phase costs on GX10. Include matching CPU and disabled controls, native runtime and object size. List missing exported generic MIR, CTFE, layouts and allocations. Leave TASK-074 open for device metadata.
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -44,3 +44,9 @@ New measured prerequisite E-d1957e55. Existing QIN2/QIN3 lack visibility. Requir
 
 H-4f035c8e. E-c715d39a: in an isolated raw archive test with cuda-generated QIN2 bodies, a pristine metadata-checked caller linked to either stale or current archive returning 102 or 103. Use input-dependent public symbol identities. Keep the public signature constant for this negative test. Use the paired pristine ABI switch and real dependency instead of the hand-adapted pretest.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+E-1b5a1217. Pinned stock caller consuming GPU-built Rust metadata and native ELF matched pristine execution on all Unicode scalars and wrapping arithmetic. Metadata-only caller linked to combined archive and rejected stale body-only archive. E-2b96ce07 invalid bindings fixed and checked. Rejected changed argument under fresh scope, stale declarations, stale ELF and forbidden MIR before publication. Captured both guarded host processes and one H2D, seven kernels and final mapped result. Cold GPU library 558.6 ms vs CPU 46.2 and pristine 26.4. Public scalar Rust-ABI foreign items only. Metadata remains CPU, no exported generic MIR, CTFE, layouts or arbitrary allocations.
+<!-- SECTION:FINAL_SUMMARY:END -->

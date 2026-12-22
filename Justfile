@@ -436,3 +436,13 @@ parallel-object:
 [group('benchmarks')]
 resolved-declarations:
     python3 -Bu candidates/resolved-declarations/run.py
+
+# Measure canonical declaration paths against rustc's visible names on the pinned lexer.
+[group('benchmarks')]
+canonical-paths:
+    python3 -Bu candidates/canonical-paths/run.py
+
+# Build resolved Rust libraries on GX10 and exercise a pristine metadata consumer.
+[group('benchmarks')]
+analysis-rlib:
+    python3 -Bu candidates/analysis-rlib/run.py

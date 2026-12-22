@@ -33,6 +33,23 @@ reject the full lexer before producing a Rust library. The
 [Cargo edit experiment](candidates/analysis-journey/README.md) records
 the failed builds and verifies the absence of partial artifacts.
 
+The [resolved declaration projection](candidates/resolved-declarations/README.md)
+retains the written syntax and competing declarations needed for all
+[234 observed method calls](hyp/evidence/E-e9b4269b-32b0-4226-9f13-cfe49a6ee2ed.md).
+The typed control verifies candidate coverage after capture. Choosing
+those methods on the device is separate work.
+[Printing defining paths](hyp/evidence/E-3d65af43-a041-496e-8506-6e7ec14ce84d.md)
+avoided looking up reexports and reduced preparation time by 41.8%
+in a paired comparison on one GX10 core.
+
+The [resolved library prototype](candidates/analysis-rlib/README.md)
+now produces a Rust library for a narrower case. Stock rustc imported
+the original `is_whitespace` function and a scalar arithmetic function.
+The host prepares HIR, encodes safe Rust-ABI foreign declarations and
+packages the device-generated object. [Cold library compilation](hyp/evidence/E-1b5a1217-78ba-465b-96ec-0ebe8b2d817a.md)
+took 559 ms on CUDA, 46 ms on the same indexed CPU compiler and 26 ms on
+pristine rustc. Setup alone took 367 ms on CUDA.
+
 On the [rejected lexer](hyp/evidence/E-e2b89060-4a62-409c-aa1c-6505fbf82137.md),
 graph construction and solving took 80% of typed kernel time. On a
 [successful 192-function input](hyp/evidence/E-568ab012-f577-47d4-af18-9c93c4d5f451.md),
@@ -43,6 +60,15 @@ for about 70 µs. Only one lane per block performed that work. The
 resolved GPU compiler took 5.73 ms from upload through publication,
 versus 1.07 ms for the same algorithm on one CPU thread. These timings
 exclude rustc input preparation and GPU startup.
+
+Replacing serial validation and layout with a
+[parallel scan](candidates/parallel-object/README.md) cut the warm
+192-function GPU region from [5.70 ms to 211 µs](hyp/evidence/E-12d30012-cfe3-4131-91d9-3a5e26bec4fb.md)
+in a fresh comparison. The indexed single-thread CPU took 522 µs.
+An [eight-thread CPU control](hyp/evidence/E-f29ad74b-110b-451d-98f4-46bb2069292b.md)
+won all five paired trials at 131 µs versus 210 µs on CUDA. These are
+generated functions. The small identifier classifier still lost to
+one CPU thread, and the cold GPU process lost to pristine rustc.
 
 The [five-package release repeat](hyp/evidence/E-61bdd16b-8353-49d2-adea-d5881286d856.md)
 used the existing source and optimized MIR paths. On GX10 it measured
