@@ -41,6 +41,9 @@ struct Select : Selector<Context> {
             load(17,8);
             for (U i=0; i<7; ++i) emit(0xf9000220|(i<<10)|i);
         }
+        epilogueFrame();
+    }
+    MIR_HD void epilogueFrame() {
         load(30,0);
         imm(16,w.reach[body].frame);
         emit(0x8b3063ff);

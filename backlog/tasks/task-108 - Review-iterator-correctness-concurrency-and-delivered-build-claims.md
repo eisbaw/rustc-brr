@@ -4,6 +4,7 @@ title: Review iterator correctness, concurrency and delivered build claims
 status: To Do
 assignee: []
 created_date: '2026-12-22T02:45:00Z'
+updated_date: '2026-12-22T02:55:00Z'
 labels:
   - research
   - wave9
@@ -26,3 +27,9 @@ Consolidate deferred findings. Review device lifetime and ABI boundaries, schedu
 - [ ] #1 Challenge the highest-risk ownership, bounds and delivery cases with negative controls and sanitizer replays on the executed paths. Fix demonstrated failures and verify controls bite.
 - [ ] #2 Check Hyp judgments, command and evidence links, docs, task dependencies and any remaining blockers to TASK-067–069 and 073–076. Do not waive original whole-library or performance criteria.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+E-9447bb7c includes restored execution, source hashes and identical object replay with sanitizers right after just lexer-iterator. Preserve the reversal when consolidating Cargo journey gates. Recheck --all after unknown impl guard now rejects owner 129.
+<!-- SECTION:NOTES:END -->

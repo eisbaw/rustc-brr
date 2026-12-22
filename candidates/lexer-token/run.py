@@ -139,7 +139,7 @@ def client(d, case, mode, dep):
     return row
 
 
-def compile_graph(root, d, mode, option="", error=0, repeats=1):
+def compile_graph(root, d, mode, option="", error=0, repeats=1, *, bodies=BODIES):
     tag = mode + option
     obj = d / (tag + ".o")
     path = d / "QIN5.qin"
@@ -156,11 +156,11 @@ def compile_graph(root, d, mode, option="", error=0, repeats=1):
             start, = [a for a, _, f, _ in q.files if q.text(f).endswith("/lib.rs")]
             row["E0499"] = [v - start for v in q.nodes[row["at"]][3:5]]
         return row
-    require(sorted(row["bodies"]) == BODIES and row["output_bytes"] == obj.stat().st_size, row)
+    require(sorted(row["bodies"]) == bodies and row["output_bytes"] == obj.stat().st_size, row)
     invoke(d, tag + "-symbols", ["nm", "-S", obj])
     symbols = (d / (tag + "-symbols.out")).read_text().splitlines()
     exports = [s.split()[-1] for s in symbols if " T " in s]
-    require(len(set(exports)) == len(exports) == len(BODIES)
+    require(len(set(exports)) == len(exports) == len(bodies)
             and {s.split()[-1] for s in symbols if " U " in s} == IMPORTS, symbols)
     invoke(d, tag + "-reloc", ["readelf", "-rW", obj])
     calls = (d / (tag + "-reloc.out")).read_text().splitlines()

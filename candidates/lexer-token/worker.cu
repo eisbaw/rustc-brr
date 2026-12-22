@@ -1,90 +1,18 @@
-#include "object.cuh"
-#include "../lexer-parallel/layout.cuh"
+#include "schedule.cuh"
 
 namespace token {
-static U readWord(const char *s) {
-    check(*s && std::strspn(s,"0123456789")==std::strlen(s),"invalid XID stable ID");
-    auto value=std::strtoull(s,nullptr,10);
-    check(value<=UINT32_MAX,"XID stable ID word overflow");
-    return U(value);
-}
-
-static Delivery readDelivery() {
-    auto nonce=std::getenv("LEXER_NONCE");
-    auto low=std::getenv("LEXER_XID_LOW");
-    auto high=std::getenv("LEXER_XID_HIGH");
-    auto svh=std::getenv("LEXER_XID_SVH");
-    if (!nonce && !low && !high && !svh)
-        return {1160351160u,4219602195u,
-            "Svh { hash: Fingerprint(13287745078597032779, 14317768661448323278) }",{}};
-    check(nonce && low && high && svh,"incomplete lexer delivery parameters");
-    check(std::strlen(nonce)==32 && std::strspn(nonce,"0123456789abcdef")==32,
-          "expected 32 lowercase hex digits for lexer nonce");
-    Delivery pin{readWord(low),readWord(high),{},"gpu_first_token_"};
-    check(*svh && std::strlen(svh)<sizeof(pin.svh),"invalid XID hash length");
-    std::strcpy(pin.svh,svh);
-    std::strcat(pin.entry,nonce);
-    return pin;
-}
-
-MIR_HD inline void selectInstruction(Context w, U pc) {
-    if (w.seen[pc]) {
-        U b=w.seen[pc]-1;
-        if (w.plan->live[b]) Select{{w,b,w.fragments[pc]}}.lowerToken(pc);
+struct FirstToken {
+    MIR_HD static void discover(Context w, bool all, bool missing, const Delivery &pin) {
+        w.validate(pin);
+        if (!w.out->error) w.discover(w.named("first_token"),all,missing);
     }
-}
-
-#ifdef __CUDACC__
-__global__ void collect(Context w) {
-    parallel::gather(w,blockIdx.x,threadIdx.x,parallel::Warp);
-}
-__global__ void requests(Context w, bool all, bool missing, Delivery pin) {
-    w.discover(all,missing,pin);
-}
-__global__ void select(Context w) {
-    U pc=blockIdx.x*blockDim.x+threadIdx.x;
-    if (pc<w.m.slots && !w.out->error) selectInstruction(w,pc);
-}
-__global__ void linkObject(Context w, Delivery pin) { link(w,pin); }
-__global__ void encode(Context w) {
-    if (!w.out->error && w.plan->live[blockIdx.x]) encodeBody(w,blockIdx.x,threadIdx.x);
-}
-#endif
-
-struct Schedule {
-    Delivery delivery=readDelivery();
-    Arena<parallel::Index> index;
-    Arena<parallel::Uses> uses;
-    Arena<Metadata> meta;
-    explicit Schedule(Work w) : index(w.q.l.bodies), uses(w.q.l.nodes) {}
-    void visitBody(Work,U) {} // Pack after all adjustments are present.
-    void execute(Work work, bool all, bool missing) {
-        Context w{{work,index.ptr,uses.ptr},meta.ptr};
-        U bodies=w.q.l.bodies;
-        uses.clear(w.q.l.nodes);
-        meta.clear();
-#ifdef __CUDACC__
-        parallel::visit<<<bodies,parallel::Threads>>>(work);
-        collect<<<bodies,parallel::Warp>>>(w);
-        requests<<<1,1>>>(w,all,missing,delivery);
-        select<<<(w.m.slots+127)/128,128>>>(w);
-        parallel::sizeBodies<<<bodies,parallel::Threads>>>(work);
-        linkObject<<<1,1>>>(w,delivery);
-        encode<<<bodies,Lanes>>>(w);
-#else
-        for (U b=0; b<bodies; ++b) parallel::visit(work,b);
-        for (U b=0; b<bodies; ++b) parallel::gather(w,b,0,1);
-        w.discover(all,missing,delivery);
-        if (w.out->error) return;
-        for (U pc=1; pc<w.m.slots; ++pc) selectInstruction(w,pc);
-        for (U b=0; b<bodies; ++b) if (w.plan->live[b]) parallel::sizeBodies(work,b);
-        link(w,delivery);
-        if (!w.out->error)
-            for (U b=0; b<bodies; ++b) if (w.plan->live[b])
-                for (U lane=0; lane<Lanes; ++lane) encodeBody(w,b,lane);
-#endif
+    MIR_HD static void lower(Context w, U b, U pc) {
+        Select{{w,b,w.fragments[pc]}}.lowerToken(pc);
     }
+    MIR_HD static void link(Context w, const Delivery &pin) { token::link(w,pin.entry); }
+    MIR_HD static void encode(Context w, U b, U lane) { encodeBody(w,b,lane); }
 };
+using Schedule=Pipeline<FirstToken>;
 } // namespace token
 #ifndef LEXER_LIBRARY
 int main(int argc, char **argv) { return native::run<token::Schedule>(argc,argv); }

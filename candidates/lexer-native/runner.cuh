@@ -38,7 +38,7 @@ template<class T> struct Arena {
     }
 };
 
-template<class Schedule> int run(int argc, char **argv) {
+template<class Schedule, bool ReportBytes=false> int run(int argc, char **argv) {
     check(argc>=3 && argc<=5,"worker input.qin output.o [repeats] [--all|--missing]");
     bool all=!strcmp(argv[argc-1],"--all"), missing=!strcmp(argv[argc-1],"--missing");
     int nargs=argc-(all || missing);
@@ -115,7 +115,15 @@ template<class Schedule> int run(int argc, char **argv) {
         out.close();
         check(bool(out),"output write");
     }
-    printf("{\"setup_us\":%.3f,\"upload_bytes\":%zu,\"output_bytes\":%u,\"terminal_bytes\":%zu,"
+    putchar('{');
+    if constexpr (ReportBytes) {
+        // Sum the actual live allocation payloads including the input
+        // image. Exclude driver bookkeeping, stack and host staging.
+        size_t total=size_t(n)+bytes+sizeof(Info)*l.nodes+sizeof(Reach)*l.bodies+
+            (sizeof(U)+sizeof(Fragment))*h.slots+sizeof(Plan)+sizeof(Output)+Schedule::extraBytes(l);
+        printf("\"arena_bytes\":%zu,",total);
+    }
+    printf("\"setup_us\":%.3f,\"upload_bytes\":%zu,\"output_bytes\":%u,\"terminal_bytes\":%zu,"
            "\"error\":%u,\"at\":%u,\"owner\":%u,\"words\":%u,\"bodies\":[",
            setup,size_t(n),output.size,sizeof(output),output.error,output.at,output.owner,output.words);
     for (U j=0; j<output.count; ++j) printf("%s%u",j ? "," : "",output.bodies[j]);

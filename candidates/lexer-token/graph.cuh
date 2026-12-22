@@ -16,6 +16,7 @@ struct Metadata {
     Record record;
     Import xid[2];
     U constant, scalar;
+    U callback, capture; // Optional iterator closure body and input binding.
 };
 struct Context : parallel::Context {
     Metadata *meta;
@@ -88,7 +89,7 @@ struct Context : parallel::Context {
     }
     // A compact work queue per whole compilation. Collection has already
     // identified each call site, so no rescanning the local CFG here.
-    MIR_HD void discover(bool all, bool omit, const Delivery &pin) const {
+    MIR_HD void validate(const Delivery &pin) const {
         if (!pinnedCore() || !pinnedXid(pin)) { fail(95); return; }
         U start=named("first_token");
         if (start==None) { fail(404); return; }
@@ -98,6 +99,8 @@ struct Context : parallel::Context {
         if (f.params!=1 || !Types{q}.string(type(paramSite(q,f,0))) || words(f.value)!=7) {
             fail(95,f.item,f.def); return;
         }
+    }
+    MIR_HD void discover(U start, bool all, bool omit, U callback=None) const {
         plan->root=start;
         plan->missing=omit ? named("advance_token") : None;
         if (all) {
@@ -122,17 +125,16 @@ struct Context : parallel::Context {
                 request(c.target);
             }
         }
-        // This backend requires concrete functions, with no callbacks or
-        // generic environments. Refuse derived and generic roots together.
+        // Only a validated closure with a known environment may be reached.
         for (U j=0; j<plan->requested; ++j) {
             auto body=q.body(plan->index[j]);
-            if (body.def!=body.root || body.params>2) {
+            if ((body.def!=body.root && plan->index[j]!=callback) || body.params>2) {
                 fail(95,body.item,body.def); return;
             }
             if (q.kind(body.item,"ImplItem") && !equal(q.text(q.node(body.item).name),"new")) {
                 Declarations check{q};
                 U impl=q.node(body.item).parent;
-                if (check.path(q.node(impl).aux,meta->record.cursor) && !check.receiver(body)) {
+                if (!check.path(q.node(impl).aux,meta->record.cursor) || !check.receiver(body)) {
                     fail(95,body.item,body.def); return;
                 }
             }

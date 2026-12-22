@@ -516,3 +516,8 @@ lexer-infer:
 [group('benchmarks')]
 lexer-audit:
     python3 -Bu candidates/lexer-delivery/audit.py
+
+# Compile and interleave two typed lexer iterators on GX10.
+[group('benchmarks')]
+lexer-iterator:
+    python3 -Bu candidates/lexer-iterator/run.py

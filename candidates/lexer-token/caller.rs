@@ -6,8 +6,12 @@ type Fields = [u64; 7];
 
 #[cfg(pristine)]
 fn token(s: &str) -> Fields {
+    fields(rustc_lexer::first_token(s))
+}
+
+#[cfg(pristine)]
+pub fn fields(t: rustc_lexer::Token) -> Fields {
     use rustc_lexer::{LiteralKind as L, TokenKind::*};
-    let t = rustc_lexer::first_token(s);
     let mut row = [0; 7];
     row[6] = t.len as u64;
     row[0] = match t.kind {

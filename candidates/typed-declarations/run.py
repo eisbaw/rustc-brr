@@ -55,9 +55,9 @@ def same_inputs(joint, decls, typed):
     return resolved.compare(decls, typed)
 
 
-def stock_check(image, raw):
+def stock_check(image, raw, *, expected_scopes=2159):
     scopes = {(int(m[2]), int(m[3])): m[1] for m in thir.SCOPE.finditer(raw)}
-    require(len(scopes) == 2159, len(scopes))
+    require(len(scopes) == expected_scopes, len(scopes))
     for node, fact in zip(image.nodes, image.typed, strict=True):
         if node[:2] in scopes:
             expected = scopes.pop(node[:2])
@@ -89,7 +89,7 @@ def stock_check(image, raw):
         require((base, use, ty, 0) == (image.nodes[site][:2], mode, prefix + source_ty, count),
                 (owner, slot, base, use, ty, source_ty))
     require(not captures, captures)
-    return dict(scopes=2159, closures=sorted(closures), captures=len(image.captures))
+    return dict(scopes=expected_scopes, closures=sorted(closures), captures=len(image.captures))
 
 
 def providers(folder):
