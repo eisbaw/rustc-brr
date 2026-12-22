@@ -20,7 +20,10 @@ struct Metadata {
 };
 struct Context : parallel::Context {
     Metadata *meta;
-    MIR_HD U local(U site) const { return 16+56*q.node(site).local; }
+    // The iterator optimizer protects one complete site at an escaped address.
+    static constexpr U LocalWords=7, LocalBase=16, LocalBytes=8*LocalWords;
+    MIR_HD U local(U site) const { return LocalBase+LocalBytes*q.node(site).local; }
+    MIR_HD static U frameBytes(U sites) { return (LocalBase+LocalBytes*sites+15)&~15u; }
     MIR_HD bool pinnedXid(const Delivery &pin) const {
         for (U j=0; j<q.p[1]; ++j) {
             auto c=q.p+11+j*5;
@@ -113,7 +116,7 @@ struct Context : parallel::Context {
             auto &r=reach[b];
             if (r.error) { fail(r.error,r.site,body.def); return; }
             out->bodies[out->count++]=body.def;
-            U frame=(16+56*ownerRange(q,b).size+15)&~15u;
+            U frame=frameBytes(ownerRange(q,b).size);
             if (frame>=65536) { fail(91,body.item,body.def); return; }
             r.frame=frame;
             auto &idx=index[b];

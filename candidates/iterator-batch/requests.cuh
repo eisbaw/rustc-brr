@@ -64,7 +64,7 @@ MIR_HD inline void lookup(Context w, Requests &s, Delivery pin, U lane, U stride
     for (U b=lane; b<q.l.bodies; b+=stride) {
         U role=bodyRole(q,b);
         if (role!=Roles) minimum(s.first[role],b);
-        s.frame[b]=(16+56*ownerRange(q,b).size+15)&~15u;
+        s.frame[b]=Context::frameBytes(ownerRange(q,b).size);
         s.live[b]=0;
         s.rank[b]=None;
         auto &idx=w.index[b];

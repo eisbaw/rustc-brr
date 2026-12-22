@@ -20,6 +20,7 @@ constexpr const char *names[]={"mirrorSites","resolvePlaces","lowerBodies","visi
 constexpr U widths[]={Tile,Tile,Lanes,parallel::Threads,parallel::Warp,1,
                       parallel::Threads,Tile,parallel::Threads,1,Lanes};
 static_assert(sizeof(names)/sizeof(*names)==Stages && sizeof(widths)/sizeof(*widths)==Stages);
+static_assert(widths[ParallelRequest]>160, "declaration signature check needs lane 160");
 
 MIR_HD inline U tiles(U items) { return (items+Tile-1)/Tile; }
 MIR_HD inline U blocks(Stage s,const Job &job) {

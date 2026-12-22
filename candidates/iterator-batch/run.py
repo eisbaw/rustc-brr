@@ -120,6 +120,11 @@ def analyze(out, record, inputs, mode, repeats):
         key = trial["policy"], int(trial["parallel"])
         require(key not in traces, key)
         stages = traces[key] = overlap(trial["blocks"], width)
+        complete = {(i, stage) for i, unit in enumerate(record["units"]) if not unit["error"]
+                    for stage in itr.tokens.KERNELS}
+        observed = {(i, stage) for i, stage, _, start, end, lanes in trial["blocks"]
+                    if lanes and end > start}
+        require(complete <= observed, ("missing nonempty block", complete - observed))
         if key[0] == "serial" or width == 1:
             require(all(s["peak"] == 1 for s in stages.values()), "invalid control overlap")
     require(traces.keys() == (expected if mode == "gpu" else set()), traces.keys())

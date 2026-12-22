@@ -2,7 +2,46 @@
 
 [Research aim](RESEARCH.md) · [PRD and experiment protocol](PRD.md) · [Candidate designs](candidates)
 
-The rustc fork can produce native AArch64 code on the GX10 GPU. These paths keep intermediate compiler data on the device between CUDA kernels.
+The rustc fork can produce native AArch64 code on the GX10 GPU. The
+full Rust compiler port and the 2× clean Cargo build target remain open.
+
+## Compiling a real lexer iterator
+
+The [fused compiler](candidates/iterator-fused/) takes resolved Rust from
+the frozen `compiler` package's lexer dependency. One upload starts
+local inference, closure analysis, lowering, checks, optimization and
+ELF generation on CUDA. A single terminal transfer returns the object.
+The [inference experiment](hyp/evidence/E-3be23011-6fdd-424b-87c9-b3a1bbb65be5.md)
+checked 29 callable definitions, a constant and 192 calls. General trait
+resolution and full library coverage remain open. Asking for every body
+first fails at the generated formatting method with owner 129.
+Host rustc retains parsing, expansion, resolution, the ABI adapter,
+Rust metadata and the other crates. The CPU links the executable.
+
+[Three paired trials](hyp/evidence/E-098b6365-ff5d-4f0c-9e1d-15c08f2ecabd.md)
+used clean targets for the one frozen package. Times are medians.
+Speedups are medians of the within-trial stock to CUDA ratios.
+
+| GX10 build | Stock rustc | Same algorithm on CPU | CUDA | Paired speedup |
+|---|---:|---:|---:|---:|
+| Including service startup | 379 ms | 337 ms | 530 ms | 0.72× |
+| Reusing services | 385 ms | 271 ms | 296 ms | 1.19× |
+
+Separate tool construction and a 465 ms dependency fingerprint check
+preceded these builds. In the warm series, GPU work took 3 ms of a
+78 ms lexer invocation. The host metadata and adapter compiler took
+42 ms. The [placement pass](hyp/evidence/E-4274878b-49e1-493d-892e-dcfab5a168b2.md)
+cut generated program time by 62% against the previous backend. In the
+fused run the program still took 1.88× stock time, above the 1.05 limit.
+
+[Eight independent typed inputs](hyp/evidence/E-3c0c0263-106c-4f25-91e5-d1e754e44496.md)
+compiled in 1.60 ms using grouped stages, versus 6.82 ms serially with
+the same parallel validation and 2.37 ms on eight CPU threads. Device
+block intervals overlapped on all eight inputs. This measurement starts
+after host type checking. The Cargo build above has one eligible lexer
+unit and cannot exploit that ready width.
+
+## Other native compilation paths
 
 * **[Rust source to ELF](candidates/whole-source/README.md)** takes a single regular source file and a crate name before rustc opens a compiler session. GPU threads tokenize the file, parse function bodies, resolve names, run limited type and borrow checks, build and optimize MIR, allocate registers and emit a relocatable object. This entry emits an object for a restricted Rust subset. A CPU linker builds the native consumer.
 * **[Rust source to rlib](candidates/source-rlib/README.md)** uses the same restricted source language. GPU-generated typed symbols supply the host rustc metadata encoder with declarations. The host writes dependencies, metadata and archives. Stock Rust clients import functions normally.
@@ -63,8 +102,8 @@ derives, ABI conversion, Unicode dependency, metadata and archive.
 In the persistent series the matching CPU compiler took 540 ms.
 The linked program took 19.8 ms versus 2.0 ms stock for 1,024 passes
 over 71 inputs. This separate client excludes `tokenize` and the
-rest of the full library API. The frozen workload above still needs
-the later MIR entry.
+rest of the full library API. The fused experiment adds the iterator
+needed by the frozen program.
 
 The [resolved HIR experiment](candidates/query-input/README.md) exports all
 74 bodies of the frozen `rustc_lexer` before local type checking.

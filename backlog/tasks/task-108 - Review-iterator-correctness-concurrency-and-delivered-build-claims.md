@@ -1,10 +1,11 @@
 ---
 id: TASK-108
 title: Review iterator correctness, concurrency and delivered build claims
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@codex'
 created_date: '2026-12-22T02:45:00Z'
-updated_date: '2026-12-22T03:29:00Z'
+updated_date: '2026-12-22T03:38:00Z'
 labels:
   - research
   - wave9
@@ -24,9 +25,15 @@ Consolidate deferred findings. Review device lifetime and ABI boundaries, schedu
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Challenge the highest-risk ownership, bounds and delivery cases with negative controls and sanitizer replays on the executed paths. Fix demonstrated failures and verify controls bite.
-- [ ] #2 Check Hyp judgments, command and evidence links, docs, task dependencies and any remaining blockers to TASK-067–069 and 073–076. Do not waive original whole-library or performance criteria.
+- [x] #1 Challenge the highest-risk ownership, bounds and delivery cases with negative controls and sanitizer replays on the executed paths. Fix demonstrated failures and verify controls bite.
+- [x] #2 Check Hyp judgments, command and evidence links, docs, task dependencies and any remaining blockers to TASK-067–069 and 073–076. Do not waive original whole-library or performance criteria.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+H-dc6c2c85. Validate launch and codegen assumptions in situ and through mutation. Test mixed and live invalidation with sanitizer replays, verify claims, archival captures and links. Keep original obligations open.
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
@@ -40,4 +47,14 @@ TASK-106 reviewer follow-up. Guard stack-address forms, escaping widths and loca
 TASK-103 missing implementation currently denies entire schema before owner 9. Verify unsupported borrowed closure, external inventory and diagnostic provenance. Trial coverage limited to the exact pinned syntax and shape family.
 
 TASK-104 follow-ups. Require timer records for each expected stage and eligible unit in width eight. Guard validation block size for lane 160 signature check. Sanitize mixed invalid unit plus full width.
+
+E-098b6365 includes the promised Cargo syntax diagnostic and 27 ticket/process checks. Add genuine GPU-rejected invalid loan and retry through the same sessions.
+
+H-dc6c2c85 supported by E-8086e9b9. Fused GPU rejected owner 62 E0499 stock bytes [1957,1963), live wrong response refused before encode, 5 requests same PID, 3 published. Fused original/edited and 2 typed batch sets all clean under memcheck/racecheck/synccheck. Memcheck rejected four further inputs. E-098b6365 syntax and stale driver schema also tested. Host mirror guards 4/13. Audit 95 H current incl 74 supported, 17 falsified, 3 weakened, 1 inconclusive paused JIT. 200 data records 113427181 bytes verified, 74 documents link clean, 109 tasks acyclic. No quality, speed or whole-library criteria waived. Before expanding selector validate zero-immediate branches and fixup metadata.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Added reproducible just iterator-audit, native Cargo error identity, frame and branch constraints, full stage trace coverage and actual GPU failure recovery. The fused graph handles 30 of 74 bodies. Stock-compatible whole-library metadata and Rust ABI remain unresolved. TASK-067–069 and 073–076 remain open.
+<!-- SECTION:FINAL_SUMMARY:END -->

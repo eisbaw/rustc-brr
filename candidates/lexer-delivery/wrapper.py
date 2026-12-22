@@ -68,9 +68,16 @@ def command(folder, receipt, tag, argv, extra=None, *, driver=None):
     (folder / (tag + ".err")).write_bytes(proc.stderr)
     (folder / (tag + ".out")).write_bytes(proc.stdout)
     if proc.returncode:
+        failure = CommandFailed(tag, proc, folder)
+        if tag == "worker" and proc.returncode == 1 and proc.stdout:
+            terminal = json.loads(proc.stdout)
+            code = terminal["error"]
+            label = "E0499" if code == 499 else f"error {code}"
+            failure.diagnostics += (f"native compiler {label} at owner {terminal['owner']}, "
+                                    f"site {terminal['at']}\n").encode()
         if driver is None:
-            sys.stderr.buffer.write(proc.stderr)
-        raise CommandFailed(tag, proc, folder)
+            sys.stderr.buffer.write(failure.diagnostics)
+        raise failure
     return proc
 
 

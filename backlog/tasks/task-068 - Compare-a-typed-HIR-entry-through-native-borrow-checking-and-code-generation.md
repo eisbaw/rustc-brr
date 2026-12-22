@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-22T02:42:00Z'
+updated_date: '2026-12-22T03:38:00Z'
 labels:
   - wave5
   - research
@@ -50,4 +50,6 @@ E-80cd4057 still rejects the complete library. The typed cursor path is a requir
 E-23be38d7 separate borrowed aggregate candidate accepts all seven cursor methods plus constant, first failure derived fmt. It needs a private adapter. Counts cannot be added to the earlier scalar paths. E-e0c7fb3a real Cargo control still fails. Next steps need joint lowering, derived and closure families, real layout, metadata and import.
 
 E-5e2c1d66 and E-70bbf7f3 cover typed first_token with 27 definitions under stock Cargo through a dedicated host ABI and metadata adapter. The whole library, tokenize and loan equivalence remain open. E-0c8ba15a typed packing still costs 24.3 ms.
+
+TASK-101/102/106 typed path now covers tokenize and the first_token graph, E-9447bb7c, E-837e1995, E-4274878b. Whole-library acceptance still open. TASK-108 E-8086e9b9 confirms batch isolation, diagnostics and lifetime guards.
 <!-- SECTION:NOTES:END -->

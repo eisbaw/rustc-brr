@@ -70,20 +70,74 @@ MIR_HD inline void incoming(U &pred, U pc) {
 #endif
 }
 
-MIR_HD inline void inspect(Context w, U pc, SlotsUsed &escaped) {
+MIR_HD inline void inspectEdges(Context w, U pc) {
     auto &f=w.fragments[pc];
     for (U j=0; j<f.links; ++j) {
         U t=f.edge[j].target;
         if (t<w.m.slots) incoming(w.fragments[t].offset,pc);
     }
-    // Selector::address emits MOVZ followed by ADD Xd,SP,Xd. The
-    // validated frame is under 64 KiB, so MOVK is never required here.
-    for (U j=1; j<f.count; ++j) {
-        U word=f.words[j], rd=word&31;
-        if (word!=(0x8b2063e0|(rd<<16)|rd)) continue;
-        U base=(f.words[j-1]>>8)&8191;
-        for (U k=base; k<base+7 && k<Slots; ++k) escaped.mark(k);
+}
+
+// Reject changes to the selector's private frame contract before forwarding
+// or deleting a single word. The upper half is reached through x17. Escapes
+// to either half must start at a site boundary and fit the whole site.
+MIR_HD inline bool stackAddress(const Fragment &f, U j, U frame, SlotsUsed &escaped) {
+    U word=f.words[j], rd=word&31;
+    if (word==0x914023f1) { // add x17,sp,#8,lsl #12
+        if (j+1>=f.count) return false;
+        U next=f.words[j+1];
+        return (next&0xff8003e0)==0xf9000220 && (Slots+slot(next))*8<frame;
     }
+    if (!j) return false;
+    U prev=f.words[j-1];
+    if (word==0x8b3063ff) // epilogue add sp,sp,x16
+        return prev==(0xd2800010|(frame<<5)) && j+2==f.count && f.words[j+1]==0xd65f03c0;
+    if (rd==31 || word!=(0x8b2063e0|(rd<<16)|rd) ||
+        (prev&0xffe0001f)!=(0xd2800000|rd)) return false;
+    U offset=(prev>>5)&65535;
+    if (offset<HeaderSlots*8 || (offset-Context::LocalBase)%Context::LocalBytes ||
+        offset+Context::LocalBytes>frame) return false;
+    for (U k=offset/8; k<offset/8+Context::LocalWords && k<Slots; ++k) escaped.mark(k);
+    return true;
+}
+
+// Fixed branches in the UTF-8 decoder, bounds and trap sequences are
+// relative to their own instruction, unlike the relocatable CFG edges.
+// Conservatively forbid any optimizable stack transfer inside such a span.
+MIR_HD inline bool safeFragment(const Fragment &f, U frame, SlotsUsed &escaped) {
+    static_assert(sizeof(f.words)/sizeof(U)<64 && Context::LocalWords==7);
+    Tick removable=0, spans=0;
+    for (U j=0; j<f.count; ++j) {
+        U word=f.words[j];
+        bool baseSP=(word&0x3e0)==0x3e0;
+        if (baseSP && (word&0x0a000000)==0x08000000) {
+            if ((stackOp(word)!=Load && stackOp(word)!=Store) || slot(word)*8>=frame)
+                return false;
+            if (slot(word)>=HeaderSlots) removable|=Tick(1)<<j;
+        }
+        bool addSub=(word&0x1f000000)==0x11000000 || (word&0x1fe00000)==0x0b200000;
+        bool destSP=(word&0x2000001f)==31;
+        if (addSub && (baseSP || destSP) && !stackAddress(f,j,frame,escaped)) return false;
+        if ((word&31)==31 && (word&0x1f800000)==0x12000000 &&
+            (word&0x60000000)!=0x60000000) return false; // logical immediate writing SP
+        U delta=0;
+        if ((word&0x7c000000)==JumpWord) // B or BL
+            delta=((word&0x03ffffff)^0x02000000)-0x02000000;
+        else if ((word>>24)==0x54 || (word&0x7e000000)==0x34000000) // B.cond or CBZ/CBNZ
+            delta=(((word>>5)&0x7ffff)^0x40000)-0x40000;
+        else if ((word&0x7e000000)==0x36000000) // TBZ/TBNZ
+            delta=(((word>>5)&0x3fff)^0x2000)-0x2000;
+        if (delta) {
+            U target=j+delta;
+            if (target>=f.count) return false;
+            // A jump into the second half of an address pair bypasses
+            // the offset initializer. The first word is a valid target.
+            if ((f.words[target]&0xffe003e0)==0x8b2003e0 ||
+                (target && f.words[target-1]==0x914023f1)) return false;
+            spans|=((Tick(1)<<target)-1)^((Tick(1)<<j)-1);
+        }
+    }
+    return !(removable&spans);
 }
 
 // Scan backward through linear incoming paths. Only stores, comparisons
@@ -190,7 +244,9 @@ MIR_HD inline void transform(Context w, U b, Scratch &s, U lane, U stride) {
     barrier();
     for (U k=lane; k<r.count; k+=stride) {
         U pc=r.pcs[k];
-        w.fragments[pc].offset=pc==entry ? None : 0;
+        auto &f=w.fragments[pc];
+        f.offset=pc==entry ? None : 0;
+        if (!f.failure && !safeFragment(f,r.frame,s.escaped)) f.failure=90;
         if (parallel::validate(w,b,pc,k)!=None) {
 #ifdef __CUDA_ARCH__
             atomicExch(&s.invalid,1u);
@@ -201,7 +257,7 @@ MIR_HD inline void transform(Context w, U b, Scratch &s, U lane, U stride) {
     }
     barrier();
     if (s.invalid) return; // Normal size pass reports original errors in order.
-    for (U k=lane; k<r.count; k+=stride) inspect(w,r.pcs[k],s.escaped);
+    for (U k=lane; k<r.count; k+=stride) inspectEdges(w,r.pcs[k]);
     barrier();
     for (U k=lane; k<r.count; k+=stride) s.moves[k]=planMoves(w,r.pcs[k],s);
     barrier();

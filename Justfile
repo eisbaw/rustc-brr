@@ -551,3 +551,8 @@ iterator-batch:
 [group('benchmarks')]
 iterator-fused:
     python3 -Bu candidates/iterator-fused/run.py
+
+# Challenge native optimizer guards, service recovery and batch isolation under CUDA tools.
+[group('benchmarks')]
+iterator-audit:
+    python3 -Bu candidates/iterator-audit/run.py
