@@ -996,14 +996,21 @@ screens cannot establish a suite win.
   identical files and flags with stock, indexed CPU at four and eight slots,
   serial GPU and packed GPU. Record actual simultaneous kernels by request
   in an untimed trace. Include the first CUDA context in cold builds.
+  At fixed jobs, increasing target count increases available work. Measure
+  concurrency separately. Hold memory layout and slots fixed when
+  serializing the device. Report when no crossover was observed.
 * For the real compiler package replay the original metadata path. Verify
   which crate emitted each selected symbol and which object the link used.
   Trace the scanner, cleanup and user output through the consumer. Charge
   every compiler startup, application input projection, dependency barrier,
-  metadata import and system link. If work overlaps, use the union of
-  intervals and retain the timestamps. Profile linker time independently.
+  metadata import and system link. Use three randomized paired groups
+  after a warmup for each screen. Measure uninterrupted wall time from
+  the first required service or Cargo launch through Cargo exit. Use
+  interval unions only for attribution. Profile linker time independently.
+  Dependent units can execute serially even in a shared CUDA context.
 * Keep the pinned Rust programs unchanged. Compare complete instance keys,
   substitutions, allocation sites and diagnostics in independent stock
   processes. Extra instances count as differences. Reject redirected calls,
   omitted dependency work and stale edited products. Keep rejected cases
   in the record. Only the frozen five-package protocol permits a suite claim.
+  The 10× goal requires the same paired confidence and runtime gates as 2×.
