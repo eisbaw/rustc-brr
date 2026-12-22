@@ -672,6 +672,11 @@ original-program-worker:
 original-program *args: whole-worker original-program-worker
     python3 -Bu candidates/original-program/run.py "$@"
 
+# Replay the original lexer and native consumer through fresh builds and edits on GX10.
+[group('benchmarks')]
+original-journey:
+    bash candidates/lexer-replay/restore.sh original-journey
+
 # Restore a clean GX10 checkout and check native Cargo builds and edits.
 [group('benchmarks')]
 compiler-replay:

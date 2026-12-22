@@ -51,8 +51,27 @@ def snapshot():
 
 
 def profile(root, cfg, report, replay):
+    def build(mode, tag):
+        with ExitStack() as stack:
+            params, sockets = cfg, None
+            if "-" in mode:
+                params, sockets, _ = stack.enter_context(
+                    replay["session"](root, cfg, report, tag, [mode])
+                )
+            row = replay["journey"].build(
+                root, replay["cargo"], params, mode, tag, shared=sockets
+            )
+        if "-" not in mode:
+            return row, None
+        return row, report["pools"][tag]["sessions"][mode.split("-")[1]]["pid"]
+
+    measure(root, report, replay["modes"], build)
+
+
+def measure(root, report, modes, build):
+    """Run a separate fresh build per mode, recording any service process ID."""
     results = report["memory"] = {}
-    for mode in replay["modes"]:
+    for mode in modes:
         tag = "memory-" + mode
         require(not (root / "targets" / tag).exists(), tag)
         samples, failures = [], []
@@ -70,15 +89,7 @@ def profile(root, cfg, report, replay):
         thread = threading.Thread(target=watch)
         thread.start()
         try:
-            with ExitStack() as stack:
-                params, sockets = cfg, None
-                if "-" in mode:
-                    params, sockets, _ = stack.enter_context(
-                        replay["session"](root, cfg, report, tag, [mode])
-                    )
-                row = replay["journey"].build(
-                    root, replay["cargo"], params, mode, tag, shared=sockets
-                )
+            row, pid = build(mode, tag)
         finally:
             stop.set()
             thread.join()
@@ -91,9 +102,7 @@ def profile(root, cfg, report, replay):
         require("rustc" in names and names & {"cargo", ".cargo-wrapped"}, (tag, names))
         require(row["output"] == report["cold"][0]["stock"]["output"], tag)
         arena = 0
-        if "-" in mode:
-            device = mode.split("-")[1]
-            pid = report["pools"][tag]["sessions"][device]["pid"]
+        if pid is not None:
             require(any(pid in s["processes"] for s in samples), (tag, pid))
             arena = row["receipt"]["worker"]["arena_bytes"]
             require(arena > 0, tag)

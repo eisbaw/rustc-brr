@@ -162,17 +162,27 @@ class Program:
             Path(a.split("=", 1)[1]) for a in args if a.startswith("rustc_lexer=")
         ]
         proof = folder / "receipt.json"
+        original_mir = cfg.get("original_mir")
+        metadata = archive.with_suffix(".rmeta")
         if proof.exists():
-            digest = check_dependency(
-                archive, read(proof), original_mir=cfg.get("original_mir")
-            )
+            receipt = read(proof)
+            digest = check_dependency(archive, receipt, original_mir=original_mir)
             self.published[archive] = digest
+            if original_mir:
+                self.published[metadata] = receipt["metadata"]
         else:
             digest = wrapper.digest(archive)
             require(
                 digest == cfg.get("prior_archive") == self.published.get(archive),
                 "stale dependency",
             )
+            if original_mir:
+                require(
+                    wrapper.digest(metadata)
+                    == cfg.get("prior_metadata")
+                    == self.published.get(metadata),
+                    "stale dependency metadata",
+                )
         ticket = secrets.token_hex(16)
         words = [ticket, cwd, str(FORK), *args, "--sysroot", str(control.SYSROOT)]
         if cfg.get("artifact_clock"):
@@ -195,6 +205,7 @@ class Program:
             folder / "program.json",
             dict(
                 archive=digest,
+                **({"metadata": self.published[metadata]} if original_mir else {}),
                 pid=self.proc.pid,
                 ticket=ticket,
                 command=words[2:],
@@ -269,6 +280,8 @@ def session(root, report, label, variants, trace=False):
             program_pids={k: p.proc.pid for k, p in programs.items()},
         )
         yield driver, shared, servers, stats
+        shutdown = clock()
+    stats["shutdown_ns"] = clock() - shutdown
     stats["servers"] = {d: srv.stats for d, srv in servers.items()}
     for device, srv in servers.items():
         events = []

@@ -27,6 +27,9 @@ export LEXER_CACHE="$cache"
 case "${1:-lexer}" in
     lexer) python3 -Bu candidates/lexer-replay/run.py ;;
     original) python3 -Bu candidates/lexer-original-cargo/run.py ;;
+    original-journey)
+        just whole-worker original-program-worker
+        python3 -Bu candidates/original-journey/run.py ;;
     compiler)
         just whole-worker program-worker
         python3 -Bu candidates/compiler-replay/run.py --clean ;;

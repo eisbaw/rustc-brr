@@ -1,6 +1,7 @@
 """Paired Cargo edits in persistent, isolated targets. All probes run outside build timing."""
 
 from pathlib import Path
+import json
 import os
 import random
 import re
@@ -14,6 +15,71 @@ BOTH = {"compiler", "rustc_lexer"}
 def archive(target):
     (path,) = (target / "release/deps").glob("librustc_lexer-*.rlib")
     return path
+
+
+def executables(target, digest):
+    """Cargo can retain the previous successful executable after a failed rebuild."""
+    release = target / "release"
+    paths = [release / "compiler", *(release / "deps").glob("compiler-*")]
+    return {
+        str(path): (path.stat().st_ino, path.stat().st_mtime_ns, digest(path))
+        for path in paths if not path.suffix and path.is_file()
+    }
+
+
+def verify_failure(p, folder, row, target, previous, error):
+    now = executables(target, p.wrapper.digest)
+    events = map(json.loads, (folder / "cargo.out").read_text().splitlines())
+    p.require(
+        all(previous.get(path) == record for path, record in now.items())
+        and not any(event["reason"] == "compiler-artifact" and
+                    event["target"]["name"] == "compiler" for event in events)
+        and not (folder / "program.json").exists(),
+        ("unexpected consumer publication", folder, previous, now),
+    )
+    row["retained_executables"] = now
+    if "compiler" in row["dispatch"]:
+        diagnostics = folder / "program.err"
+        if error == "E0603":
+            text = diagnostics.read_text()
+            p.require("E0603" in text and "tokenize" in text and
+                      "GPU receipt" not in text and "GPU resident" not in text, folder)
+        else:
+            p.require(not diagnostics.exists(), ("stale input reached rustc", folder))
+
+
+def compare_products(p, row, fresh):
+    """Compare terminal products, plus every native stage shared by both builds."""
+    for key in ("sources", "archive", "metadata", "exit", "binary", "output"):
+        p.require(row.get(key) == fresh.get(key), (row["tag"], fresh["tag"], key))
+    for stage, keys in (
+        ("receipt", ("object", "packet", "elf")),
+        ("physical", ("request", "object")),
+    ):
+        if stage in row:
+            for key in keys:
+                p.require(row[stage][key] == fresh[stage][key], (row["tag"], stage, key))
+
+
+def verify_consumer(p, folder, row, archive_path):
+    dispatch = p.read(folder / "compiler.dispatch")
+    args = dispatch["command"]
+    (bench,) = archive_path.parent.glob("libbench_input-*.rlib")
+    externs = [args[i + 1] for i, a in enumerate(args) if a == "--extern"]
+    p.require(
+        sorted(externs) == [f"bench_input={bench}", f"rustc_lexer={archive_path}"]
+        and not any(a.startswith("--extern=") for a in args)
+        and args[args.index("--out-dir") + 1] == str(archive_path.parent),
+        (folder, externs),
+    )
+    if row["exit"]:
+        return
+    program = row["program"]
+    p.require(
+        program["metadata"] == row["metadata"]
+        and program["command"] == [str(p.FORK), *args[1:], "--sysroot", str(p.control.SYSROOT)],
+        ("program differs from dispatch", folder),
+    )
 
 
 def runtime(cargo, binary, bias, row):
@@ -100,6 +166,7 @@ def edited(root, report, program, state):
     project = root / "path/workspace"
     lib, leaf = cargo.stock_graph.journey.prepare(root / "path")
     config = dict(report["config"], project=project, lib=lib)
+    original = config.get("original_mir", False)
     original_lib, original_leaf = lib.read_bytes(), leaf.read_bytes()
     groups = report["edits"] = []
     rng = random.Random(126)
@@ -109,7 +176,7 @@ def edited(root, report, program, state):
         tag = f"edit-{trial}-{step}-{mode}" + ("-fresh" if fresh else "")
         folder = root / "attempts" / tag
         target = root / "targets" / tag if fresh else targets[mode]
-        initial = fresh or step == "prime"
+        initial = fresh or step.startswith("prime")
         p.require(target.exists() != initial, target)
         cfg = dict(config, bias=bias)
         if "-" in mode:
@@ -126,8 +193,15 @@ def edited(root, report, program, state):
             )
             if "rustc_lexer" not in changed:
                 cfg["prior_archive"] = (
-                    library[mode]["archive"] if step == "stale" else prior[mode]
+                    library[mode]["archive"] if step == "stale" else prior[target]["archive"]
                 )
+                if original:
+                    cfg["prior_metadata"] = (
+                        library[mode]["metadata"] if step == "stale-metadata"
+                        else prior[target]["metadata"]
+                    )
+        if original and error:
+            previous = executables(target, digest)
         before = {d: len(worker_rows(s)) for d, s in servers.items()}
         row = p.journey.build(
             root,
@@ -156,7 +230,7 @@ def edited(root, report, program, state):
                 tag,
             )
             if not row["exit"]:
-                prior[mode] = row["archive"]
+                prior[target] = {key: row[key] for key in ("archive", "metadata")}
         if "compiler" in row["dispatch"]:
             args = p.read(folder / "compiler.dispatch")["command"]
             p.require(
@@ -165,8 +239,12 @@ def edited(root, report, program, state):
                 tag,
             )
         verify_workers(p, state, folder, row, before)
+        if original and "compiler" in row["dispatch"]:
+            verify_consumer(p, folder, row, path)
         if error:
             row["expected_error"] = error
+            if original:
+                verify_failure(p, folder, row, target, previous, error)
             if error == "E0603":
                 data = (folder / "cargo.err").read_bytes() + (
                     folder / "cargo.out"
@@ -182,7 +260,7 @@ def edited(root, report, program, state):
                 ]
                 row["traps"] = [
                     cargo.require_trap(exe, folder / ("trap-" + s), s, args=["abc"])
-                    for s in (main, "gpu_rust_65", "gpu_advance_token")
+                    for s in (main, "gpu_rust_62" if original else "gpu_rust_65", "gpu_advance_token")
                 ]
         p.write(folder / "sample.json", row)
         return row
@@ -191,13 +269,17 @@ def edited(root, report, program, state):
         rows = current[step] = {}
         if reference:
             units = cargo.UNITS - ({"compiler"} if error else set())
-            ref = current["references"][step] = build(
-                "stock", step, units, fresh=True, bias=bias, error=error
-            )
+            references = {
+                m: build(m, step, units, fresh=True, bias=bias, error=error)
+                for m in (rng.sample(modes, len(modes)) if original else ["stock"])
+            }
+            current["references"][step] = references if original else references["stock"]
         for mode in rng.sample(modes, len(modes)):
             rows[mode] = build(mode, step, changed, bias=bias, error=error)
         for mode, row in rows.items():
-            baseline = ref if reference else rows["stock"]
+            baseline = references["stock"] if reference else rows["stock"]
+            if original and reference:
+                compare_products(p, row, references[mode])
             p.require(
                 row["sources"] == baseline["sources"]
                 and row["exit"] == baseline["exit"]
@@ -231,14 +313,28 @@ def edited(root, report, program, state):
         consumer = group("consumer", {"compiler"}, bias=bias, reference=True)
         leaf.write_bytes(original_leaf)
         restore = group("restore", {"compiler"})
+        if original:
+            targets = {
+                mode: root / "targets" / f"library-{trial}-{mode}" for mode in modes
+            }
+            library_base = group("prime-library", cargo.UNITS)
         cargo.delivery.tokens.replace(lib, *LIBRARY)
         library = group("library", BOTH, reference=True)
         if trial == 2:
             stale_data = {
-                m: archive(targets[m]).read_bytes() for m in modes if "-" in m
+                m: {
+                    "archive": archive(targets[m]).read_bytes(),
+                    "metadata": archive(targets[m]).with_suffix(".rmeta").read_bytes(),
+                }
+                for m in modes if "-" in m
             }
         lib.write_bytes(original_lib)
         revert = group("revert", BOTH)
+        if original:
+            targets = {
+                mode: root / "targets" / f"api-{trial}-{mode}" for mode in modes
+            }
+            api_base = group("prime-api", cargo.UNITS)
         cargo.delivery.tokens.replace(lib, *VISIBILITY)
         breaking = group("breaking", {"rustc_lexer"}, error="E0603", reference=True)
         lib.write_bytes(original_lib)
@@ -246,6 +342,15 @@ def edited(root, report, program, state):
         noop = group("noop", set())
         for m in modes:
             seed = prime[m]
+            if original:
+                for row in (restore[m], library_base[m], revert[m], api_base[m], repair[m], noop[m]):
+                    compare_products(p, row, seed)
+                p.require(
+                    library[m]["binary"] != library_base[m]["binary"]
+                    and library[m]["metadata"] != library_base[m]["metadata"]
+                    and consumer[m]["metadata"] == seed["metadata"],
+                    ("edit identity", trial, m),
+                )
             p.require(
                 consumer[m]["output"] != seed["output"] != library[m]["output"]
                 and consumer[m]["binary"] != seed["binary"]
@@ -277,28 +382,40 @@ def edited(root, report, program, state):
     bias = cargo.corpus.edit(project, "compiler", "leaf")
     for mode, data in stale_data.items():
         target = targets[mode]
-        path = archive(target)
-        stat = path.stat()
-        valid = path.read_bytes()
-        p.require(data != valid, mode)
+        rejected = {}
+        for key in (("archive", "metadata") if original else ("archive",)):
+            path = archive(target)
+            step, error = "stale", "stale dependency"
+            if key == "metadata":
+                path = path.with_suffix(".rmeta")
+                step, error = "stale-metadata", "stale dependency metadata"
+            stat = path.stat()
+            valid = path.read_bytes()
+            p.require(data[key] != valid, (mode, key))
 
-        def put(blob):
-            path.write_bytes(blob)
-            os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+            def put(blob):
+                path.write_bytes(blob)
+                os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
 
-        try:
-            put(data)
-            bad = build(mode, "stale", set(), bias=bias, error="stale dependency")
-            p.require(bad["archive"] == library[mode]["archive"], mode)
-        finally:
-            put(valid)
+            try:
+                put(data[key])
+                bad = rejected[key] = build(mode, step, set(), bias=bias, error=error)
+                p.require(bad[key] == library[mode][key], (mode, key))
+            finally:
+                put(valid)
         fixed = build(mode, "recover", {"compiler"}, bias=bias)
+        ref = current["references"]["consumer"]
+        if original:
+            compare_products(p, fixed, ref[mode])
+            ref = ref["stock"]
         p.require(
             fixed["archive"] == repair[mode]["archive"]
-            and fixed["output"] == current["references"]["consumer"]["output"],
+            and fixed["output"] == ref["output"],
             mode,
         )
-        stale[mode] = dict(rejected=bad, recovery=fixed)
+        stale[mode] = dict(rejected=rejected["archive"], recovery=fixed)
+        if original:
+            stale[mode]["rejected_metadata"] = rejected["metadata"]
     leaf.write_bytes(original_leaf)
     p.require(
         leaf.read_bytes() == original_leaf and lib.read_bytes() == original_lib, project
