@@ -366,6 +366,64 @@ policy. Compare measured critical-path costs against the four-crate replay
 budget separately, preserving startup and dependency order. A reduction
 alone cannot predict a full-graph speedup.
 
+## Full lexer and stock imports
+
+The [coverage comparison](hyp/evidence/E-8a5980c4-61e6-42c5-a93e-d78113be2343.md)
+found 15 of 67 roots accepted somewhere across three early compiler
+paths. Those roots contain 136 of 2,190 expressions. Never sum their
+individual coverage counts. Require one candidate to compile a complete
+library before crediting it with coverage across the library.
+
+1. **Stock compatibility control.** Use the exact Rust 2018 package,
+   2015 unicode-xid dependency and pristine Rust 2021 client. Start with
+   the working concrete MIR backend. Bind the opt-in to the pinned
+   release compiler and explicit stock sysroot. Leave the default fork
+   unchanged. The stock client must import both dependencies, call the
+   GPU definition of `first_token` on multibyte input and exercise
+   generic code instantiated from exported MIR. Require the expected
+   output, the actual archive member and a trap in a disposable copy.
+   The earlier fork metadata must still fail with E0514. Reconcile
+   definitions against the same materialization policy and report the
+   pristine inventory independently. The previous figures were 86 and
+   75. CPU optimized MIR and CPU metadata are explicit costs here.
+2. **Whole-module lowering.** Use a single typed structural image from
+   the pinned fork. A CPU type checker can supply selected definitions,
+   adjustments and types. Guard against local THIR, MIR, borrow checking,
+   monomorphization and codegen in this projection. Compare GPU output
+   offline to a separate stock compilation with identical sources, flags
+   and dependency identities. Require all 74 body owners and 67 roots.
+   Use definition and local IDs plus source ranges to join records.
+   Reconcile the 2,190 input expressions, 234 method sites, closure
+   environments and generated impls. Explain all elided constructors and
+   compiler-generated temporaries. Compare ordered effects, operands,
+   discriminants, control-flow successors, cleanup and destruction.
+   A node visit, type echo or liveness equation alone cannot demonstrate
+   executable lowering. Change one real call destination and one branch
+   target independently and require detection.
+3. **Executable evidence.** Carry the same instruction records through
+   ownership checks, optimization, instruction selection and ELF without
+   a host decision in between. Scope reductions separately by listing
+   every unchanged function, callee and runtime import. Include
+   `scan_escape` or `advance_token` and every reachable local callee in
+   the first execution proof. A stock caller may adapt arguments to a
+   private ABI in this proof only. Require byte offsets and outcomes on
+   valid and malformed escapes or token streams including non-ASCII,
+   NUL and EOF. Repeat after a source edit that changes the result.
+   Reject an invalid loan and an omitted local body before output.
+   Preserve the [three additional guard probes](hyp/evidence/E-b8c105bf-a914-4240-aa9e-b00ac06c0582.md)
+   when reusing the cursor implementation.
+4. **Latency and reuse.** In the four-unit Cargo graph, record which
+   units invoke the compiler, the physical requests and which kernels
+   overlap. Measure with cold setup and teardown, and separately with
+   a live shared context. A fresh worker per unit cannot establish
+   persistence. Compare identical CPU algorithms including a multicore
+   control where available. Charge instrumentation outside the
+   denominator only if collected in a separate process. The
+   [10.12 ms replay budget](hyp/evidence/E-6b46fdf7-113e-48b5-9f91-c1964910dc94.md)
+   assumes replacement across the entire graph from resolution onward.
+   The previous one-shot GPU setup alone exceeded 300 ms. Measure host
+   work and any lifetime change before interpreting a kernel win.
+
 ## Research records
 
 Use one directory per design under `candidates/`. Log compact samples and
