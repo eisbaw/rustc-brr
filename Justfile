@@ -506,3 +506,8 @@ lexer-packing:
 [group('benchmarks')]
 lexer-delivery:
     python3 -Bu candidates/lexer-delivery/run.py
+
+# Infer a real escape graph from resolved declarations before CPU typeck.
+[group('benchmarks')]
+lexer-infer:
+    python3 -Bu candidates/lexer-infer/run.py

@@ -46,6 +46,7 @@ def thir(folder, image):
                 elif n[10] == 2:
                     words.append(image.text(image.nodes[n[12]][8]))
             calls[site] = dict(target=(int(m[1]), int(m[2])), path=m[3], span=span(lines[pos-2]),
+                               signature=lines[pos+1].strip().removeprefix("ty: "),
                                operands=words, diverges=lines[pos-4].strip() == "ty: !")
     check(set(bodies) == {b[0] for b in image.bodies}, "THIR body set")
     return bodies

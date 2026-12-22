@@ -107,6 +107,9 @@ MIR_HD inline U discriminant(Image q, U crate, U def) {
 }
 
 MIR_HD inline bool isConstructor(Image q, U callee) {
+    // The QIN4 frontend already resolved the constructor in its pinned
+    // declaration schema. It produces no diagnostic type strings.
+    if (q.p[0]==0x344e4951) return q.typed(callee)[6]!=0;
     // The pinned exporter gives a numeric FnDef but no DefKind column.
     // Read only the first definition's kind, never a generic argument.
     auto name=q.text(q.typed(callee)[0]);

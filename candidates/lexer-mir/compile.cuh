@@ -20,7 +20,7 @@ MIR_HD inline void terminals(Image q, Module m, U b, U lanes, Tick failure) {
     U entry=begin(f.params ? paramSite(q,f,0) : f.value);
     U err=failure==~Tick(0) ? 0 : U(failure);
     U site=err ? U(failure>>32) : f.value;
-    if (!lanes) err=35;
+    if (!lanes && !err) err=35;
     m.fn[b]={f.def,f.root,entry,m.ret(b),m.resume(b),err,site,lanes};
     auto &ret=m.code[m.ret(b)];
     ret.op=Return; ret.body=f.def; ret.site=f.value; ret.a=f.value;
@@ -55,7 +55,7 @@ __device__ inline Tick now() {
     asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(v));
     return v;
 }
-__global__ void lowerBodies(Image q, const Info *d, Module m, Header h) {
+__global__ void lowerBodies(Image q, const Info *d, Module m, Header h, const Tick *refused=nullptr) {
     U b=blockIdx.x;
     __shared__ Tick failure;
     __shared__ Owner owner;
@@ -67,7 +67,7 @@ __global__ void lowerBodies(Image q, const Info *d, Module m, Header h) {
     }
     __syncthreads();
     bool used=false;
-    Tick err=lowerLane(q,d,m,b,owner,threadIdx.x,used);
+    Tick err=refused && refused[b] ? refused[b] : lowerLane(q,d,m,b,owner,threadIdx.x,used);
     if (err!=~Tick(0)) atomicMin(&failure,err);
     U lanes=__syncthreads_count(used);
     if (!threadIdx.x) {

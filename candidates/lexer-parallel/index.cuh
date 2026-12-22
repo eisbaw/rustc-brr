@@ -108,6 +108,10 @@ MIR_HD inline void discover(Context w, Queue &q, U lane, U stride, bool all, boo
     if (!w.pinnedCore()) { if (!lane) w.fail(95); return; }
     if (start==None) { if (!lane) w.fail(404); return; }
     auto root=w.q.body(start);
+    if (w.q.p[0]==0x344e4951 && w.reach[start].error) {
+        if (!lane) w.fail(w.reach[start].error,w.reach[start].site,root.def);
+        return;
+    }
     if (!Types{w.q}.entry(root)) { if (!lane) w.fail(95,root.item,root.def); return; }
     if (!lane) {
         w.plan->root=start;
