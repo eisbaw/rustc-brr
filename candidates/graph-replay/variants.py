@@ -198,3 +198,52 @@ def bind(g, records, root, report, mode, srv, row):
         files == report.setdefault("original_sources", files),
         ("source changed", folder),
     )
+
+
+def transfers(g, root, report, sample, srv, copies):
+    """Include runtime uploads once per service and account for mapped replies separately."""
+    from collections import Counter
+
+    expected = Counter()
+    for name in ("STD", "GCC", "LIBC"):
+        expected[1, Path(report["runtime"]["PIE_" + name]).stat().st_size] += 1
+    mapped = sum(
+        int(g.worker.fields(line[4:])["readback"])
+        for line in (srv.path / "stderr").read_text().splitlines()
+        if line.startswith("GPU whole ")
+    )
+    program_readbacks = Counter()
+    for row in sample["targets"]:
+        events = row["physical"]
+        for n in (g.XID, g.BIAS):
+            expected[1, events[n]["upload"]] += 1
+        for n in (g.XID, g.BIN):
+            program_readbacks[events[n]["elf"]] += 1
+        mapped += 8 + events[g.BIAS]["metadata"]
+        lib = g.load(root / "attempts" / row["tag"] / "rustc_lexer.json")["worker"]
+        expected[1, lib["upload_bytes"]] += 1
+        expected[2, lib["terminal_bytes"]] += 1
+        expected[1, row["inner_bytes"]] += 1
+        for part in row["retained"]:
+            if int(part["bytes"]):
+                expected[8, int(part["bytes"])] += 1
+        if sample["codegen"]:
+            expected[8, row["inner_bytes"]] += 1
+    seen = Counter((kind, n) for _, _, n, kind in copies)
+    g.require(seen == expected, ("unexpected copies", seen - expected, expected - seen))
+    observed = Counter(
+        int(g.worker.fields(line[4:])["elf"])
+        for line in (srv.path / "stderr").read_text().splitlines()
+        if line.startswith("GPU whole ")
+    )
+    g.require(
+        observed == program_readbacks,
+        ("unmatched mapped writes", observed, program_readbacks),
+    )
+    return dict(
+        mapped_readback_bytes=mapped,
+        **{
+            key: sum(n for _, _, n, k in copies if k == code)
+            for key, code in (("h2d_bytes", 1), ("d2h_bytes", 2), ("d2d_bytes", 8))
+        },
+    )

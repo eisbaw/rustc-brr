@@ -256,8 +256,8 @@ class Replay:
         groups = self.report[phase] = []
         seed = 1730 + width + int(cold)
         rng = random.Random(seed)
-        rounds = 1 if self.report["pilot"] else (1 if cold and width == 8 else 3)
-        warmup = int(not cold)
+        rounds = 1 if self.report["pilot"] else 3
+        warmup = 1
         trial = self.single if width == 1 else self.concurrent
         with ExitStack() as stack:
             running = (
@@ -270,6 +270,21 @@ class Replay:
                 }
             )
             for i in range(rounds + warmup):
+                memory = Path("/proc/meminfo").read_text().splitlines()
+                self.report.setdefault("environment", {})[phase + "-" + str(i)] = dict(
+                    load=os.getloadavg(),
+                    affinity=sorted(os.sched_getaffinity(0)),
+                    memory=[
+                        line
+                        for line in memory
+                        if line.startswith(("MemAvailable:", "SwapFree:"))
+                    ],
+                    gpu=g.c.output(
+                        "nvidia-smi",
+                        "--query-gpu=timestamp,clocks.sm,clocks.max.sm,power.draw,temperature.gpu,utilization.gpu",
+                        "--format=csv",
+                    ),
+                )
                 rows = {}
                 for mode in rng.sample(self.modes, len(self.modes)):
                     label = f"{phase}-{i}-{mode}"
@@ -357,6 +372,9 @@ class Replay:
                 if k not in ("api_intervals", "copies")
             },
             launches=len(measures["kernels"]),
+            transfers=variants.transfers(
+                g, self.root, self.report, sample, srv, activity["copies"]
+            ),
             **{k: v for k, v in measures.items() if k not in ("jobs", "kernels")},
         )
 
