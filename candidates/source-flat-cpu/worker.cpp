@@ -9,6 +9,7 @@
 #include "../device-ssa/optimize.hpp"
 #include "../source-unicode/lower.hpp"
 #include "../source-programs/constant.hpp"
+#include "../source-executable/executable.hpp"
 #include "../whole-batch/ipc.hpp"
 #include <memory>
 
@@ -55,6 +56,8 @@ struct Compiler {
     U ops = 0;
     Counts counts{};
     ssa::Counts stats{};
+    bool executable = false;
+    program_native::Entry entry{};
 
     void bundle_input(const U *raw, Header h) {
         source::Limits limits(h);
@@ -88,7 +91,10 @@ struct Compiler {
         memset(tree, 0, sizeof(Header));
         memset(tokens, 0, sizeof(*tokens) * cap.bytes);
         const char *text = reinterpret_cast<const char *>(raw + 6) + h.ops;
-        blocks(cap.bytes, [&] { source::lex_lines(text, cap.bytes, tokens, templates); });
+        blocks(cap.bytes, [&] { source::lex_lines(text, cap.bytes, tokens, templates || executable); });
+        if (executable)
+            program_native::parse_entry(text, tokens, cap.bytes, &entry, &error);
+        source::Symbols *symbols = nullptr;
         types::Program *program = nullptr;
         if (templates) {
             program = arena.allocate<types::Program>(1);
@@ -96,7 +102,7 @@ struct Compiler {
             types::index_items(raw, tokens, program, cap, &error);
             types::instantiate_source(raw, tokens, program, tree, stack, cap, &error);
         } else {
-            auto *symbols = arena.allocate<source::Symbols>(1);
+            symbols = arena.allocate<source::Symbols>(1);
             source::catalog(raw, tokens, symbols, tree, cap, &error);
             source::evaluate_constants(raw, tokens, symbols, tree, stack, cap, &error);
             blocks(cap.items,
@@ -104,6 +110,8 @@ struct Compiler {
         }
         U sizes[3]{};
         source::seal(tree, cap, &error, sizes);
+        if (executable)
+            program_native::resolve_entry(text, tokens, cap.bytes, symbols, tree, &entry, &error);
         auto *frames = arena.allocate<hir::Frame>(cap.nodes);
         blocks(cap.items, [&] {
             hir::compile({tree}, input, frames, &error, sizes, hir::prefix(cap.items),
@@ -147,15 +155,23 @@ struct Compiler {
             ops = h.ops;
             return;
         }
-        if (h.magic != source::SourceMagic && h.ops != 32)
+        executable = h.magic == program_native::Magic;
+        if (h.magic != source::SourceMagic && !executable && h.ops != 32)
             fail("source namespace");
         if (h.magic == bundle::Magic)
             bundle_input(words.data(), h);
         else if (h.magic == source::SourceMagic || h.magic == source::LibraryMagic ||
-                 h.magic == types::Magic)
+                 h.magic == types::Magic || executable)
             source_input(words.data(), h);
         else
             fail("unsupported flat compiler input");
+    }
+
+    Object *diagnostic() {
+        auto *reply = arena.allocate<U>(sizeof(Object) / sizeof(U));
+        U fields[] = {16, 0, hir::Diagnostic, U(error) & 255, U(error) >> 8, U(error >> 32)};
+        memcpy(reply, fields, sizeof(fields));
+        return reinterpret_cast<Object *>(reply);
     }
 
     Object *run(U flags, bool resident) {
@@ -163,12 +179,8 @@ struct Compiler {
         bool observe = policy || (flags & ipc::Probe);
         if (observe && flags & (ipc::NoOpt | ipc::Stack))
             fail("SSA requires optimization and register allocation");
-        if (error != ~0ull) {
-            auto *reply = arena.allocate<U>(sizeof(Object) / sizeof(U));
-            U fields[] = {16, 0, hir::Diagnostic, U(error) & 255, U(error) >> 8, U(error >> 32)};
-            memcpy(reply, fields, sizeof(fields));
-            return reinterpret_cast<Object *>(reply);
-        }
+        if (error != ~0ull)
+            return diagnostic();
         if (resident)
             capacity = min(capacity, size_t(ipc::Limit));
         auto *obj = reinterpret_cast<Object *>(arena.allocate<unsigned char>(capacity));
@@ -202,10 +214,18 @@ struct Compiler {
         });
         if (obj->fragment_overflow)
             fail("native fragment capacity");
-        plan(x, pieces, obj, capacity);
+        if (executable)
+            program_native::plan_executable(x, pieces, obj, capacity, &entry);
+        else
+            plan(x, pieces, obj, capacity);
         if (!obj->size || obj->size > capacity - 8)
             fail("object capacity");
-        blocks(n, [&] { write_object(x, pieces, code, obj); });
+        if (executable) {
+            blocks(n, [&] { program_native::link_executable(x, pieces, code, obj, &error); });
+            if (error != ~0ull)
+                return diagnostic();
+        } else
+            blocks(n, [&] { write_object(x, pieces, code, obj); });
         if (counts.rejected)
             fail("unproven reachable assertion");
         return obj;

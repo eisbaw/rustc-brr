@@ -18,6 +18,8 @@ PREFIX = {
 
 
 PREFIX["SRC2"] = PREFIX["SRC1"]
+PREFIX["SRC6"] = ["lex_lines", "parse_entry", *PREFIX["SRC1"][1:5], "resolve_entry",
+                  *PREFIX["SRC1"][5:]]
 
 
 def inspect(service, wall_ns):
@@ -45,6 +47,8 @@ def inspect(service, wall_ns):
     for row in rows:
         key = bytes.fromhex(row["magic"])[::-1].decode()
         names = PREFIX[key]+["plan", "write_object", "publish"]
+        if key == "SRC6":
+            names[-3:-1] = ["plan_executable", "link_executable"]
         mask = (row["flags"] >> 3) & 31
         summary = mask & 1 and key != "GPU7"
         if summary or (mask & 22):

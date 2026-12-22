@@ -705,3 +705,13 @@ compiler-budget:
 [group('benchmarks')]
 lexer-runtime-mir:
     python3 -Bu candidates/lexer-runtime-mir/run.py
+
+# Build the raw Rust source to final executable client.
+[group('compiler')]
+source-driver:
+    bash candidates/source-executable/build.sh
+
+# Measure direct native compilation through final executable publication on GX10.
+[group('benchmarks')]
+source-executable: whole-worker source-flat-worker source-driver
+    python3 -Bu candidates/source-executable/run.py

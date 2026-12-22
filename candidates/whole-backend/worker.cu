@@ -9,6 +9,7 @@
 #include "../device-ssa/optimize.hpp"
 #include "../source-unicode/lower.hpp"
 #include "../source-programs/constant.hpp"
+#include "../source-executable/executable.hpp"
 
 #define CUDA(expr)                                                                                 \
     do {                                                                                           \
@@ -92,7 +93,9 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
     types::Program *program = nullptr;
     bool library = h.magic == source::LibraryMagic || templates;
     if (library && h.ops != 32) fail("source namespace");
-    bool source_mode = h.magic == source::SourceMagic || library;
+    bool executable = h.magic == program_native::Magic;
+    auto *entry = executable ? arena.device<program_native::Entry>(1) : nullptr;
+    bool source_mode = h.magic == source::SourceMagic || library || executable;
     bool from_hir = h.magic == hir::Magic || source_mode;
     source::Limits limits;
     source::Token *tokens = nullptr;
@@ -220,8 +223,12 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
     }
     if (source_mode) {
         auto *text = reinterpret_cast<const char *>(raw + 6) + words[3];
-        source::lex_lines<<<(limits.bytes + 255) / 256, 256, 0, stream>>>(text, limits.bytes, tokens, templates);
+        source::lex_lines<<<(limits.bytes + 255) / 256, 256, 0, stream>>>(text, limits.bytes, tokens, templates || executable);
         CUDA(cudaGetLastError());
+        if (executable) {
+            program_native::parse_entry<<<1, 1, 0, stream>>>(text, tokens, limits.bytes, entry, error);
+            CUDA(cudaGetLastError());
+        }
         if (templates) {
             types::index_items<<<1, 1, 0, stream>>>(raw, tokens, program, limits, error);
             CUDA(cudaGetLastError());
@@ -236,6 +243,11 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
         CUDA(cudaGetLastError());
         source::seal<<<1, 1, 0, stream>>>(upload, limits, error, num_ops);
         CUDA(cudaGetLastError());
+        if (executable) {
+            program_native::resolve_entry<<<1, 1, 0, stream>>>(text, tokens, limits.bytes, symbols,
+                                                                upload, entry, error);
+            CUDA(cudaGetLastError());
+        }
     }
     auto lowered = ev[7];
     if (from_hir) {
@@ -272,10 +284,16 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
         lower<<<h.items, 128, 0, stream>>>(image, reinterpret_cast<Fragment *>(code), pieces, live);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[3], stream));
-    plan<<<1, plan_threads, 0, stream>>>(image, pieces, output, capacity);
+    if (executable)
+        program_native::plan_executable<<<1, plan_threads, 0, stream>>>(image, pieces, output, capacity, entry);
+    else
+        plan<<<1, plan_threads, 0, stream>>>(image, pieces, output, capacity);
     CUDA(cudaGetLastError());
     CUDA(cudaEventRecord(ev[4], stream));
-    if (memory)
+    if (executable)
+        program_native::link_executable<<<h.items, 128, 0, stream>>>(
+            image, pieces, reinterpret_cast<MemoryFragment *>(code), output, error);
+    else if (memory)
         write_object<<<h.items, 128, 0, stream>>>(image, pieces, reinterpret_cast<MemoryFragment *>(code),
                                        output);
     else
