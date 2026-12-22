@@ -7,6 +7,9 @@
 #include "../source-queries/eval.hpp"
 #include "../whole-lexer/compile.hpp"
 #include "../device-ssa/optimize.hpp"
+#ifdef GPU_GRAPH_CODEGEN
+#include "../graph-codegen/expand.hpp"
+#endif
 #include "../source-unicode/lower.hpp"
 #ifdef GPU_GRAPH_XID
 #include "../graph-tables/schedule.hpp"
@@ -203,6 +206,15 @@ struct Compiler {
         Image x{input, &error, &obj->fragment_overflow, policy, observe ? &stats : nullptr};
         bool wide = x.h().magic == WideMir;
         U n = x.h().items;
+#ifdef GPU_GRAPH_CODEGEN
+        if (wide && (policy & ssa::Calls)) {
+            U *expanded = arena.allocate<U>(expand::words(x.h()));
+            ops = expand::fragments(x.h());
+            memcpy(expanded,input,4ull*x.h().words);
+            blocks(n,[&] { expand::inlineGraph(x,expanded,x.stats); });
+            x.p = input = expanded;
+        }
+#endif
         if (!(flags & ipc::NoOpt))
             blocks(n, [&] {
                 if (wide)

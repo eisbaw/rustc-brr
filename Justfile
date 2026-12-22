@@ -753,6 +753,16 @@ lexer-source:
     PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-source/worker.cu -o runs/lexer-source/gpu
     python3 -Bu candidates/lexer-source/run.py
 
+# Build the GPU7 inliner and optimized private iterator on GX10.
+[group('compiler')]
+graph-codegen-worker:
+    bash candidates/graph-codegen/build.sh
+
+# Measure compiler-package code generation and executable quality on GX10.
+[group('benchmarks')]
+graph-codegen: whole-worker graph-resident-worker graph-codegen-worker
+    python3 -Bu candidates/graph-codegen/run.py
+
 # Build the GPU7 and PIE1 compiler workers for GX10.
 [group('compiler')]
 program-linked-worker:

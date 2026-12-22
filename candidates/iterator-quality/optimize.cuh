@@ -118,6 +118,11 @@ MIR_HD inline bool safeFragment(const Fragment &f, U frame, SlotsUsed &escaped) 
         bool addSub=(word&0x1f000000)==0x11000000 || (word&0x1fe00000)==0x0b200000;
         bool destSP=(word&0x2000001f)==31;
         if (addSub && (baseSP || destSP) && !stackAddress(f,j,frame,escaped)) return false;
+#ifdef GPU_GRAPH_CODEGEN
+        // The packed frame pass can shorten address pairs and returns.
+        // Do not change any instruction covered by a selector-local jump.
+        if (addSub && (baseSP || destSP)) removable|=Tick(1)<<j;
+#endif
         if ((word&31)==31 && (word&0x1f800000)==0x12000000 &&
             (word&0x60000000)!=0x60000000) return false; // logical immediate writing SP
         U delta=0;
@@ -236,8 +241,15 @@ MIR_HD inline void fallthrough(Fragment &f, U next, U k) {
     --f.count;
 }
 
+#ifdef GPU_GRAPH_CODEGEN
+#include "../graph-codegen/iterator.cuh"
+#endif
+
 MIR_HD inline void transform(Context w, U b, Scratch &s, U lane, U stride) {
     auto &r=w.reach[b];
+#ifdef GPU_GRAPH_CODEGEN
+    if (!lane) r.words=0;
+#endif
     U entry=w.skip(w.m.fn[b].entry);
     if (!lane) s.invalid=!entry || !w.fragments[entry].count;
     for (U i=lane; i<Slots/32; i+=stride) s.escaped.bits[i]=s.live.bits[i]=0;
@@ -263,6 +275,9 @@ MIR_HD inline void transform(Context w, U b, Scratch &s, U lane, U stride) {
     barrier();
     for (U k=lane; k<r.count; k+=stride) compact(w,r.pcs[k],s,k);
     barrier();
+#ifdef GPU_GRAPH_CODEGEN
+    graph_codegen::pack(w,b,s,lane,stride);
+#endif
     auto &t=s.traces;
     for (U k=lane; k<r.count; k+=stride) {
         t.pcs[k]=r.pcs[k];

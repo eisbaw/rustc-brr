@@ -24,6 +24,10 @@ struct RegisterPass {
             if (!w.out->error && w.plan->live[b]==lexer_module::Iterator)
                 quality::transform(w,b,scratch,0,1);
 #endif
+#ifdef GPU_GRAPH_CODEGEN
+        static_assert(lexer_module::Iterator==1);
+        quality::graph_codegen::inlineLeaves(w);
+#endif
     }
 };
 }

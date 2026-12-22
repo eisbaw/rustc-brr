@@ -360,6 +360,27 @@ struct Lower : Selector {
         U n = bytes(d);
         if (!n)
             return;
+#ifdef GPU_GRAPH_CODEGEN
+        // Rust slice pairs and small iterator values often move between two
+        // subfields of larger stack slots. Take the whole snapshot before
+        // publishing any field, even when the projections overlap.
+        if ((n == 16 || n == 32) && a.tag == 8 && d.tag == 8 && !a.c && !d.c &&
+            !regs.reg[a.a] && !regs.reg[d.a] && bytes(a) == n) {
+            Wide from = Wide(slots[a.a]) + a.b, to = Wide(slots[d.a]) + d.b;
+            if (from == to) return;
+            if (!((from | to) & 7) && max(from, to) + n <= 520) {
+                for (U j = 0; j < n; j += 16) {
+                    U r = 9 + j / 8;
+                    out.emit(0xa94003e0 | (U((from + j) / 8) << 15) | ((r + 1) << 10) | r);
+                }
+                for (U j = 0; j < n; j += 16) {
+                    U r = 9 + j / 8;
+                    out.emit(0xa90003e0 | (U((to + j) / 8) << 15) | ((r + 1) << 10) | r);
+                }
+                return;
+            }
+        }
+#endif
         if (scalar(n)) {
             U w = min(n, bytes(a));
             // LDR[B/H] and LDR W already zero-extend a full destination.

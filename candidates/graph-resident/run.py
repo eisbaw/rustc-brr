@@ -97,9 +97,10 @@ def service(root, report, label, dev, trace=False):
 def environment(report, srv, folder, target, policy, pie, graph_id, **control):
     srv.check_identity()
     cfg = report["configuration"]
+    client = getattr(srv, "client", worker.CLIENT)
     selectors = dict(
         srv.env,
-        RUSTC_GPU_BACKEND=str(worker.CLIENT),
+        RUSTC_GPU_BACKEND=str(client),
         RUSTC_GPU_SOURCE_ABI=cfg["pin"],
         RUSTC_GPU_SOURCE_RLIB="unicode_xid,bench_input",
         RUSTC_GPU_SOURCE_CONSTANT=BIAS,
@@ -107,7 +108,7 @@ def environment(report, srv, folder, target, policy, pie, graph_id, **control):
         RUSTC_GPU_REQUIRE_SOURCE_RLIB="1",
         GPU_SSA_MASK="31",
     )
-    program_env = p.program_env(worker.CLIENT, srv)
+    program_env = p.program_env(client, srv)
     program_env["RUSTC_GPU_PIE"] = str(pie)
     # Cargo compares a single environment to every unit's dep-info.
     # Keep selectors stable, including across worker/socket replacement.

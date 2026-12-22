@@ -7,6 +7,9 @@
 #include "../source-types/instantiate.hpp"
 #include "../whole-lexer/compile.hpp"
 #include "../device-ssa/optimize.hpp"
+#ifdef GPU_GRAPH_CODEGEN
+#include "../graph-codegen/expand.hpp"
+#endif
 #include "../source-unicode/lower.hpp"
 #include "../source-programs/constant.hpp"
 #include "../source-executable/executable.hpp"
@@ -205,6 +208,10 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
     // Reserve by source length. A denser crate must pass the device scan
     // before either scratch array is accessed. No host count round trip.
     U scratch_ops = h.ops;
+#ifdef GPU_GRAPH_CODEGEN
+    bool expand_graph = wide_mir && (policy & ssa::Calls);
+    if (expand_graph) scratch_ops = expand::fragments(h);
+#endif
     if (packing_limit)
         scratch_ops = std::min(h.ops, std::min(limits.bytes / 6 + 512u, packing_limit));
     auto *live = regalloc && !wide_mir ? arena.device<alloc::Block>(scratch_ops) : nullptr;
@@ -329,6 +336,15 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
         CUDA(cudaGetLastError());
         CUDA(cudaEventRecord(lowered, stream));
     }
+#ifdef GPU_GRAPH_CODEGEN
+    if (expand_graph) {
+        U *expanded = arena.device<U>(expand::words(h));
+        CUDA(cudaMemcpyAsync(expanded, input, 4ull*h.words, cudaMemcpyDeviceToDevice, stream));
+        expand::inlineGraph<<<h.items,64,0,stream>>>(image,expanded,image.stats);
+        CUDA(cudaGetLastError());
+        image.p = input = expanded;
+    }
+#endif
     if (wide_mir && !(flags & ipc::NoOpt)) {
         wide::simplify<<<h.items, 128, 0, stream>>>(image, input, counts);
         CUDA(cudaGetLastError());
