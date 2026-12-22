@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-22T09:25:00Z'
+updated_date: '2026-12-22T17:24:00Z'
 labels:
   - wave5
   - research
@@ -62,4 +62,6 @@ TASK-119 E-ba4b4836 maps all 623 switch outcomes per phase. 310 loan origins and
 Independent clean GX10 clone 2a7a8705bc, E-752b458f. Both upstream entry policies reached real stock callers, visibility error E0603, recovery, edited clean reference and no-op through the restricted launcher. No full coverage credit. E-0a5c1a13 shows four CPU forwarding bodies and 31 original bodies absent from the archive, E-ba4b4836 still lacks complete place and loan mapping. TASK-073 admission remains closed.
 
 E-d45d2ab8 now covers original normalized places, CFG and loan flow. E-f50cdbb6 agrees on lifetime escape. E-005e1736, E-99809429 verify the 35 original optimized owners, EOF and exact allocations, imported and executed without host body synthesis. All 34 prior missing downstream mono rows present. Still 26 extra lexer keys and 39 other extra rows, changed direct call edges. Keep AC1 open for exact monomorphization and type substitution parity.
+
+bbb90963 H-b7c031ab E-a7f9d7ea and H-14bd4080 E-9ed56aa2. GX10 solved all 76879 NLL regions in 3702 stock-dumped bodies. 434.328 us 8-thread indexed CPU, CUDA 331.584 us full or 228.088 us compact. Sharing heavy rows saved 13.24%, below 20%. Stock still supplies liveness, constraints and placeholder lowering. Nested obligations need enclosing scopes. The independent graph solver does not replace the original rustc query or close the source and artifact requirements.
 <!-- SECTION:NOTES:END -->
