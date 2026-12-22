@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - codex
 created_date: '2026-12-22T15:57:00Z'
-updated_date: '2026-12-22T21:16:00Z'
+updated_date: '2026-12-22T21:23:00Z'
 labels:
   - research
   - wave21
@@ -54,4 +54,6 @@ H-7a9b7e11 E-3ee3a4de, 5a883be6. GX10 just lexer-flow reaches 50/74 from bytes. 
 H-ddc1de7a / E-ac1a8905 and H-47725e57 / E-96d855ee. Raw source now reaches 55 of 74 including first_token, advance_token, number, lifetime_or_char and raw_double_quoted_string. All six stock GX10 profiles rank number top among named LLVM pass inputs. Original SHA identical for CPU, serial and warp GPU, linked AArch64 verification, 7717 tokens through both entries, edits and transitive rejection. GPU service 2237 to 1647 us remains slower than matched CPU 481 us. Private ABI on trusted inputs only. AC1 remains open including scan_escape, closures, all-owner semantics, full oracle and edits.
 
 7fc18fa3 H-afdf7135 E-9f5490ef. Original tokenize and its anonymous owner now compiled in one CUDA graph. Warm GPU 1678.266 us vs same CPU 490.161 us, 57/74 owners, verified indirect entry, capture and advancement, fresh stop branch and both renamed bindings, transitive rejection. Missing 17 owners in unescape, complete original semantics and full cross-crate publication still open.
+
+9b8cc7a5 H-55debebe E-2afe3ad9. 60/74 emitted after porting unescape::scan_escape, its captured error and unescape_char_or_byte. Independent inventories for both source versions match all 74 owner paths/kinds/spans and 46 declarations. 358 exact comparisons of scalar or error and tail per valid case. Both source edits reach native output, signed calls and linked code verified. Warm GPU 1681.689 us vs CPU 518.112 us. First missing owner unescape::unescape_char. 14 missing overall, plus general semantics and ABI. Keep AC1 open.
 <!-- SECTION:NOTES:END -->
