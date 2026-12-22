@@ -768,6 +768,11 @@ graph-bulk:
     python3 -B candidates/graph-bulk/admission.py
     bash candidates/lexer-replay/restore.sh graph-bulk
 
+# Verify the captured GX10 Cargo clocks and CUDA launch overlap offline.
+[group('benchmarks')]
+graph-bulk-audit:
+    python3 -B candidates/graph-bulk/verify.py
+
 # Run the pinned indexed control in its own b9b4747 checkout and release cache.
 [group('benchmarks')]
 [positional-arguments]

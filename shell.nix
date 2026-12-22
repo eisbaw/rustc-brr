@@ -1,7 +1,7 @@
 { pkgs ? import <nixpkgs> {} }:
 pkgs.mkShell {
   packages = with pkgs; [
-    just git rsync openssh python3 curl cacert xz
+    just git rsync openssh python3 curl cacert xz zstd
     cmake ninja pkg-config openssl zlib patchelf
     rustc cargo
   ];
