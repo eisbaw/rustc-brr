@@ -112,6 +112,18 @@ __global__ void lex_files(const char *s, U n, Token *tokens, Catalog *p, Status 
     }
 }
 
+// Optional compact token order built by the indexed schedule. Only square
+// delimiters need reverse lookup. Positions always refer to the raw bundle.
+struct TokenIndex {
+    U *positions, *squareRank, *squares, *wordRank;
+    __device__ U rank(U pos) const { return wordRank[squareRank[pos]]; }
+    __device__ U entries(const Def &d) const {
+        U words = rank(d.end) - rank(d.start) - 1;
+        U stride = d.width == 8 ? 6 : 2;
+        return (words + stride - 1) / stride;
+    }
+};
+
 struct Read : Cursor {
     Status *error;
     bool ok = true;
@@ -354,7 +366,7 @@ struct Read : Cursor {
         need('}');
         check(pos == end);
     }
-    __device__ void module(Catalog &p) {
+    __device__ void module(Catalog &p, const TokenIndex *index = nullptr) {
         skip();
         if (eat('#')) {
             need('!');
@@ -423,7 +435,15 @@ struct Read : Cursor {
                 need('=');
                 need('&');
                 d.start = pos;
-                d.end = group('[', ']');
+                // A flat literal array has no nested brackets. Preserve
+                // balanced group diagnostics on malformed or nested input.
+                U next = index && peek() == '[' ? index->squares[index->squareRank[pos]+1] : end;
+                if (next < end && tokens[next].kind == ']') {
+                    d.end = pos = next;
+                    advance();
+                } else {
+                    d.end = group('[', ']');
+                }
                 need(';');
             } else {
                 auto &d = p.defs[w + p.wrappers++];
@@ -453,7 +473,8 @@ struct Read : Cursor {
         check(p.count <= MaxItems);
     }
 };
-__device__ void resolve_one(const char *s, Token *t, Catalog *p, Status *error) {
+__device__ void resolve_one(const char *s, Token *t, Catalog *p, Status *error,
+                            const TokenIndex *index = nullptr) {
     if (*error != ~0ull)
         return;
     auto f = p->files[0];
@@ -464,7 +485,7 @@ __device__ void resolve_one(const char *s, Token *t, Catalog *p, Status *error) 
     f = p->files[p->module];
     r.pos = f.start;
     r.end = f.end;
-    r.module(*p);
+    r.module(*p, index);
     if (!r.ok) p->count = 0;
 }
 __global__ void resolve_modules(const char *s, Token *t, Catalog *p, Status *error) {

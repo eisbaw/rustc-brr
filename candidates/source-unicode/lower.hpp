@@ -384,6 +384,10 @@ struct Lower : Read {
             if (!eat(','))
                 break;
         }
+        finish_table(d, index, slice, count);
+    }
+    __device__ void finish_table(const Def &d, U index, Item &slice, U count) {
+        U base = DataBase + index * DataWords;
         f.body = base;
         f.kind = 2;
         f.first = 4;
@@ -398,7 +402,7 @@ struct Lower : Read {
     }
 };
 __device__ void lower_one(const U *raw, const Token *tokens, const Catalog *prog, U *out,
-                          Status *status, U id) {
+                          Status *status, U id, const TokenIndex *index = nullptr) {
     auto &p = *prog;
     // Resolution publishes a nonzero count only for a valid module. Do not
     // stop on a peer's error. All bodies compete for the minimum source offset.
@@ -470,9 +474,14 @@ __device__ void lower_one(const U *raw, const Token *tokens, const Catalog *prog
     }
     Lower m{{{s, tokens, start, end}, status}, p, f, out, reinterpret_cast<Ins *>(out + f.body)};
     m.skip();
-    if (id >= table && id < templateBase)
+    if (id >= table && id < templateBase) {
+        if (index) {
+            // Independent row lanes validate every token and fill the data.
+            m.finish_table(d, id - table, items[id + p.tables], min(index->entries(d), MaxRows));
+            return;
+        }
         m.table(d, id - table, items[id + p.tables]);
-    else {
+    } else {
         m.block();
         if (specialize)
             m.specialize(id + p.searches);

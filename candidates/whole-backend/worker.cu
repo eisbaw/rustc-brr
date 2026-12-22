@@ -24,6 +24,7 @@
 #include "../program-linked/fused.hpp"
 #ifdef GPU_GRAPH_XID
 #include "../graph-parallel/schedule.cuh"
+#include "../graph-tables/schedule.hpp"
 #endif
 #endif
 // Final publication only. The output size stays on device until the ELF is complete.
@@ -125,6 +126,10 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
         limits = source::Limits(h);
         catalog = arena.device<bundle::Catalog>(1);
         tokens = arena.device<source::Token>(limits.bytes);
+#ifdef GPU_GRAPH_XID
+        if (graph_tables::enabled())
+            CUDA(cudaMemsetAsync(tokens, 0, limits.bytes * sizeof(*tokens), stream));
+#endif
         CUDA(cudaMemsetAsync(catalog, 0, sizeof(*catalog), stream));
         h = {Typed, bundle::Words, bundle::MaxItems, bundle::MaxOps * bundle::MaxItems, 1, 0};
     }
@@ -255,7 +260,11 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
         bundle::lex_files<<<(limits.bytes + 255)/256, 256, 0, stream>>>(text, limits.bytes, tokens, catalog, error);
         CUDA(cudaGetLastError());
 #ifdef GPU_GRAPH_XID
-        if (unsigned us = grouped::delay()) {
+        if (graph_tables::enabled()) {
+            if (grouped::delay())
+                fail("select either grouped or indexed modules");
+            graph_tables::enqueue(arena, raw, tokens, catalog, input, error, limits.bytes);
+        } else if (unsigned us = grouped::delay()) {
             grouped::enqueue(arena, {raw, tokens, catalog, input, error}, nonce, us);
         } else
 #endif

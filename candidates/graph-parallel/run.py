@@ -37,7 +37,7 @@ def worker(root, config, label, mode, trace=False):
         slots=1 if mode == "serial" else 4,
         executable=graph.c.ROOT
         / ("runs/graph-streams" if mode == "streams" else "runs/graph-resident")
-        / ("cpu" if mode == "cpu" else "gpu"),
+        / ("cpu" if mode in ("cpu", "cpu-indexed") else "gpu"),
         warm=True,
         trace=trace,
         experiment_version=graph.c.worker_sources() if config["development"] else None,
@@ -47,6 +47,8 @@ def worker(root, config, label, mode, trace=False):
     )
     if mode == "grouped":
         srv.settings["GPU_GRAPH_GROUP_US"] = "2000"
+    if mode in ("indexed", "cpu-indexed"):
+        srv.settings["GPU_PARALLEL_TABLES"] = "1"
     srv.pie = True
     return srv
 
@@ -346,6 +348,13 @@ def batch(root, config, ids, width, mode, label, srv, *, variants=None, fault=Fa
     by_nonce = {}
     if srv:
         req = srv.completed(base + width * 3 - int(fault))[base:]
+        if mode in ("indexed", "cpu-indexed"):
+            marker = "CPU" if mode == "cpu-indexed" else "GPU"
+            messages = error.read_bytes()[offset:].decode().splitlines()
+            sample["indexed_requests"] = [
+                line for line in messages if line.startswith(marker + " tables bytes=")
+            ]
+            require(len(sample["indexed_requests"]) == width, (mode, label))
         by_nonce = {r["nonce"]: r for r in req}
         require(len(req) == len(by_nonce), "nonce collision")
         if fault:
@@ -414,7 +423,7 @@ def controls(root, report, ids, width, modes):
                 for left, right in zip(result["cpu"]["targets"], sample["targets"]):
                     graph.parity([left, right])
                     require(left["src4"] == right["src4"], "variant input mismatch")
-            if width > 1 and mode in ("live", "grouped", "streams"):
+            if width > 1 and mode in ("live", "grouped", "streams", "indexed"):
                 failure = batch(
                     root,
                     report,
@@ -588,7 +597,7 @@ def run_width(root, report, ids, width, modes, smoke):
     result["traces"] = {
         m: profile(root, report, ids, width, m, native[0])
         for m in modes
-        if m in ("serial", "live", "grouped", "streams")
+        if m in ("serial", "live", "grouped", "streams", "indexed")
     }
     result["controls"] = controls(root, report, ids, width, modes)
     return result

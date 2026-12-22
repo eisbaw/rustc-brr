@@ -8,6 +8,9 @@
 #include "../whole-lexer/compile.hpp"
 #include "../device-ssa/optimize.hpp"
 #include "../source-unicode/lower.hpp"
+#ifdef GPU_GRAPH_XID
+#include "../graph-tables/schedule.hpp"
+#endif
 #include "../source-programs/constant.hpp"
 #include "../source-executable/executable.hpp"
 #include "../whole-batch/ipc.hpp"
@@ -64,14 +67,26 @@ struct Compiler {
         auto *text = reinterpret_cast<const char *>(raw + 14);
         bundle::Catalog catalog{};
         auto *tokens = arena.allocate<source::Token>(limits.bytes);
+#ifdef GPU_GRAPH_XID
+        if (graph_tables::enabled())
+            memset(tokens, 0, limits.bytes * sizeof(*tokens));
+#endif
         input = arena.allocate<U>(bundle::Words);
         memset(input, 0, (6 + 12 * bundle::MaxItems) * sizeof(U));
         bundle::frame(text, limits.bytes, &catalog, &error);
         blocks(limits.bytes,
                [&] { bundle::lex_files(text, limits.bytes, tokens, &catalog, &error); });
-        bundle::resolve_modules(text, tokens, &catalog, &error);
-        blocks(bundle::MaxItems,
-               [&] { bundle::lower_bundle(raw, tokens, &catalog, input, &error); });
+#ifdef GPU_GRAPH_XID
+        if (graph_tables::enabled()) {
+            graph_tables::compile_indexed(raw, tokens, catalog, input, &error, limits.bytes,
+                                          arena.allocate<U>(4 * limits.bytes + 1));
+        } else
+#endif
+        {
+            bundle::resolve_modules(text, tokens, &catalog, &error);
+            blocks(bundle::MaxItems,
+                   [&] { bundle::lower_bundle(raw, tokens, &catalog, input, &error); });
+        }
         capacity = ipc::Limit;
         ops = bundle::MaxItems * bundle::MaxOps;
     }

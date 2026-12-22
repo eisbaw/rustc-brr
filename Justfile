@@ -732,6 +732,12 @@ graph-streams: whole-worker graph-resident-worker graph-streams-worker
 graph-journey:
     bash candidates/lexer-replay/restore.sh graph-journey
 
+# Compare indexed Unicode tables against the serial GPU and CPU schedules on GX10.
+[group('benchmarks')]
+[positional-arguments]
+graph-tables *args: whole-worker graph-resident-worker
+    python3 -Bu candidates/graph-tables/run.py "$@"
+
 # Build the GPU7 and PIE1 compiler workers for GX10.
 [group('compiler')]
 program-linked-worker:

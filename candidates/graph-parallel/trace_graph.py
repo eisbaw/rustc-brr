@@ -93,6 +93,10 @@ def bind(sample, launches):
     for n in sorted(jobs, key=lambda n: jobs[n]["begin"]):
         job = jobs[n]
         expected = KERNELS[job["unit"]].split()
+        if sample["mode"] == "indexed" and job["unit"] == "unicode_xid":
+            expected[2:4] = (
+                "countTiles prefixTiles indexTokens resolveIndexed lowerBodies lowerRows".split()
+            )
         if n in members:
             expected[2:4] = ["groupModules"] if n in groups else []
         queue = threads[job["tid"]]

@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-22T12:32:00Z'
-updated_date: '2026-12-22T12:33:00Z'
+updated_date: '2026-12-22T12:46:00Z'
 labels:
   - research
   - wave19
@@ -34,4 +34,5 @@ Use candidates/graph-replay. Repeat graph-journey in a clean checkout across the
 - [ ] #3 Upstream dependencies require recorded experimental outcomes. Keep unsuccessful implementation criteria open. Freeze eligible variants before replay and run the independent candidates even if the raw lexer fails. Provide nix-shell --run "just graph-replay" in a clean clone with actual variant selection at both widths.
 - [ ] #4 Pin per-variant flags and source digests including Rust driver files, executable hashes and worker PID. Reject swapped variants even with a shared native hash. Account for all changed kernel sequences and explicitly identify removed host stages.
 - [ ] #5 Require fresh source and artifact digests for every target. Replay crossed-receipt and failure-isolation controls on concurrent clients. Keep the prior baseline independently runnable on candidate rejection.
+- [ ] #6 Bind each CPU and CUDA indexed-table marker to a unique request nonce during concurrent runs. Reject duplicated or missing markers even when the aggregate count equals the width. Retain the independent per-request trace check.
 <!-- AC:END -->
