@@ -1157,8 +1157,8 @@ native compiler experiments.
   same comparison with only the required workers resident. Do not mix
   pressure regimes or infer a GPU gain from one stressed control.
 * Charge startup through Cargo exit for each cold group, including the
-  first toolchain queries. Exclude one preparation group then run three
-  paired, shuffled groups for each screen. Report through-close time
+  first toolchain queries. For TASK-184 onward the four paired groups
+  below supersede earlier three-group screens. Report through-close time
   separately. At eight targets compare through the last Cargo exit and
   report individual target latencies. Subtract the union of request
   intervals once. Outside-worker time includes host scheduling and waits.

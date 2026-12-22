@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-22T15:57:00Z'
+updated_date: '2026-12-22T15:59:00Z'
 labels:
   - research
   - wave21
@@ -26,6 +27,6 @@ Use candidates/lexer-publish. Continue TASK-074 and TASK-149. Reuse device type,
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Use pinned stock readers and an unmodified downstream generic client. Compare reachable definitions, full substitutions, allocations, CTFE, captures, unwind, ABI and caller dispatch. Trace the 31 surplus instances and 14 attribute discrepancies from E-05c21fc9. Trap host synthesis. Check source edits, stale metadata and interrupted publication.
+- [ ] #1 Use pinned stock readers and an unmodified downstream generic client. Compare reachable definitions, full substitutions, allocations, CTFE, captures, unwind, ABI and caller dispatch. Trace the 31 surplus instances and 14 attribute discrepancies from E-05c21fc9. Trap host synthesis. Check source edits, stale metadata and interrupted publication. Require separate metadata-only and combined rlib outputs from frozen device bytes. Write an unseen caller after the freeze. Reject missing MIR. Preserve the TASK-074 itertools requirement.
 - [ ] #2 Measure GX10 host preparation, metadata, device and complete library cost against the fused host control. Require stock import, execution and caller edits before admission. Preserve first incompatible record, affected consumers and remaining upstream gates on rejection.
 <!-- AC:END -->
