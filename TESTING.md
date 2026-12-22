@@ -986,3 +986,24 @@ screens cannot establish a suite win.
   for no-op, a client edit, a broken dependency API and a repair matching
   fresh edited builds. Screen with three pairs, then confirm promising
   results with the PRD protocol including the runtime bound.
+
+### Scaling the compiler and consuming original metadata
+
+* Keep the eight-bin input as an anchor. Register larger source graphs
+  and their generator in Hyp before measuring. Count fresh Cargo targets
+  independently of worker requests. Report the first and last completion,
+  launch through exit, completed bodies per second and queue depth. Test
+  identical files and flags with stock, indexed CPU at four and eight slots,
+  serial GPU and packed GPU. Record actual simultaneous kernels by request
+  in an untimed trace. Include the first CUDA context in cold builds.
+* For the real compiler package replay the original metadata path. Verify
+  which crate emitted each selected symbol and which object the link used.
+  Trace the scanner, cleanup and user output through the consumer. Charge
+  every compiler startup, application input projection, dependency barrier,
+  metadata import and system link. If work overlaps, use the union of
+  intervals and retain the timestamps. Profile linker time independently.
+* Keep the pinned Rust programs unchanged. Compare complete instance keys,
+  substitutions, allocation sites and diagnostics in independent stock
+  processes. Extra instances count as differences. Reject redirected calls,
+  omitted dependency work and stale edited products. Keep rejected cases
+  in the record. Only the frozen five-package protocol permits a suite claim.
