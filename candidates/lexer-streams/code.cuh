@@ -8,6 +8,15 @@ enum Extended : U {
     MissRange,
     DecimalDigit,
     Nonempty,
+#ifdef RAW_ESCAPES
+    ScanMode,
+    NextScalar,
+    Ascii,
+    DecodeHex,
+    ScalarValue,
+    SameOption,
+    Sum32,
+#endif
 #ifdef RAW_ITERATOR
     ReadCapture,
     WriteCapture,
@@ -49,6 +58,9 @@ DEVICE void instruction(U i) {
     auto x = j.ir[i];
     U d = x.dst, a = x.a, b = x.b;
     switch (x.op) {
+#ifdef RAW_ESCAPES
+#include "../lexer-escapes/code.cuh"
+#endif
     case BeginFlow:
         break;
 #ifdef RAW_ITERATOR

@@ -64,7 +64,7 @@ def source(root, case):
 
 
 def method_key(body):
-    return body["path"] if body["kind"] == "Closure" else body["name"]
+    return body["path"] if body["kind"] in ("Fn", "Closure") else body["name"]
 
 
 def check_object(folder, product):
@@ -106,7 +106,7 @@ def check_object(folder, product):
                 emitted.append((True, pc + (delta ^ 0x40000) - 0x40000))
         destinations = [(x[3] == 4, x[4]) for x in b["ir"] if x[0] == 15]
         require(
-            emitted
+            (emitted or b["kind"] == "Closure")
             and emitted == [(ref, owners[k - 1]["word"]) for ref, k in destinations],
             b["path"],
         )

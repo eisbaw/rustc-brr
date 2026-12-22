@@ -56,7 +56,7 @@ def compile_source(folder, case):
     return row
 
 
-def compare(folder, row, xid):
+def compare(folder, row, xid, *, extra_probe=None):
     if folder.name == "broken":
         return streams.compare(folder, row, xid)
     code = (
@@ -65,7 +65,12 @@ def compare(folder, row, xid):
         .replace("SYMBOL_factory", row["bindings"]["tokenize"])
         .replace("SYMBOL_closure", row["bindings"][CLOSURE])
     )
-    fixtures = streams.compare(folder, row, xid, iterator=code)
+    if extra_probe:
+        code += '\n#[path="extra_probe.rs"] mod extra_probe;\n'
+        (folder / "extra_probe.rs").write_text(extra_probe)
+    fixtures = streams.compare(
+        folder, row, xid, iterator=code, extra_probe=bool(extra_probe)
+    )
     label, total, steps, tail = (folder / "calls.err").read_text().split()
     raw.require(
         label == "iterator" and int(total) > 7000 and int(steps) + int(tail) == 17,

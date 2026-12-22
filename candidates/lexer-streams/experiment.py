@@ -72,7 +72,7 @@ def fixture_changes(original, edit):
     return changed, {"source_delta": {"tokens": sum(delta), "by_kind": delta}}
 
 
-def compare(folder, row, xid, *, iterator=None):
+def compare(folder, row, xid, *, iterator=None, extra_probe=False):
     if folder.name == "broken":
         return flow.compare(folder, row, xid)
     raw.require(
@@ -98,6 +98,7 @@ def compare(folder, row, xid, *, iterator=None):
             "-O",
             "-Cdebug-assertions=no",
             *(["--cfg", "source_iterator"] if iterator else []),
+            *(["--cfg", "extra_probe"] if extra_probe else []),
             "--cap-lints=allow",
             "--extern",
             f"unicode_xid={xid}",

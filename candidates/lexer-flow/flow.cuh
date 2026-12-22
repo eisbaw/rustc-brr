@@ -8,11 +8,20 @@ DEVICE bool cursor(const Contract &s, U origin) {
     return !s.error && !s.bound && (term(s, 0) == SharedRef || term(s, 0) == UniqueRef) &&
            term(s, 1) == RowType && s.types[1].origin == origin && term(s, 2) == ErasedLife;
 }
+#ifdef RAW_ESCAPES
+#include "../lexer-escapes/resolve.cuh"
+#endif
 DEVICE bool candidate(Resolve q, Module &g, Response &r, U b) {
     if (q.a.out.error != ~Wide(0) || b > q.a.out.bodies || g.names.count > MaxBodies ||
-        g.scope.count > MaxBodies || q.a.out.body[b].file != 0)
+        g.scope.count > MaxBodies)
         return false;
     auto &j = g.jobs[b];
+#ifdef RAW_ESCAPES
+    if (q.a.out.body[b].file == 2)
+        return escapeOwner(q, r, j, b);
+#endif
+    if (q.a.out.body[b].file != 0)
+        return false;
     auto &s = r.signatures[b];
 #ifdef LEXER_TOKENS
     if ((j.reason != Signature && j.reason != Unsupported) || !j.t.root || j.t.count > 500 ||
@@ -51,6 +60,13 @@ DEVICE void resolve(Resolve q, Module &g, Response &r, U b, U lane, U stride) {
             j.parent[k] = i;
             j.tail[i] = k;
         }
+#ifdef RAW_ESCAPES
+        if (q.a.out.body[b].file == 2) {
+            if (x.op == MethodCall || x.op == CallExpr || x.op == ClosureExpr)
+                j.order[i] = escapeTarget(q, r, b, j, x);
+            continue;
+        }
+#endif
         bool method = x.op == MethodCall;
         if (!method && x.op != CallExpr)
             continue;
@@ -567,6 +583,12 @@ struct Builder {
             return false;
         j.sig = {0, CursorView, result, 0};
 #ifdef RAW_ITERATOR
+#ifdef RAW_ESCAPES
+        if (result == ScanResult)
+            j.sig.input = CharInput;
+        if (result == ErrorTag)
+            j.sig.input = U32;
+#endif
         if (result == MaybeRecord)
             j.sig.input = Environment;
         else if (term(s, 1) == StringSlice)

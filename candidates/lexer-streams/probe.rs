@@ -117,6 +117,8 @@ fn check(name: &str, inputs: &[&str]) {
     println!("{} {} {:?}", name, tokens, counts);
 }
 fn main() {
+    #[cfg(extra_probe)]
+    extra_probe::run();
     #[cfg(source_iterator)]
     iter_check();
     check("punctuation", &[";,.(){}[]@#~?:$=!<>-&|+*/^%🦀"]);

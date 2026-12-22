@@ -1224,3 +1224,15 @@ lexer-iterator-source-worker:
 [group('benchmarks')]
 lexer-iterator-source: lexer-iterator-source-worker
     python3 -Bu candidates/lexer-iterator-source/experiment.py
+
+# Build escape scanner compilers on GX10.
+[group('benchmarks')]
+lexer-escapes-worker:
+    mkdir -p runs/lexer-escapes
+    g++ -x c++ -std=c++17 -O3 -Wall -Wextra -Werror candidates/lexer-escapes/worker.cu -o runs/lexer-escapes/cpu
+    PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-escapes/worker.cu -o runs/lexer-escapes/gpu
+
+# Compare escape scanners with a stock Rust caller on GX10.
+[group('benchmarks')]
+lexer-escapes: lexer-escapes-worker
+    python3 -Bu candidates/lexer-escapes/experiment.py

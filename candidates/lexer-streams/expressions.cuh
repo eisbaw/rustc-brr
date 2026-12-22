@@ -5,7 +5,14 @@ enum ValueType : U { Pair = 34, Triple, RecordValue };
 #ifdef RAW_ITERATOR
 #include "../lexer-iterator-source/iterator.cuh"
 #endif
+#ifdef RAW_ESCAPES
+#include "../lexer-escapes/escape.cuh"
+#endif
 DEVICE U width(U t) {
+#ifdef RAW_ESCAPES
+    if (t == ScanResult || t == DigitResult || t == DigitOption)
+        return 2;
+#endif
 #ifdef RAW_ITERATOR
     if (t == RecordValue || t == MaybeRecord)
         return 8;
@@ -49,6 +56,10 @@ DEVICE U output(const Contract &c, U idx) {
     return 0;
 }
 DEVICE bool tokenSignature() {
+#ifdef RAW_ESCAPES
+    if (q.a.out.body[owner].file == 2)
+        return escapeSignature();
+#endif
 #ifdef RAW_ITERATOR
     if (q.a.out.body[owner].kind == Closure || term(s, 2) == IteratorItem)
         return iteratorSignature();
@@ -328,6 +339,13 @@ DEVICE U tokenPattern(U i) {
                     j.dest[parent] |= 2;
             } else if (front::literal(q, t + 2, val) == Char)
                 miss(arm, test, 1, val, val);
+#ifdef RAW_ESCAPES
+            else if (result == ScanResult && q.kind(t + 2) == Name && !next(arm) && !guard) {
+                bind = t + 2;
+                part = 1;
+                j.dest[parent] |= 2;
+            }
+#endif
             else
                 return 0;
         } else
@@ -359,7 +377,15 @@ DEVICE U tokenPattern(U i) {
                                front::literal(q, t + 2, hi) != Char || hi < lo))
                 return 0;
             miss(arm, test, 0, lo, hi);
-        } else if (t == x.last && q.kind(t) == Name && guard && !bind)
+        }
+#ifdef RAW_ESCAPES
+        else if (result == ScanResult && t == x.last && q.kind(t) == Name && !guard && !next(arm) &&
+                 !bind) {
+            bind = t;
+            j.dest[parent] = 3;
+        }
+#endif
+        else if (t == x.last && q.kind(t) == Name && guard && !bind)
             bind = t;
         else
             return 0;
@@ -398,6 +424,13 @@ DEVICE bool joinValue(U parent, U value) {
     return true;
 }
 DEVICE U tokenEnd(U i) {
+#ifdef RAW_ESCAPES
+    if (q.a.out.body[owner].file == 2) {
+        U value = escapeExpr(i);
+        if (value != ~0u)
+            return value;
+    }
+#endif
 #ifdef RAW_ITERATOR
     U value = iteratorExpr(i);
     if (value != ~0u)
