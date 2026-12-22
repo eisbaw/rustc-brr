@@ -34,7 +34,18 @@ def canonical(x):
     return json.loads(json.dumps(x))
 
 
-def verify_trace(root, report, label, trial):
+def verify_trace(root, report, label, trial, *, block_bytes=None):
+    result = device_trace(root, report, label, trial, block_bytes=block_bytes)
+    check(result.pop("clock_inversions_ns") == [], (label, "host/device chronology"))
+    return result
+
+
+def device_trace(root, report, label, trial, *, block_bytes=None):
+    """Reconstruct device intervals by correlation ID and stream order.
+
+    CPU launch timestamps and GPU execution times are independent here.
+    Consumers requiring a common time base must use verify_trace.
+    """
     folder = root / ("trace-" + label)
     timeline = read(folder / "timeline.json")
     sample = trial["sample"].copy()
@@ -62,9 +73,27 @@ def verify_trace(root, report, label, trial):
     check(
         len(raw) == 56 * sample["width"] == len({r[-1] for r in raw})
         and len({r[2] for r in raw}) == 1
-        and all((r[0] >> 24) & 0xFFFFFF == pid and r[1] <= r[4] < r[5] for r in raw),
+        and all(
+            (r[0] >> 24) & 0xFFFFFF == pid and r[1] > 0 and 0 < r[4] < r[5] for r in raw
+        ),
         label,
     )
+    inversions = [r[1] - r[4] for r in raw if r[1] > r[4]]
+    if block_bytes is not None:
+        # The activity probe has one issuing thread per stream. Independent
+        # clocks must each preserve the sequence on that stream.
+        previous = {}
+        for r in raw:
+            if r[3] in previous:
+                prev = previous[r[3]]
+                check(
+                    prev[0] == r[0]
+                    and prev[1] < r[1]
+                    and prev[5] <= r[4]
+                    and prev[-1] < r[-1],
+                    (label, "stream order"),
+                )
+            previous[r[3]] = r
     geometry = flow["Dataflow"].geometry if mode == "gpu-dataflow" else grids.geometry
     grids.bind(SimpleNamespace(load=read), root, sample, mode, geometry_for=geometry)
     for k in ("lexer_jobs", "lexer_grids"):
@@ -110,8 +139,10 @@ def verify_trace(root, report, label, trial):
     sizes = Counter()
     for a, b, n, kind in copies:
         sizes[kind] += n
+    if block_bytes is None:
+        block_bytes = 48 if mode == "gpu-dataflow" else 32
     witness = sum(
-        (48 if mode == "gpu-dataflow" else 32) * k["grid_y"] * k["grid"]
+        block_bytes * k["grid_y"] * k["grid"]
         for k in kernels
         if k["issuer"] in sample["lexer_jobs"]
     )
@@ -140,6 +171,7 @@ def verify_trace(root, report, label, trial):
     check(mapped_bytes == x["mapped_readback_bytes"], "mapped bytes")
     unit = replay["units"][grids.LEX]
     return dict(
+        clock_inversions_ns=inversions,
         launches=len(raw),
         kernel_ns=replay["kernel_union_ns"],
         copy_ns=activity["copy_ns"],

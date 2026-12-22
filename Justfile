@@ -794,6 +794,31 @@ graph-activity checkout:
     native=$(dirname "$(tail -1 "$logs/native.log")")
     python3 -B candidates/graph-activity/evidence.py "$stock" "$native" | tee "$logs/verified.json"
 
+# Compare four-unit clean Cargo schedules and trace distinct edits on GX10.
+[group('benchmarks')]
+[positional-arguments]
+graph-activity-probe checkout:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    logs=$(mktemp -d "$PWD/runs/activity-probe-XXXXXXXX")
+    driver="$PWD/candidates/graph-activity"
+    export LEXER_CACHE="$PWD/runs"
+    cd "$1"
+    python3 -Bu "$driver/cost_screen.py" | tee "$logs/screen.log"
+    python3 -Bu "$driver/build_probe.py" | tee "$logs/build.log"
+    python3 -Bu "$driver/probe.py" "$(tail -1 "$logs/build.log")" | tee "$logs/probe.log"
+    screen=$(dirname "$(tail -1 "$logs/screen.log")")
+    probe=$(dirname "$(tail -1 "$logs/probe.log")")
+    python3 -B "$driver/replay_activity.py" "$screen" "$probe" | tee "$logs/verified.json"
+
+# Recompute dependency cuts, verify binary provenance and reject crossed witnesses offline.
+[group('benchmarks')]
+[positional-arguments]
+graph-activity-replay screen probe:
+    python3 -B candidates/graph-activity/test_schedule.py "$1/results.json"
+    python3 -B candidates/graph-activity/test_lanes.py "$2"
+    python3 -B candidates/graph-activity/replay_activity.py "$1" "$2"
+
 # Compare guarded single-context and split lexer builds from a clean GX10 checkout.
 [group('benchmarks')]
 [positional-arguments]
