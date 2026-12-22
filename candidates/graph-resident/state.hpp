@@ -13,17 +13,14 @@ struct Graph {
     bool ready[3]{}, consumed = false;
     Wide digest[3]{};
     pie::Blob objects[2]{};
+    std::shared_ptr<unsigned char> storage[2];
     explicit Graph(U id) : id(id) {}
-    ~Graph() {
-        for (auto object : objects) {
-            if (!object.data)
-                continue;
+    static void release(unsigned char *data) {
 #ifdef __CUDACC__
-            CUDA(cudaFree(const_cast<unsigned char *>(object.data)));
+        CUDA(cudaFree(data));
 #else
-            delete[] object.data;
+        delete[] data;
 #endif
-        }
     }
 };
 inline std::mutex gate;
@@ -34,17 +31,39 @@ inline thread_local Graph *active = nullptr;
 inline bool control(int fd, ipc::Frame h, const std::vector<U> &words) {
     if (words[0] != Control)
         return false;
-    if (!h.pad || h.flags || words.size() != 6 || words[1] != 6 || (words[2] != 1 && words[2] != 2) ||
-        words[3] || words[4] || words[5])
+    if (!h.pad || h.flags || words.size() != 6 || words[1] != 6 || words[2] < 1 || words[2] > 3 || words[5] ||
+        (words[2] != 3 && (words[3] || words[4])))
         fail("bad graph control");
-    bool open = words[2] == 1;
+    bool open = words[2] != 2;
     std::shared_ptr<Graph> retired;
     {
         std::lock_guard lock(gate);
         if (open) {
             if (builds.size() >= 8 || !issued.insert(h.pad).second)
                 fail("duplicate or excess graph");
-            builds.emplace(h.pad, std::make_shared<Graph>(h.pad));
+            auto next = std::make_shared<Graph>(h.pad);
+            if (words[2] == 3) {
+                // Only immutable products may outlive their producer. The
+                // consumer still has to present the selected product digests.
+                auto parent = builds.find(words[3]);
+                U mask = words[4];
+                if (parent == builds.end() || !parent->second->consumed || !mask || mask > 7 ||
+                    ((mask & 1) && !(mask & 2)))
+                    fail("invalid graph inheritance");
+                auto &prev = *parent->second;
+                for (U j = 0; j < 3; j++) {
+                    if (!(mask & (1u << j)))
+                        continue;
+                    next->digest[j] = prev.digest[j];
+                    next->ready[j] = true;
+                    if (j < 2) {
+                        next->storage[j] = prev.storage[j];
+                        next->objects[j] = prev.objects[j];
+                    }
+                }
+                printf("inherited graph=%u parent=%u mask=%u\n", h.pad, prev.id, mask);
+            }
+            builds.emplace(h.pad, std::move(next));
         } else {
             auto it = builds.find(h.pad);
             if (it == builds.end())
@@ -108,8 +127,10 @@ inline void keep(U role, const void *device, const void *host, U bytes) {
     {
         std::lock_guard lock(gate);
         if (!active->ready[role] && !active->consumed && builds.count(active->id)) {
-            if (role < 2)
+            if (role < 2) {
+                active->storage[role].reset(copy, Graph::release);
                 active->objects[role] = {copy, bytes};
+            }
             active->digest[role] = key;
             active->ready[role] = true;
             printf("retained graph=%u role=%u bytes=%u checksum=%016llx\n", active->id, role,

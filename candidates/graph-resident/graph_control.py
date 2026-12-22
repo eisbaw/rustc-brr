@@ -9,8 +9,8 @@ import time
 FRAME = struct.Struct("<65s3xIQqII")
 
 
-def _control(srv, graph_id, action):
-    body = struct.pack("<6I", 0x31505247, 6, action, 0, 0, 0)
+def _control(srv, graph_id, action, parent=0, mask=0):
+    body = struct.pack("<6I", 0x31505247, 6, action, parent, mask, 0)
     identity = secrets.randbits(64) or 1, time.monotonic_ns() // 1000, 0, graph_id
     version = srv.version.encode()
     with socket.socket(socket.AF_UNIX) as channel:
@@ -30,6 +30,10 @@ def _control(srv, graph_id, action):
 
 def open_graph(srv, graph_id):
     _control(srv, graph_id, 1)
+
+
+def inherit_graph(srv, graph_id, parent, mask):
+    _control(srv, graph_id, 3, parent, mask)
 
 
 def close_graph(srv, graph_id):

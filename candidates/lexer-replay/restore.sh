@@ -38,6 +38,12 @@ case "${1:-lexer}" in
         just whole-worker program-linked-worker program-link-worker
         bash candidates/program-discovery/build.sh
         python3 -Bu candidates/program-discovery/run.py ;;
+    graph-journey)
+        just whole-worker graph-resident-worker program-linked-worker program-link-worker
+        if ! bash candidates/program-discovery/build.sh; then
+            export GRAPH_DISCOVERY_BUILD_FAILED=1
+        fi
+        python3 -Bu candidates/graph-journey/run.py ;;
     compiler)
         just whole-worker program-worker
         python3 -Bu candidates/compiler-replay/run.py --clean ;;

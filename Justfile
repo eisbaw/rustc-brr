@@ -727,6 +727,11 @@ graph-streams-worker:
 graph-streams: whole-worker graph-resident-worker graph-streams-worker
     python3 -Bu candidates/graph-parallel/run.py --width 8 --streams --no-grouped
 
+# Replay the four-crate graph, discovery, dependency edits and GPU timelines in a clean clone.
+[group('benchmarks')]
+graph-journey:
+    bash candidates/lexer-replay/restore.sh graph-journey
+
 # Build the GPU7 and PIE1 compiler workers for GX10.
 [group('compiler')]
 program-linked-worker:

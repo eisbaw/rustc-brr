@@ -1,10 +1,10 @@
 ---
 id: TASK-165
 title: Replay four native crates through clean Cargo, edits and execution
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-22T11:05:00Z'
-updated_date: '2026-12-22T11:07:00Z'
+updated_date: '2026-12-22T12:13:00Z'
 labels:
   - research
   - wave18
@@ -34,4 +34,6 @@ Use candidates/graph-journey. Clean GX10 checkout with pinned stage1 compilers, 
 
 <!-- SECTION:NOTES:BEGIN -->
 E-5a474322 measured 3.145x stock scaled runtime for the separate static code quality experiment. Use E-c323c5c8 at 3.239x for the repeated fused Cargo control.
+
+H-28bccfc0 F-f1be81c0. Clean replay of stock, matched and resident timings with separate kernel geometry and inter-request gaps. Preserve strict PIE2 restart refusal, compare an explicit verified archive path for edited Cargo graphs. No credit for reusing a timed target or omitting cold startup.
 <!-- SECTION:NOTES:END -->

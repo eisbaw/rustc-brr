@@ -63,10 +63,28 @@ def artifact(deps, name):
     )
 
 
-def selected(folder, deps, name, args):
+def selected(folder, deps, name, args, cfg=None):
+    inherited = cfg and cfg.get("inherit", {}).get(name)
+    if inherited:
+        w.check(not (folder / (name + ".json")).exists(), "unexpected recompile")
+        folder = folder.parent / inherited["tag"]
+        old = load(folder / "config.json")
+        w.check(
+            old["graph_id"] == inherited["parent"] != cfg["graph_id"]
+            and all(
+                old[k] == cfg[k] for k in ("server", "deps", "policy", "socket", "fork")
+            ),
+            "wrong graph lineage",
+        )
     file = folder / (name + ".json")
     w.check(file.exists(), "missing current graph receipt for " + name)
     rec = load(file)
+    if inherited:
+        w.check(
+            rec["graph_id"] == inherited["parent"]
+            and w.digest(file) == inherited["sha256"],
+            "changed parent receipt",
+        )
     current = artifact(deps, name)
     w.check(
         all(current[k] == rec[k] for k in current),
@@ -80,6 +98,10 @@ def selected(folder, deps, name, args):
             "wrong Cargo import " + name,
         )
     return rec
+
+
+def owner(cfg, name):
+    return cfg.get("inherit", {}).get(name, {}).get("parent", cfg.get("graph_id"))
 
 
 def scalar_or_bundle(folder, cfg, row, name, deps, args):
@@ -99,16 +121,16 @@ def scalar_or_bundle(folder, cfg, row, name, deps, args):
         (proof,) = re.findall(
             r"^GPU constant crate=bench_input request=(\w+) interface=(\w+)", log, re.M
         )
-        (row["value"],) = re.findall(
-            r"^GPU scalar name=BIAS type=u32 value=(\d+)", log, re.M
+        ((row["type"], row["value"]),) = re.findall(
+            r"^GPU scalar name=BIAS type=(u32|u16) value=(\d+)$", log, re.M
         )
     row["request"], row["product"] = proof
     return result
 
 
 def publish(folder, cfg, row, deps, args, server):
-    rec = selected(folder, deps, XID, args)
-    w.check(rec["graph_id"] == cfg.get("graph_id"), "crossed Unicode producer")
+    rec = selected(folder, deps, XID, args, cfg)
+    w.check(rec["graph_id"] == owner(cfg, XID), "crossed Unicode producer")
     cfg["dep"] = dict(
         file=Path(rec["path"]).with_suffix(".rmeta").name, hash=rec["metadata"]
     )
@@ -133,12 +155,12 @@ def publish(folder, cfg, row, deps, args, server):
 
 
 def compile_binary(folder, cfg, row, deps, args, server):
-    receipts = [
-        selected(folder, deps, name, None if name == XID else args)
-        for name in (LEX, XID, BIAS)
-    ]
-    owners = {r["graph_id"] for r in receipts}
-    w.check(owners == {cfg.get("graph_id")}, "crossed graph producer")
+    receipts = []
+    for name in (LEX, XID, BIAS):
+        rec = selected(folder, deps, name, None if name == XID else args, cfg)
+        w.check(rec["graph_id"] == owner(cfg, name), "crossed graph producer")
+        receipts.append(rec)
+    w.check(receipts[0]["xid"] == receipts[1]["metadata"], "wrong lexer dependency")
     row["imports"] = {
         name: rec["archive"] for name, rec in zip((LEX, XID, BIAS), receipts)
     }
@@ -149,7 +171,7 @@ def compile_binary(folder, cfg, row, deps, args, server):
             keys[2] = f"{int(keys[2], 16) ^ 1:016x}"
         # The producer receipts supply the inner identity independently of
         # whole-client's socket routing. Siblings may have identical code.
-        env["GPU_GRAPH_OWNER"] = str(owners.pop())
+        env["GPU_GRAPH_OWNER"] = str(cfg["graph_id"])
         if cfg.get("fault") == "header":
             env["GPU_GRAPH_OWNER"] = str(cfg["redirect"])
         elif "redirect" in cfg:

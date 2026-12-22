@@ -171,15 +171,23 @@ def union_duration(intervals):
     return total
 
 
-def verify(row, srv, folder, target, base, bias):
-    physical = srv.completed(base + 3)[base:]
-    units = {n: load(folder / (n + ".json")) for n in UNITS}
-    require(all(u["graph_id"] == row["graph_id"] for u in units.values()), folder)
+def verify(row, srv, folder, target, base, bias, *, inherit=None):
+    inherited = inherit or {}
+    new = set(UNITS) - inherited.keys()
+    physical = srv.completed(base + len(new - {LEX}))[base:]
+    cfg = load(folder / "config.json")
+    require(cfg.get("inherit", {}) == inherited, folder)
+    units = {
+        n: selected(folder, target / "release/deps", n, None, cfg)
+        for n in (LEX, BIAS, XID)
+    }
+    units[BIN] = load(folder / (BIN + ".json"))
+    require(all(units[n]["graph_id"] == row["graph_id"] for n in new), folder)
     require(int(units[BIAS]["value"]) == bias, units[BIAS])
-    for name in (LEX, BIAS, XID):
-        selected(folder, target / "release/deps", name, None)
     by_name = {}
     for name in XID, BIAS:
+        if name in inherited:
+            continue
         rec = units[name]
         (hit,) = [r for r in physical if r["nonce"] == rec["nonce"]]
         key = "object" if name == XID else "interface"
@@ -193,23 +201,24 @@ def verify(row, srv, folder, target, base, bias):
         )
         by_name[name] = hit
     rec = units[LEX]
+    lex_folder = folder.parent / inherited[LEX]["tag"] if LEX in inherited else folder
     (hit,) = [
         worker.fields(x)
         for x in srv.log.read_text().splitlines()
-        if x.startswith("library ") and worker.fields(x)["tag"] == folder.name
+        if x.startswith("library ") and worker.fields(x)["tag"] == lex_folder.name
     ]
     require(
         int(hit["nonce"]) == rec["library_nonce"]
         and hit["status"] == "0"
         and int(hit["typed"]) == int(row["policy"] == "typed")
         and rec["xid"] == units[XID]["metadata"]
-        and rec["worker"]["upload_bytes"] == (folder / "input.qin").stat().st_size,
+        and rec["worker"]["upload_bytes"] == (lex_folder / "input.qin").stat().st_size,
         "LPB1",
     )
     # Both policies carry an QIN checksum in LPB1 outside
     # allocated sections. Compare all remaining bytes across policies and
     # still require complete member equality within each policy.
-    member = (folder / "native.o").read_bytes()[: rec["elf_bytes"]]
+    member = (lex_folder / "native.o").read_bytes()[: rec["elf_bytes"]]
     record = int.from_bytes(member[40:48], "little") - 4 * (32 + 16 + 74 * 3)
     magic = b"QIN5" if row["policy"] == "typed" else b"QIN4"
     require(
@@ -221,7 +230,8 @@ def verify(row, srv, folder, target, base, bias):
         + member[record + 128 : record + 132]
         + member[record + 136 :]
     ).hexdigest()
-    by_name[LEX] = hit
+    if LEX in new:
+        by_name[LEX] = hit
     log = (folder / "program.err").read_text()
     (inner,) = re.findall(r"^GPU PIE inner request=(\w+)$", log, re.M)
     transfers = re.findall(
@@ -248,10 +258,13 @@ def verify(row, srv, folder, target, base, bias):
             for x in srv.log.read_text().splitlines()
             if x.startswith(f"retained graph={row['graph_id']} ")
         ]
-        require(len(held) == 3, held)
-        for i, (name, size) in enumerate(
-            ((LEX, units[LEX]["elf_bytes"]), (XID, by_name[XID]["elf"]), (BIAS, 0))
-        ):
+        require(len(held) == 3 - len(inherited), held)
+        for i, name in enumerate((LEX, XID, BIAS)):
+            if name in inherited:
+                continue
+            size = (
+                units[LEX]["elf_bytes"] if name == LEX else by_name[name].get("elf", 0)
+            )
             (item,) = [v for v in held if int(v["role"]) == i]
             require(
                 item["checksum"] == units[name]["product"]
@@ -274,7 +287,7 @@ def verify(row, srv, folder, target, base, bias):
         "wrong executable",
     )
     by_name[BIN] = hit
-    for name in UNITS:
+    for name in new:
         a = units[name]
         event = by_name[name]
         require(
@@ -319,6 +332,7 @@ def build(
     redirect=None,
     restart=None,
     attached=False,
+    discovery=None,
 ):
     """Time the real Cargo process and graph lease. Never reuse a build directory on timing runs."""
     import probes
@@ -342,6 +356,13 @@ def build(
     else:
         env = p.cargo.delivery.build_env(target)
         session = nullcontext()
+    if discovery:
+        env.update(
+            DISCOVERY_NEXT=env.get("RUSTC_WRAPPER", ""),
+            DISCOVERY_RUSTC=env["RUSTC"],
+            DISCOVERY_LOG=str(folder),
+            **discovery,
+        )
     start = clock()
     with session:
         cargo = clock()
