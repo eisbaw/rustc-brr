@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-22T01:05:00Z'
-updated_date: '2026-12-22T01:22:00Z'
+updated_date: '2026-12-22T01:26:00Z'
 labels:
   - research
   - wave7
@@ -41,4 +41,6 @@ H-c4cf5e30. Port typed expression, place, pattern and control flow using the QIN
 
 <!-- SECTION:NOTES:BEGIN -->
 Pilot on GX10 runs/mir89-dcusx6y8 with -Zalways-encode-mir=yes on pristine metadata invocation for the MIR oracle only. 73 built dumps, all functions and closures. No built dump for EOF_CHAR. 74 ElaborateDrops outputs include a promoted constant under scan_escape. Do not equate them 1:1 with the 74 HIR bodies. Keep metadata-only and forced observations separate.
+
+E-971bde29 pretest on independent stock THIR and MIR. All 417 stock THIR calls resolve via callee type or selected definition. Looking at resolved paths alone missed 49. Among 193 Call expressions, 31 construct a Result or Option. 59 cleanup blocks at each phase, no explicit drop terminator.
 <!-- SECTION:NOTES:END -->

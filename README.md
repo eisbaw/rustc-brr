@@ -19,6 +19,16 @@ client-side specialization of `unescape_str`. Building both libraries
 and linking the client in three sequential compiler invocations took
 901 ms with two fresh GPU workers versus 339 ms for stock rustc.
 
+The [frozen compiler package](candidates/stock-graph/README.md)
+builds with pristine downstream rustc and the same two native libraries.
+In [two short screens](hyp/evidence/E-0e1ac76a-c93b-4461-ba11-08e67c071267.md),
+a live GPU service reached 1.31× and 1.12× stock build speed.
+Cold shared builds reached 0.71× and 0.56×. The two libraries never
+overlapped. The CPU worker completed the same passes in less service
+time in both screens, with byte-identical linked programs. On core 6,
+the native program took 8.57 ms for 2,048 input copies versus 1.92 ms
+for stock, including process launch.
+
 On eight independent generated libraries, [GX10 kernel traces](hyp/evidence/E-5b9e298b-b55e-47ab-8e36-9d314792790b.md)
 showed work from eight crates running concurrently at peak on the first
 build and three on each of two subsequent builds. Serial execution peaked

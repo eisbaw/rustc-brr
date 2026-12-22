@@ -471,3 +471,8 @@ stock-whole: whole-worker
 [group('benchmarks')]
 typed-declarations:
     python3 -Bu candidates/typed-declarations/run.py
+
+# Measure native GPU6 and GPU7 in a frozen Cargo graph with pristine downstream rustc.
+[group('benchmarks')]
+stock-graph: whole-worker source-flat-worker
+    python3 -Bu candidates/stock-graph/run.py

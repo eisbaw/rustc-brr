@@ -8,7 +8,8 @@ changing native sources. Keep the machine free of other project builds.
 [Hyp](../../hyp) H-7a95b707 tracks this experiment.
 
 The [host schedule](worker.cpp) compiles the actual device pass headers
-with g++. Its inputs are SRC1–4 source frames, GPU4 typed MIR and GPU7
+with g++. Its inputs are SRC1–4 source frames, GPU4 typed MIR, GPU6
+instance templates (using the same discovery and specialization kernels) and GPU7
 wide MIR. The optional CPU executable is `runs/source-flat`. The usual
 GPU service stays the default. Neither service falls back to the other.
 The fork's driver, socket client, framing, nonce log, metadata and

@@ -2,6 +2,7 @@
 #include "../whole-backend/object.hpp"
 #include "../whole-memory/select.hpp"
 #include "../typed-mir/optimize.hpp"
+#include "../whole-instances/specialize.hpp"
 #include "../source-types/instantiate.hpp"
 #include "../source-queries/eval.hpp"
 #include "../whole-lexer/compile.hpp"
@@ -117,6 +118,28 @@ struct Compiler {
         memcpy(&h, words.data(), sizeof(h));
         if (h.words != words.size())
             fail("wrong word count");
+        if (h.magic == instances::Magic) {
+            U scratch = 0;
+            capacity = instances::validate({words.data()}, scratch);
+            ops = h.ops;
+            input = arena.allocate<U>(size_t(h.words) + scratch);
+            memcpy(input, words.data(), h.words * sizeof(U));
+            input[0] = Typed;
+            input[1] += scratch;
+            auto *keys = arena.allocate<instances::Key>(h.items);
+            instances::discover({input}, keys, &error);
+            if (error != ~0ull)
+                fail("invalid instance graph");
+            blocks(h.items, [&] {
+                instances::specialize(input, h.words, h.items, keys, &error);
+            });
+            if (error != ~0ull)
+                fail("invalid specialization");
+            blocks(h.items, [&] { instances::check_typed(input, &error); });
+            if (error != ~0ull)
+                fail("invalid typed template");
+            return;
+        }
         if (h.magic == WideMir || h.magic == Typed) {
             input = words.data();
             capacity =
