@@ -1313,3 +1313,15 @@ lexer-shared-bodies-worker:
 [group('benchmarks')]
 lexer-shared-bodies: lexer-warp-delimiters-worker lexer-shared-bodies-worker
     python3 -Bu candidates/lexer-shared-bodies/experiment.py
+
+# Build the cooperative match compiler and its CPU control on GX10.
+[group('benchmarks')]
+lexer-match-arms-worker:
+    mkdir -p runs/lexer-match-arms
+    g++ -x c++ -std=c++17 -O3 -Wall -Wextra -Werror candidates/lexer-match-arms/worker.cu -o runs/lexer-match-arms/cpu
+    PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-match-arms/worker.cu -o runs/lexer-match-arms/gpu
+
+# Compare ordered and cooperative lowering on the same input and terminal artifact.
+[group('benchmarks')]
+lexer-match-arms: lexer-shared-bodies-worker lexer-match-arms-worker
+    python3 -Bu candidates/lexer-match-arms/experiment.py

@@ -292,6 +292,11 @@ struct Split : graph::Pipeline {
             if (result.object.summary[b].reason)
                 continue;
             auto c = saved->bodies[b];
+#ifdef MATCH_ARMS
+            std::cout << "arms " << b << " " << c.arms << " " << c.warps << "\n";
+            for (U i = 0; i < c.warps; i++)
+                std::cout << "worker " << b << " " << i << " " << c.start[i] << " " << c.finish[i] << "\n";
+#endif
             std::cout << "cycles " << b << " " << c.load << " " << c.walk << " " << c.publish
                       << " " << c.layout << "\n";
         }
@@ -340,7 +345,9 @@ struct Split : graph::Pipeline {
             flow::indexModule<<<1, Lookup::Threads>>>(src, a, g);
 #endif
             flow::resolveCalls<<<MaxBodies, 64>>>(src, a, g, r);
-#ifdef SHARED_BODIES
+#ifdef MATCH_ARMS
+            flow::matchBodies<<<MaxBodies, 32 * flow::ArmWarps>>>(src, a, g, r, diagnostic ? p->bodies : nullptr);
+#elif defined(SHARED_BODIES)
             flow::sharedBodies<<<MaxBodies, 32>>>(src, a, g, r, diagnostic ? p->bodies : nullptr);
 #elif defined(WARP_DEPENDENCIES)
             flow::bodiesWithEdges<<<MaxBodies, 32>>>(src, a, g, r);

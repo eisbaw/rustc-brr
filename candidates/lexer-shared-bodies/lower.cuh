@@ -20,8 +20,15 @@ static_assert(sizeof(LocalBody) + MaskWords * sizeof(U) <= 48 * 1024);
 
 struct BodyCycles {
     Wide load, walk, publish, layout;
+#ifdef MATCH_ARMS
+    U arms, warps;
+    Wide start[4], finish[4];
+#endif
 };
 
+#ifdef MATCH_ARMS
+#include "../lexer-match-arms/lower.cuh"
+#else
 __global__ void sharedBodies(const Source *s, Arena *a, Module *g, Response *r,
                              BodyCycles *cycles) {
     U b = blockIdx.x + 1, lane = threadIdx.x;
@@ -84,3 +91,4 @@ __global__ void sharedBodies(const Source *s, Arena *a, Module *g, Response *r,
     if (cycles && !lane)
         cycles[b] = {loaded - start, walked - loaded, published - walked, clock64() - published};
 }
+#endif

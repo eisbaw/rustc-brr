@@ -161,7 +161,11 @@ template <class Work> struct BodyBuilder {
     DEVICE U next(U i) const { return node(i).next; }
     DEVICE U type(U i) const { return j.facts[i].type; }
     DEVICE U emit(U op, U d = 0, U a = 0, U b = 0, U target = 0) {
-        if (j.nir >= MaxIR) {
+        if (j.nir >= MaxIR
+#ifdef MATCH_ARMS
+            || j.nir >= instructionLimit
+#endif
+        ) {
             overflow = true;
             return 0;
         }
@@ -570,7 +574,10 @@ template <class Work> struct BodyBuilder {
         }
         return true;
     }
-    DEVICE bool run() {
+#ifdef MATCH_ARMS
+    U instructionLimit = MaxIR;
+#endif
+    DEVICE bool beginBody() {
 #ifdef LEXER_TOKENS
         if (!tokenSignature())
 #else
@@ -580,14 +587,23 @@ template <class Work> struct BodyBuilder {
         j.reason = Unsupported;
         j.nir = 0;
         emit(BeginFlow);
-        U i = j.t.root;
-        j.parent[i] = 0;
+        j.parent[j.t.root] = 0;
+        return true;
+    }
+    // A sub-walk may stop before entering a sibling or after completing
+    // its own subtree. A joined match resumes by visiting its exit.
+    DEVICE bool walk(U i, U before = 0, U after = 0, bool exiting = false) {
         while (i) {
-            j.entry[i] = j.nir;
-            if (node(i).child) {
-                i = node(i).child;
-                continue;
+            if (!exiting) {
+                if (i == before)
+                    return true;
+                j.entry[i] = j.nir;
+                if (node(i).child) {
+                    i = node(i).child;
+                    continue;
+                }
             }
+            exiting = false;
             while (i) {
                 U t = end(i);
                 if (!t || overflow) {
@@ -598,6 +614,8 @@ template <class Work> struct BodyBuilder {
                     return false;
                 }
                 j.facts[i].type = t;
+                if (i == after)
+                    return true;
                 U p = j.parent[i];
                 if (!next(i)) {
                     i = p;
@@ -609,6 +627,9 @@ template <class Work> struct BodyBuilder {
                 break;
             }
         }
+        return !before && !after;
+    }
+    DEVICE bool finishBody() {
         U root = j.t.root;
         if (type(root) != result && type(root) != Never)
             return false;
@@ -641,6 +662,7 @@ template <class Work> struct BodyBuilder {
 #endif
         return true;
     }
+    DEVICE bool run() { return beginBody() && walk(j.t.root) && finishBody(); }
 };
 
 using Builder = BodyBuilder<Job>;

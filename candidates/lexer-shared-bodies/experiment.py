@@ -18,7 +18,7 @@ raw, strings, flow = parity.raw, parity.strings, parity.flow
 OUT = raw.ROOT / "runs" / HERE.name
 
 
-def diagnose(folder, worker, row):
+def diagnose(folder, worker, row, *, observe=None):
     """Device cycle intervals are local to a block and are never added across SMs."""
     owners = json.loads((folder / "product.json").read_text())["owners"]
     samples = []
@@ -49,6 +49,8 @@ def diagnose(folder, worker, row):
                 phases[k] = dict(
                     zip(("load", "walk", "publish", "layout"), values, strict=True)
                 )
+            elif observe is not None and tag in ("arms", "worker"):
+                observe(i, owners[k - 1], tag, values)
             else:
                 raw.require(tag in ("parent", "fragment"), tag)
         raw.require(
