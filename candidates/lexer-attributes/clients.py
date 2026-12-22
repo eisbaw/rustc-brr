@@ -92,7 +92,7 @@ def compare(folder, client, spec, stock, baseline, LLVM):
     )
 
 
-def quality(stock, folder, client, seed):
+def quality(stock, folder, client, seed, *, timeout=8):
     """Ten balanced fresh process pairs. Compare paired ratios to PRD's 5% bound."""
     rng = random.Random(seed)
     expected = (stock / (client + ".out")).read_bytes()
@@ -100,7 +100,7 @@ def quality(stock, folder, client, seed):
     def sample(d):
         exe = d / ("exe-" + client)
         start = time.monotonic_ns()
-        result = subprocess.run([exe], capture_output=True, timeout=8)
+        result = subprocess.run([exe], capture_output=True, timeout=timeout)
         elapsed = time.monotonic_ns() - start
         if result.returncode or result.stdout != expected:
             raise RuntimeError((str(exe), result.returncode, result.stderr[-500:]))

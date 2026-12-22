@@ -43,7 +43,7 @@ def expected(x):
     return None
 
 
-def verify(control, obj):
+def verify(control, obj, final_usage=None):
     # Reconstruct the expected byte delta from the independent direct worker.
     # This includes the call witnesses, successors, locals, attributes and ELF.
     r = Located(control.read_bytes())
@@ -55,11 +55,13 @@ def verify(control, obj):
                 edits[r.offsets[id(x)]] = op
                 sites.append([owner, pc, x.site, x.imm[1], op])
     require(Counter(edits.values()) == {23: 6, 24: 1, 25: 18, 26: 15, 27: 1}, sites)
+    if final_usage:
+        final_usage(r, edits)
     require(reseal(r.raw, edits) == obj.read_bytes(), ("bad opcode delta", obj))
     return sites
 
 
-def workers(root, direct, kernels, report):
+def workers(root, direct, kernels, report, final_usage=None):
     first = json.loads((root / "measurements.json").read_text())
     shared = direct / "shared"
     shared.mkdir(parents=True)
@@ -84,7 +86,7 @@ def workers(root, direct, kernels, report):
             require(all(x["error"] == (499 if bad else 0) for x in work.values()), dest)
             if not bad:
                 require(work["direct-cpu"]["sha"] == work["direct-gpu"]["sha"], dest)
-                row["sites"] = verify(dest / "gpu.o", src / "gpu.o")
+                row["sites"] = verify(dest / "gpu.o", src / "gpu.o", final_usage)
                 print(
                     case,
                     policy,
@@ -145,7 +147,7 @@ def stock(root, case, report):
     return originals, graphs
 
 
-def compare(root, direct, case, policy, dep, originals, graphs, full, report, seed):
+def compare(root, direct, case, policy, dep, originals, graphs, full, report, seed, *, timeout=8):
     ref = root / case
     source = ref / policy
     path = root / "comparison" / case / policy
@@ -198,7 +200,7 @@ def compare(root, direct, case, policy, dep, originals, graphs, full, report, se
             c["code"] = measure.inventory(link, k, LLVM(link / (k + ".ll")))
             if mode != "cpu":
                 seed += 1
-                c["process"] = clients["quality"](ref, link, k, seed)
+                c["process"] = clients["quality"](ref, link, k, seed, timeout=timeout)
         current["surplus"] = sum(
             len(current["clients"][k]["calls"]["extra"]) for k in CLIENTS
         )
@@ -234,17 +236,17 @@ def compare(root, direct, case, policy, dep, originals, graphs, full, report, se
     return seed
 
 
-def main():
+def main(candidate=HERE, final_usage=None):
     kernels = list(runtime["KERNELS"])
     kernels.insert(kernels.index("runtimeLayout"), "runtimeAttributes")
     kernels.insert(kernels.index("runtimeBlocks"), "runtimeInline")
-    root = runtime["main"](HERE, extra_kernels=kernels)
+    root = runtime["main"](candidate, extra_kernels=kernels)
     direct = root / "direct"
     report = dict(compiler=sha(FORK.read_bytes()))
     before = os.sched_getaffinity(0)
     try:
         os.sched_setaffinity(0, {6})
-        workers(root, direct, kernels, report)
+        workers(root, direct, kernels, report, final_usage)
         dep = direct / "libunicode_xid.rlib"
         src = lib["resolved"]["derive"]["unicode_source"]("unicode-xid", "0.2.6")
         flags = [
@@ -267,6 +269,7 @@ def main():
                     full,
                     report,
                     seed,
+                    timeout=None if final_usage else 8,
                 )
                 write(root / "progress.json", report)
         for policy in POLICIES:
@@ -279,6 +282,7 @@ def main():
         print(root / "results.json", flush=True)
     finally:
         os.sched_setaffinity(0, before)
+    return root
 
 
 if __name__ == "__main__":

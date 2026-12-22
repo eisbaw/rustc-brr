@@ -1032,6 +1032,17 @@ lexer-attributes *args:
 lexer-specialization *args:
     python3 -Bu candidates/lexer-specialization/run.py "$@"
 
+# Compare metadata inferred from final device instructions with stock imports.
+[group('benchmarks')]
+lexer-publish:
+    timeout 900s python3 -Bu candidates/lexer-publish/run.py
+
+# Test atomic publication and recovery for a completed lexer-publish run.
+[group('benchmarks')]
+[positional-arguments]
+lexer-publish-recovery run:
+    timeout 180s python3 -Bu candidates/lexer-publish/transaction.py "$1"
+
 # Trace concrete call paths and stock instance keys from a completed lexer-exports run.
 [group('benchmarks')]
 [positional-arguments]

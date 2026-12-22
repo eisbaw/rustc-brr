@@ -95,6 +95,9 @@ struct Usage {
         }
         return 0;
     }
+#ifdef GPU_FINAL_USAGE
+#include "../lexer-publish/final.cuh"
+#endif
     MIR_HD U visit(U pc) const {
         const auto &x = e.w.m.code[pc];
         using places::Event;
@@ -110,8 +113,12 @@ struct Usage {
         }
         U flags = 0;
         if (x.op == Call) {
+#ifdef GPU_FINAL_USAGE
+            flags |= callUsage(pc);
+#else
             if (returns(pc))
                 flags |= Escapes;
+#endif
             for (U i = 0; i < x.count; ++i) {
                 U arg = Event::operand(e.w, e.w.q.p[e.w.q.l.edge + x.first + i]);
                 auto &y = e.w.m.code[arg];
@@ -168,6 +175,11 @@ struct Usage {
             flags |= __shfl_down_sync(~0u, flags, d);
 #endif
         if (!lane) {
+#ifdef GPU_FINAL_USAGE
+            if ((flags & HasInvoke) && (flags & FoldedReturn))
+                flags |= Escapes;
+            flags &= ~(HasInvoke | FoldedReturn);
+#endif
             if (flags & Invalid) {
                 g.fail(435, f.item);
                 return;
