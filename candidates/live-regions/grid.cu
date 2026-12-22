@@ -144,6 +144,15 @@ int main() {
         abort();
 }
 #else
+#ifdef LIVE_SELECTION
+#define HD inline
+#include "../crate-proofs/prove.cuh"
+#undef HD
+extern "C" void host_prove(U *p) {
+    for (U i = 0; i < p[2]; ++i)
+        p[p[0] + i] = prove(p, p + 3 + i * 5);
+}
+#endif
 using Clock = std::chrono::steady_clock;
 static Shared *queue = nullptr;
 static_assert(__atomic_always_lock_free(sizeof(U), nullptr));

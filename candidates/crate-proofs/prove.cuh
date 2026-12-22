@@ -1,7 +1,7 @@
 // Each lane proves one positive clause over a postorder type tree, using
 // unsolved bounds from that body's parameter environment. Result bits are
 // WellFormed, Sized, MetaSized. A malformed program never succeeds.
-__device__ U prove(const U *p, const U *j) {
+HD U prove(const U *p, const U *j) {
     U stack[32], top = 0;
     for (U i = j[0]; i < j[1]; ++i) {
         U ins = p[i], op = ins & 255, arg = ins >> 8;
@@ -54,8 +54,10 @@ __device__ U prove(const U *p, const U *j) {
     return top == 1 && (stack[0] & j[4]) == j[4];
 }
 
+#ifdef __CUDACC__
 __device__ void prove_batch(U *p, U group, U t) {
     for (U i = group * Threads + t; i < p[2]; i += Groups * Threads)
         p[p[0] + i] = prove(p, p + 3 + i * 5);
     __syncthreads();
 }
+#endif

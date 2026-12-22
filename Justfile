@@ -1121,3 +1121,8 @@ mir-goals:
 [group('benchmarks')]
 hir-reborrow:
     python3 -Bu candidates/hir-reborrow/run_hir.py
+
+# Compare pinned next-solver well-formedness on CPU and CUDA during clean Cargo builds.
+[group('benchmarks')]
+hir-fulfillment:
+    python3 -Bu candidates/hir-fulfillment/run_selection.py

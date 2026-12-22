@@ -7,7 +7,11 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 unsafe extern "C" {
+    #[cfg(not(live_selection))]
     fn live_start();
+    #[cfg(live_selection)]
+    fn host_prove(data: *mut u32);
+    #[cfg(not(live_selection))]
     fn live_stop() -> u64;
     fn live_submit(data: *mut u32);
 }
@@ -44,7 +48,7 @@ pub(crate) struct Batch {
 impl Batch {
     pub(crate) fn new() -> Self {
         Self {
-            worker: MODE.load(Relaxed) != 1,
+            worker: MODE.load(Relaxed) != 1 || cfg!(live_selection),
             ..Default::default()
         }
     }
@@ -129,6 +133,15 @@ impl Batch {
                     *requirements.get_mut(param.index as usize)? |= marker(tcx, tr)?;
                 }
                 for (i, arg) in args.iter().enumerate() {
+                    // Lifetimes alone have no structural type requirements. Reject
+                    // declarations with outlives clauses in the loop above.
+                    if cfg!(live_selection)
+                        && matches!(arg.kind(), ty::GenericArgKind::Lifetime(_))
+                        && requirements[i] == WF
+                    {
+                        self.words.push(1);
+                        continue;
+                    }
                     let ty::GenericArgKind::Type(u) = arg.kind() else {
                         return None;
                     };
@@ -218,12 +231,15 @@ impl Batch {
 pub(crate) fn begin(mode: &str) {
     let m = match mode {
         "cpu" => 1,
+        #[cfg(live_selection)]
+        "hir" => 2,
         "gpu" => 2,
         "audit" => 3,
         _ => panic!(),
     };
     assert_eq!(MODE.swap(m, Relaxed), 0);
     *CRATE.lock().unwrap() = Some(Batch::new());
+    #[cfg(not(live_selection))]
     if m != 1 {
         unsafe { live_start() }
     }
@@ -266,7 +282,15 @@ pub fn prove_crate(failed: bool) {
     data.extend_from_slice(&b.words);
     data.resize(inputs + count, u32::MAX);
     let tick = std::time::Instant::now();
-    unsafe { live_submit(data.as_mut_ptr()) }
+    let host = cfg!(live_selection) && MODE.load(Relaxed) == 1;
+    if host {
+        #[cfg(live_selection)]
+        unsafe {
+            host_prove(data.as_mut_ptr())
+        }
+    } else {
+        unsafe { live_submit(data.as_mut_ptr()) }
+    }
     b.counts[11] = tick.elapsed().as_nanos() as u64;
     for (i, &v) in data[inputs..].iter().enumerate() {
         let j = b.jobs[i];
@@ -280,7 +304,9 @@ pub fn prove_crate(failed: bool) {
         );
     }
     b.counts[7] = 1;
-    b.counts[8] = count.div_ceil(128).min(8) as u64;
+    if !host {
+        b.counts[8] = count.div_ceil(128).min(8) as u64;
+    }
     b.counts[10] = (count - real) as u64;
 }
 pub(crate) fn metrics() -> [u64; 12] {
@@ -290,6 +316,7 @@ pub(crate) fn metrics() -> [u64; 12] {
     assert_eq!(b.counts[5], if b.audit() { b.counts[1] } else { 0 });
     b.counts
 }
+#[cfg(not(live_selection))]
 pub(crate) fn finish() {
     let c = metrics();
     let m = MODE.swap(0, Relaxed);

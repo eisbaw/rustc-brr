@@ -17,7 +17,7 @@ import run_goals as mir  # noqa: E402
 from run_goals import build, ex, replace  # noqa: E402
 
 
-def hir_provider(work, args, env):
+def hir_provider(work, args, env, selection=None):
     control = ex.control
     path = "compiler/rustc_hir_typeck"
     ex.check(
@@ -69,11 +69,13 @@ impl<'a,'tcx> FnCtxt<'a,'tcx>{
  }
 }
 """)
+    extra = selection(work, args, env, src) if selection else []
     deps = tomllib.loads((copy / "Cargo.toml").read_text())["dependencies"]
     lib = work / "liblive_hir.rlib"
     subprocess.run(
         [
             *args,
+            *extra,
             "--crate-type=rlib",
             "--crate-name=live_hir",
             "-Zcrate-attr=feature(rustc_private)",
@@ -85,7 +87,7 @@ impl<'a,'tcx> FnCtxt<'a,'tcx>{
         env=env,
         check=True,
     )
-    return ["--extern", "live_hir=" + str(lib)]
+    return ["--extern", "live_hir=" + str(lib), *extra]
 
 
 def inject(src):
@@ -143,7 +145,7 @@ def validate(file, fields, mode, state, name):
         )
 
 
-def overlap(worker, root, mode):
+def overlap(worker, root, mode, check=validate):
     folder = root / ("overlap-" + mode)
     folder.mkdir()
     with ex.grid(worker, folder, mode) as state:
@@ -170,14 +172,14 @@ def overlap(worker, root, mode):
             and not list(folder.glob("*.rlib")),
             folder,
         )
-        rows = ex.logs(folder, mode, state, proofs=validate)
+        rows = ex.logs(folder, mode, state, proofs=check)
         if mode != "stock":
             ex.check(len(rows) == 1 and rows[0]["adjust"]["two_phase"] == 2, rows)
     return ex.digest(folder / "diagnostic.txt")
 
 
-def trial(worker, root, mode, group):
-    sample = ex.trial(worker, root, mode, group, proofs=validate)
+def trial(worker, root, mode, group, check=validate):
+    sample = ex.trial(worker, root, mode, group, proofs=check)
     folder = root / f"{group}-{mode}"
     deps = folder / "target/release/deps"
     for glob in ("libserde_derive-*.so", "libserde-*.rlib", "libserde-*.rmeta"):
@@ -231,32 +233,38 @@ def summary(trials):
     return stats
 
 
-def main():
+def main(
+    compiler=compile_worker,
+    check=validate,
+    prefix="hir-reborrow-",
+    extra_coverage=lambda s: (),
+    report=None,
+):
     os.sched_setaffinity(0, ex.POOL)
     ex.check(
         os.sched_getaffinity(0) == ex.POOL
         and not any(k.startswith("LIVE_") for k in os.environ),
         "environment",
     )
-    root = Path(tempfile.mkdtemp(dir=ex.BASE / "runs", prefix="hir-reborrow-"))
+    root = Path(tempfile.mkdtemp(dir=ex.BASE / "runs", prefix=prefix))
     print(root, flush=True)
     identity = ex.control.preflight()
     ex.save(root / "identity.json", identity)
     worker = root / "worker"
     worker.mkdir()
-    compile_worker(worker)
+    compiler(worker)
     ex.baseline.check_cargo_config(root)
     hashes = {k: ex.digest(worker / k) for k in ("server", "rustc")}
     shutil.copytree(ex.corpus.SUITE, root / "workspace")
     invalid = {
-        m: ex.negative(worker, root, m, proofs=validate)
+        m: ex.negative(worker, root, m, proofs=check)
         for m in ("stock", "cpu", "audit", "gpu", "hir")
     }
     ex.check(len(set(invalid.values())) == 1, invalid)
-    negative = {m: overlap(worker, root, m) for m in invalid}
+    negative = {m: overlap(worker, root, m, check) for m in invalid}
     ex.check(len(set(negative.values())) == 1, negative)
-    reference = trial(worker, root, "stock", -1)
-    audit = trial(worker, root, "audit", -1)
+    reference = trial(worker, root, "stock", -1, check)
+    audit = trial(worker, root, "audit", -1, check)
     ex.check(audit["hashes"] == reference["hashes"], "audit parity")
     (derive,) = (r for r in audit["rows"] if r["name"] == "serde_derive")
     reached = derive["adjust"]["two_phase"] >= 5000
@@ -264,13 +272,18 @@ def main():
     for row in audit["rows"]:
         if row["name"] in ("serde_derive", "serde", "derive_json", "syn"):
             print(row["name"], row["adjust"], flush=True)
+    if report:
+        report(audit)
     trials = []
     for group, order in enumerate(orders()):
         for mode in order:
-            sample = trial(worker, root, mode, group)
+            sample = trial(worker, root, mode, group, check)
             ex.check(sample["hashes"] == reference["hashes"], "artifact parity")
             if mode != "stock":
                 ex.check(coverage(sample) == coverage(audit), "adjustment count drift")
+                ex.check(
+                    extra_coverage(sample) == extra_coverage(audit), "selection drift"
+                )
                 if mode == "gpu":
                     ex.check(proofs(sample) == proofs(audit), "MIR coverage drift")
                 else:
