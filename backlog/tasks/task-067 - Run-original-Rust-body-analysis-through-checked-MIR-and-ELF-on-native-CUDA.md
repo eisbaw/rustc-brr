@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-22T19:18:00Z'
+updated_date: '2026-12-22T19:46:00Z'
 labels:
   - wave5
   - research
@@ -88,4 +88,6 @@ GX10 at 362a0d8a, just hir-fulfillment. E-f785ccf9 CPU profile counted 320353 pr
 GX10 at 7044c554, just hir-outlives. E-04a5ebd5 CUDA checked 28961/35348 critical serde_derive well-formedness goals representing 55.66% of CPU WF evaluation and 35.35% of evaluated predicate time. Across all crates 83629/163550 WF (35.48% of WF time). CPU restores type-outlives effects, 10159 ordered pairs checked with no extra constraints. E-79e861e1 26 clean builds including audit and stock, all 14 hashes agreed, two invalid borrow diagnostics agreed. Medians stock 2832.680 ms, matched CPU 2745.633, warm HIR 2779.731 (5/6 vs stock, 2/6 vs CPU), joint 2802.393. Startup-inclusive 2978.300 and 3001.713. E-2ee398b5 selection plus proof barrier 0.811x across three paired workspace profiles, 52.49% WF share in second audit. E-c7b60aef isolated lane-zero CUDA rejection on one generic reference unit caused exit 101 with no object, normal object identical to stock. This is a proof assertion, not a production diagnostic. AC1 unchanged.
 
 E-3ea14bd9-1790-4735-8126-d0b84b04f082 Fixed-core serde_derive replay of captured release invocation. All 18 objects matched stock. Selection including full gate 64.333 ms original solver, 62.779 ms matched CPU, 65.921 ms CUDA. GPU wins 2/6 and 1/6 respectively. Median CUDA gate 2.407 ms including 2.320 ms submit. CPU preparation and retained work still dominate. Further speed work should include the unresolved/nominal cases and inference graph.
+
+b308ef20. Recompiled rustc_hir_analysis and extended the shared pre-codegen HIR proof batch into declaration checking. H-2dff6dda, E-a2f483b6, E-889fd831. 14,367 extra structural declarations, 8,568 composite, through the same 28 submissions. Combined 97,996 of 187,056 evaluated WF goals. GPU rejection on a declaration-only generic struct stopped rustc before object publication. Full frozen release workspace 26 clean builds with all 44 files in 28 compiler-artifact records matching stock in each. 10,159 lifetime effects checked. H-2815999e E-6353cf60 failed the timing target. Medians in ms stock 2832.645, packed CPU 2739.212, CUDA HIR 2779.104 and joint HIR plus MIR 2771.026. Startup-inclusive 2978.254 and 2968.262. Keep AC1 open. Declaration proof coverage leaves dependent lifetimes, general inference, codegen and the complete original lexer equivalence gate unresolved.
 <!-- SECTION:NOTES:END -->
