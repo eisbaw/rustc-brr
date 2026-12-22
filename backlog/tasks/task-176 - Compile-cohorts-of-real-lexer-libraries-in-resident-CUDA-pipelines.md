@@ -1,10 +1,10 @@
 ---
 id: TASK-176
 title: Compile cohorts of real lexer libraries in resident CUDA pipelines
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-22T14:00:00Z'
-updated_date: '2026-12-22T14:03:00Z'
+updated_date: '2026-12-22T14:19:00Z'
 labels:
   - research
   - wave20
@@ -30,3 +30,9 @@ Use candidates/lexer-cohort. E-5405a85e measured 200 serialized lexer launches o
 - [ ] #3 Verify two distinct valid requests in a single grid and reject a corrupted range with unchanged counts. Drain partial groups when a peer stalls or fails. Cancel in flight, then reuse the slot after completion and independently validate peer and replacement. Blocks must never require an unscheduled peer for progress.
 - [ ] #4 Version the placement probe as a Nix/Just command exposing CPU set, widths and worker residency. Verify effective affinity of Cargo children and resident workers.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Test the full 25-stage resolved lexer pipeline on the new single-session path. Compare shared stream, per-thread stream scratch reuse and multi-job grids. Keep release control at 5d10b8d9 and record actual job/block associations.
+<!-- SECTION:NOTES:END -->
