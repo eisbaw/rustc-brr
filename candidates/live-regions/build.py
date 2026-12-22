@@ -101,9 +101,11 @@ def environment(work):
     return dict(os.environ, LD_LIBRARY_PATH=os.pathsep.join(map(str, libs)))
 
 
-def build(work):
+def build(work, instrument=None):
     print(work, flush=True)
     copy = provider(work)
+    if instrument is not None:
+        instrument(copy / "src")
     if control.output(
         "git", "rev-parse", "HEAD", cwd=control.SOURCE
     ) != control.PIN or control.output(

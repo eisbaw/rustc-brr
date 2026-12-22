@@ -1084,3 +1084,9 @@ resident-regions stock:
 [group('benchmarks')]
 live-regions:
     python3 -Bu candidates/live-regions/experiment.py
+
+# Profile the pinned CPU borrow checker inside each GX10 release library build.
+[group('benchmarks')]
+[positional-arguments]
+borrow-phases stock:
+    python3 -Bu candidates/borrow-phases/profile_units.py "$1"
