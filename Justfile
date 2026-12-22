@@ -787,6 +787,18 @@ graph-native *args: whole-worker graph-resident-worker
     bash candidates/program-discovery/build.sh
     python3 -Bu candidates/graph-native/run.py "$@"
 
+# Build the source-only expression, type, MIR and object workers on GX10.
+[group('compiler')]
+lexer-front-worker:
+    mkdir -p runs/lexer-front
+    g++ -x c++ -std=c++17 -O3 -Wall -Wextra -Werror candidates/lexer-front/worker.cu -o runs/lexer-front/cpu
+    PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-front/worker.cu -o runs/lexer-front/gpu
+
+# Compare native source compilation with a separate stock compiler oracle.
+[group('benchmarks')]
+lexer-front: lexer-front-worker
+    python3 -Bu candidates/lexer-front/experiment.py
+
 # Profile raw lexer source through owner and binding discovery on GX10.
 [group('benchmarks')]
 lexer-source:

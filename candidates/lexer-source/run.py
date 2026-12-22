@@ -177,10 +177,10 @@ def variants(root, source):
         yield case, folder
 
 
-def launch(mode, folder, repeats, *, trace=False):
+def launch(mode, folder, repeats, *, trace=False, output=OUTPUT, response=RESPONSE):
     cpu = mode.startswith("cpu")
     cmd = [
-        OUTPUT / ("cpu" if cpu else "gpu"),
+        output / ("cpu" if cpu else "gpu"),
         folder / "src",
         folder / (mode + ".bin"),
         str(repeats),
@@ -213,7 +213,7 @@ def launch(mode, folder, repeats, *, trace=False):
         and all(
             r[0] == j
             and r[4] == sum(map(len, inputs(folder / "src"))) + 16
-            and r[5] == RESPONSE
+            and r[5] == response
             for j, r in enumerate(rows)
         ),
         rows,
@@ -325,13 +325,13 @@ def compare_stock(case, folder, xid, raw):
     return result
 
 
-def profile(root, mode):
+def profile(root, mode, *, output=OUTPUT, response=RESPONSE, extra=0, reference="cpu"):
     folder = root / ("trace-" + mode)
     original = root / "original"
     shutil.copytree(original / "src", folder / "src")
-    launch(mode, folder, 4, trace=True)
+    launch(mode, folder, 4, trace=True, output=output, response=response)
     require(
-        (folder / (mode + ".bin")).read_bytes() == (original / "cpu.bin").read_bytes(),
+        (folder / (mode + ".bin")).read_bytes() == (original / (reference + ".bin")).read_bytes(),
         "trace changed result",
     )
     with sqlite3.connect(folder / "trace.sqlite") as db:
@@ -365,10 +365,10 @@ def profile(root, mode):
     request = sum(map(len, inputs(folder / "src"))) + 16
     require(
         [(e["copyKind"], e["bytes"]) for e in copies]
-        == [(1, request), (2, RESPONSE)] * 4,
+        == [(1, request), (2, response)] * 4,
         copies,
     )
-    width = 18 if mode == "parallel" else 17
+    width = (18 if mode == "parallel" else 17) + extra
     require(len(kernels) == width * 4, len(kernels))
     for k in range(4):
         require(

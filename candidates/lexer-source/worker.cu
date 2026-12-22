@@ -164,6 +164,7 @@ __global__ void ownerFacts(const Source *s, Arena *a) {
         total.store(a->out.body[id]);
 }
 struct Driver {
+    static constexpr size_t scratch() {return sizeof(Arena);}
     Source *src;
     Arena *a;
     bool indexed = std::getenv("LEXER_PARALLEL") != nullptr;
@@ -175,7 +176,7 @@ struct Driver {
         cudaFree(a);
         cudaFree(src);
     }
-    void run(const Source &s, Result &out) {
+    template <class Finish> void process(const Source &s,Finish finish) {
         U n = s.start[Files], blocks = (n + WordBlock - 1) / WordBlock;
         check(cudaMemset(a, 0, sizeof(Arena)));
         check(cudaMemset(&a->out.error, 0xff, sizeof(Wide)));
@@ -204,11 +205,17 @@ struct Driver {
         else
             visit<Bodies><<<MaxBodies / 32, 32>>>(src, a);
         check(cudaGetLastError());
-        check(cudaMemcpy(&out, &a->out, sizeof(out), cudaMemcpyDeviceToHost));
+        finish(src,a);
+    }
+    void run(const Source &s, Result &out) {
+        process(s,[&](Source *,Arena *data) {
+            check(cudaMemcpy(&out,&data->out,sizeof(out),cudaMemcpyDeviceToHost));
+        });
     }
 };
 #else
 struct Driver {
+    static constexpr size_t scratch() {return sizeof(Arena);}
     std::unique_ptr<Arena> data{new Arena};
     bool indexed = std::getenv("LEXER_PARALLEL") != nullptr;
     // Count each declaration once, reusing lookup scratch until Uses.
@@ -237,7 +244,7 @@ struct Driver {
                 b.ordinal = count - 1;
         }
     }
-    void run(const Source &s, Result &out) {
+    template <class Finish> void process(const Source &s,Finish finish) {
         U n = s.start[Files];
         Arena &a = *data;
         if (indexed) {
@@ -325,7 +332,10 @@ struct Driver {
             for (U i = 1; i <= a.out.bodies; ++i)
                 q.facts(i, 0, 1).store(a.out.body[i]);
         }
-        out = a.out;
+        finish(&s,&a);
+    }
+    void run(const Source &s, Result &out) {
+        process(s,[&](const Source *,Arena *data) { out=data->out; });
     }
 };
 #endif
@@ -335,7 +345,7 @@ long long tick() {
 }
 } // namespace syntax
 
-int main(int argc, char **argv) try {
+template <class Pipeline, class Output> int runSource(int argc, char **argv) try {
     using namespace syntax;
     auto start = tick();
     if (argc != 4)
@@ -343,9 +353,10 @@ int main(int argc, char **argv) try {
     int count = std::stoi(argv[3]);
     if (count < 1 || count > 1000)
         throw std::runtime_error("bad repeats");
-    Driver driver;
+    Pipeline driver;
     auto ready = tick();
-    Result out{}, first{};
+    auto storage = std::make_unique<Output[]>(2);
+    auto &out=storage[0], &first=storage[1];
     for (int round = 0; round < count; ++round) {
         auto begin = tick();
         Source src;
@@ -376,10 +387,14 @@ int main(int argc, char **argv) try {
                 throw std::runtime_error("output");
         }
         std::cout << round << " " << ready - start << " " << loaded - begin << " " << end - loaded << " "
-                  << sizeof(src.start) + n << " " << sizeof(out) << " " << sizeof(Arena) << "\n";
+                  << sizeof(src.start) + n << " " << sizeof(out) << " " << driver.scratch() << "\n";
     }
     return 0;
 } catch (const std::exception &e) {
     std::cerr << e.what() << "\n";
     return 1;
 }
+
+#ifndef LEXER_FRONT
+int main(int argc,char **argv) { return runSource<syntax::Driver,syntax::Result>(argc,argv); }
+#endif
