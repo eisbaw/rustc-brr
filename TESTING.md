@@ -272,6 +272,100 @@ Its [matched repeat](hyp/evidence/E-5b056ec5-95cb-4e51-aaa9-b307eb495874.md)
 measured 16.47× over materialized rustc and 1.11× over the same compiler
 on CPU. Reproduce the comparison after changing its native algorithms.
 
+### Native analysis after the failed lexer journey
+
+The [failed Cargo comparison](hyp/evidence/E-0dbf5144-7504-4b9f-a6a8-881a2bfcb3dc.md)
+establishes a refusal baseline. `just analysis-journey` currently **expects**
+failure. Preserve it as a control when adding a successful path. Count
+separately the 74 bodies, 67 inference roots, 2,190 expressions, required
+instances, declarations, emitted symbols and executed definitions of
+the frozen lexer. The [13 accepted typed roots](hyp/evidence/E-d61477b9-f674-42a9-84bb-e63597950464.md)
+cover only 114 expressions. An auxiliary graph or type propagated through
+an unsupported body cannot count as checked code. On rejection require
+a nonzero exit, the earliest unsupported input, and no new usable artifact.
+
+Prioritize **resolved HIR across the dependency graph** for latency.
+Use typed HIR as an independent control for coverage. In the
+[three paired schedule replays](hyp/evidence/E-6b46fdf7-113e-48b5-9f91-c1964910dc94.md),
+the stock median budget for all replacement work on the critical path
+was 10.12 ms after resolution across four crates. With host type checking
+retained across those crates the projection missed 2× by 25.52 ms
+even with zero replacement cost. These bounds depend on the observed
+schedule. Recompute them after changing startup or dependency edges.
+
+Run each screen from a prepared GX10 checkout using a focused Just recipe
+in the Nix shell. Require `preflight` and `verified_candidate` from
+[control.py](tools/control.py) for release comparisons. Rebuild and hash
+the current workers. Pin input and dependency bytes. Use fresh targets
+and `cargo --frozen` offline. A past run directory is never a prerequisite.
+
+1. **Successful native execution.** Reuse the generated 8, 64 and 192
+   body inputs and caller in [the recorded scaling experiment](hyp/evidence/E-568ab012-f577-47d4-af18-9c93c4d5f451.md).
+   Use only the source generator and six-pair caller from the archived
+   `experiment.sh` in D-8d309fcb. Its executable paths are historical.
+   Regenerate images with the current fork. Run the entire resident
+   compiler with the old serial object planner, the new schedule and
+   the same algorithm on CPU. Keep flags and inputs identical. Require
+   byte-identical objects and checked facts for a scheduling change.
+   Link with stock rustc and compare all boundary pairs. Include imported
+   call relocations and identify any LLVM materialization of unicode-xid.
+   Compile two valid module-qualified functions with
+   the same emitted short name. Require successful handoff, device
+   `Duplicate` on the second declaration and no object. A host error
+   cannot test this guard. Measure upload through publication before
+   judging any improvement. The serial layout consumed 96–97% of kernel
+   time at 192 functions. On [failed inputs](hyp/evidence/E-e2b89060-4a62-409c-aa1c-6505fbf82137.md)
+   it instead ran only as far as the refusal. Time failures separately.
+2. **Original Rust semantics.** Take the complete pinned `cursor.rs`,
+   including `nth_char` and `bump`, unchanged in a release module.
+   Use an independently compiled stock caller to compare UTF-8 byte
+   offsets, embedded NUL, empty input, lookahead and progression past EOF.
+   Compare a renamed copy to detect matching by spelling. Reject a
+   type-incompatible method with the same short name. Check a conditional
+   move and an invalid reborrow against rustc. Match the diagnostic class
+   and primary source range for supported diagnostics. Report the first
+   divergence on the full library. Require separate execution receipts
+   for each input policy. Resolved inputs carry written syntax, resolved
+   paths and candidate declarations. Only the typed control may supply
+   inferred adjustments, field indices, selected methods or substitutions.
+   Compare these results independently after device compilation.
+   Keep custom calling conventions,
+   compiler-provided layout and any precompiled dependency code explicit.
+3. **Rust imports and edits.** Begin with a standalone library in the
+   supported language. Require a pristine dependent Cargo unit using
+   ordinary imports and no test adapter. Match a clean build and an
+   interface edit with their independent stock equivalents. Break the
+   signature and require the unchanged caller to fail before repairing
+   it. Require a physical worker request bound to the executable and
+   archive member for each dirty unit selected for GPU work, zero for
+   fresh units, and invalidation or refusal on same-path replacement.
+   Compile a stock caller against metadata-only output and link its
+   object to the corresponding combined archive and require link failure
+   with the stale archive. Document any foreign-item ABI. Test stale declarations
+   and stale code under fresh receipts separately before publication.
+   Use the pinned upstream ABI switch and the stock sysroot. Compare
+   metadata to the same emission mode. [Stock crate hashes can differ](hyp/evidence/E-2fbe348e-eb9c-4438-8b82-a9487da11a6a.md)
+   between metadata-only and combined output. Guard host queries through
+   archive completion. A declaration-only host encoder must describe
+   every CPU operation. Success on this library leaves the full lexer
+   and its exported generic MIR as separate requirements.
+
+For the warm screen use one warmup and at least five observations.
+Repeat a promising result in shuffled independent processes. Profile
+separately and check GPU activity order within its own clock, then
+correlate with host API order. Report the active lanes, serialized
+regions, actual joint progress and total submitted work. Charge early
+initialization and final teardown. One-shot, persistent and deferred
+lifetimes are [different experiments](candidates/early-context/README.md).
+Use [live submissions](candidates/stage-service/README.md) to judge
+batching and record zero grouping when dependencies prevent it.
+Measure Cargo launch through native link against pristine, disabled and
+matched CPU on the same supported crate. Keep one-shot results primary.
+Only report persistence with a real service implementing the same input
+policy. Compare measured critical-path costs against the four-crate replay
+budget separately, preserving startup and dependency order. A reduction
+alone cannot predict a full-graph speedup.
+
 ## Research records
 
 Use one directory per design under `candidates/`. Log compact samples and

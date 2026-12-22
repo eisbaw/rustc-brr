@@ -5,15 +5,17 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-21T23:11:00Z'
+updated_date: '2026-12-22T00:11:00Z'
 labels:
   - wave5
   - research
   - native
   - analysis
 dependencies:
-  - TASK-066
   - TASK-065
+  - TASK-066
+  - TASK-082
+  - TASK-083
 priority: high
 ordinal: 70000
 ---
@@ -44,4 +46,6 @@ Use the TASK-065 dense layout as the first native analysis control and compare r
 TASK-066 E-b350ea6b. Extend QIN1 projection for missing payloads and operand edges before using as semantic input. Include constant owner links, implicit vs explicit lifetimes and independent crate identity. No reconstruction from stock answers. Retain the earliest unsupported case, report which local providers remain unported and refuse partial artifacts.
 
 H-e0af221b falsified by E-87080ff9. Native QIN2 candidate implemented and tested on GX10. Eight inference roots accepted of 67 in rustc_lexer, 291 primitive facts matched. Full library blocked first at Cursor::new. Unsupported impl/owner shapes (44), signatures (11), explicit generic arguments (3), type (1). No importable rlib, no host fallback. Four successful reductions emitted AArch64 and executed against stock. Both controls faster. Rejected missing imports, bad type and loan plus explicit generic mismatch. ACs remain open for complete semantics, metadata and real journey.
+
+E-80cd4057 still rejects the complete library. Continue from the resolved cursor and stock import prerequisites. The full library also needs the remaining match, closure and generic families. Preserve both ACs.
 <!-- SECTION:NOTES:END -->

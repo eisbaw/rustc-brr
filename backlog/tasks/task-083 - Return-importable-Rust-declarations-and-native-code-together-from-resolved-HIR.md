@@ -1,0 +1,30 @@
+---
+id: TASK-083
+title: Return importable Rust declarations and native code together from resolved HIR
+status: To Do
+assignee: []
+created_date: '2026-12-22T00:10:00Z'
+updated_date: '2026-12-22T00:13:00Z'
+labels:
+  - research
+  - wave6
+  - native
+  - metadata
+  - abi
+dependencies:
+  - TASK-078
+priority: high
+ordinal: 86000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Use candidates/analysis-rlib. Close the independent metadata gap demonstrated by E-0dbf5144. Package a supported non-generic library containing real classifier code and a conditional or arithmetic function. Return complete validated public declaration facts, symbol identities and ELF together. Permit a mechanical pinned host encoder like SRC2 with the CPU work accounted for. No stock or hidden body compilation. All output stays in disposable targets. Use either the established serial planner or an equivalent parallel schedule. This experiment does not require the planner speedup to succeed.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 On the pinned upstream ABI and stock sysroot have pristine rustc import metadata-only output and link its caller object to the matching combined archive. Require link failure with an old archive. Check execution against stock. State whether foreign-item semantics are retained. For both modes reject stale declarations and stale objects separately in fresh envelopes and a host MIR request before any dep-info, metadata, object or archive.
+- [ ] #2 Trace provider ownership through archive completion and report total wall and phase costs on GX10. Include matching CPU and disabled controls, native runtime and object size. List missing exported generic MIR, CTFE, layouts and allocations. Leave TASK-074 open for device metadata.
+<!-- AC:END -->

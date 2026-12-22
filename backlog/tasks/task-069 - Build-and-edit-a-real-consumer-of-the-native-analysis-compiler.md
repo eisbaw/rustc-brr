@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-21T23:33:00Z'
+updated_date: '2026-12-22T00:11:00Z'
 labels:
   - wave5
   - research
@@ -52,4 +52,6 @@ E-cec501d7 stock caller E0514 even on disabled fork, using a disposable frozen p
 Both candidates measured and unsupported at whole-lexer scope. E-87080ff9 and E-bbcbe053. E-28bd659a validates the explicit pinned query session using stock unicode_xid. Run the stated failure and recovery journey now before expansion.
 
 E-0dbf5144 H-b41ed67c falsified on 66c55a2a7. True Cargo attempts and edit each stopped with no library. Stock and disabled graph outputs and invalidation passed, pristine import of disabled correctly refused. Restoring the sysroot and query policy after injected faults reproduced the normal refusal. No pre-MIR winner, AC1 still open for successful native output. E-d61477b9 only 114/2190 expressions under accepted roots.
+
+TASK-084 provides a separate reduced success control for the delivery boundary. It cannot replace this full lexer journey.
 <!-- SECTION:NOTES:END -->

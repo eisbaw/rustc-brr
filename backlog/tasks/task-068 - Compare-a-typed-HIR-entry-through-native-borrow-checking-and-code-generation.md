@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-21T23:25:00Z'
+updated_date: '2026-12-22T00:11:00Z'
 labels:
   - wave5
   - research
@@ -13,6 +13,7 @@ labels:
   - mir
 dependencies:
   - TASK-066
+  - TASK-082
 priority: high
 ordinal: 71000
 ---
@@ -43,4 +44,6 @@ H-a476bd97. Run the existing typed-HIR path against the same whole crate and the
 E-625f8dc0 measured the pinned lexer in the frozen compiler package with pristine and disabled rustc. 67 typeck_root, 73 mir_built, 66 mir_borrowck providers, 0 typeck to MIR or loan dependencies observed in either contracted graph. Verify with a provider guard at runtime, since 82857 cache hits lacked a producer in the stock diagnostic.
 
 GX10 E-bbcbe053 falsifies H-a476bd97. Typed HIR passed the local MIR and loan guards and covered all 2190 expression nodes in the auxiliary CFG. 2159 shared adjusted type observations agreed with stock. Only 13/67 roots accepted, first failure Cursor::nth_char. View, renamed struct and branching loan reductions executed, reordered fields and overlapping loans rejected. No full-lifetime analysis or stock-importable rlib. E-28bd659a additionally proves pinned dependencies and wrong sysroot rejection. Leave open.
+
+E-80cd4057 still rejects the complete library. The typed cursor path is a required subset. A complete library also needs genuine Rust layout and metadata. Preserve both ACs.
 <!-- SECTION:NOTES:END -->
