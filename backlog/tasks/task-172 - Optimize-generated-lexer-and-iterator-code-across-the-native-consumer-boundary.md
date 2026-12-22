@@ -4,7 +4,7 @@ title: Optimize generated lexer and iterator code across the native consumer bou
 status: Done
 assignee: []
 created_date: '2026-12-22T12:32:00Z'
-updated_date: '2026-12-22T13:33:00Z'
+updated_date: '2026-12-22T13:52:00Z'
 labels:
   - research
   - wave19
@@ -39,5 +39,5 @@ GX10 E-69883600 falsifies H-19e909d6. Ten randomized groups on the four-unit Car
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Reproduce with just graph-codegen. Scaled whole process including startup fell from 5.902 to 4.900 ms, still 2.868x stock [2.850,2.887]. Empty startup proxy 1.525 ms GPU vs 0.883 stock. Both the generated caller and library contribute. GNU diagnostic top samples Iterator::next, RangeFrom::get and TokenKind::eq. Separate profiled build 22.896 ms of kernels in 505.291 ms overall, 10.328 ms in two unindexed Unicode stages. No measured CUDA build advantage.
+Reproduce with just graph-codegen. Scaled whole process including startup fell from 5.901458 to 4.900 ms, still 2.868x stock [2.850,2.887]. Empty startup proxy 1.525 ms GPU vs 0.883 stock. Both the generated caller and library contribute. GNU diagnostic top samples Iterator::next, RangeFrom::get and TokenKind::eq. Separate profiled build 22.896 ms of kernels in 505.291 ms overall, 10.328 ms in two unindexed Unicode stages. No measured CUDA build advantage.
 <!-- SECTION:FINAL_SUMMARY:END -->

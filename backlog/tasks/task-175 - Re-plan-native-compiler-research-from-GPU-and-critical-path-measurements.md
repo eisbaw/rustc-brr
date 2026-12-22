@@ -1,9 +1,10 @@
 ---
 id: TASK-175
 title: Re-plan native compiler research from GPU and critical path measurements
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-22T12:32:00Z'
+updated_date: '2026-12-22T13:58:00Z'
 labels:
   - research
   - wave19
