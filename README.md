@@ -50,6 +50,14 @@ packages the device-generated object. [Cold library compilation](hyp/evidence/E-
 took 559 ms on CUDA, 46 ms on the same indexed CPU compiler and 26 ms on
 pristine rustc. Setup alone took 367 ms on CUDA.
 
+A [stock Cargo client](candidates/analysis-client/README.md) imported
+both functions, caught a breaking signature edit and reused the library
+after a caller repair. Across [five paired clean builds](hyp/evidence/E-0559509c-4942-44c5-a4aa-16555b6a2097.md),
+median wall time was 710 ms with the one-shot GPU worker, 183 ms with
+the indexed CPU worker and 161 ms with stock Rust. The
+[full four-crate graph](hyp/evidence/E-e0c7fb3a-8014-4c66-ac26-f237cb08638d.md)
+still fails on this path before the worker receives the Rust 2018 lexer.
+
 On the [rejected lexer](hyp/evidence/E-e2b89060-4a62-409c-aa1c-6505fbf82137.md),
 graph construction and solving took 80% of typed kernel time. On a
 [successful 192-function input](hyp/evidence/E-568ab012-f577-47d4-af18-9c93c4d5f451.md),

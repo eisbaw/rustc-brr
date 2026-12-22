@@ -446,3 +446,8 @@ canonical-paths:
 [group('benchmarks')]
 analysis-rlib:
     python3 -Bu candidates/analysis-rlib/run.py
+
+# Test dirty Cargo submissions, library replacement and pristine client execution on GX10.
+[group('benchmarks')]
+analysis-client:
+    python3 -Bu candidates/analysis-client/run.py

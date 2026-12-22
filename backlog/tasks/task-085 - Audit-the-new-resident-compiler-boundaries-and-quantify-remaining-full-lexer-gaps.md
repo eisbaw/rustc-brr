@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-22T00:11:00Z'
-updated_date: '2026-12-22T00:42:00Z'
+updated_date: '2026-12-22T00:48:00Z'
 labels:
   - research
   - wave6
@@ -40,4 +40,6 @@ TASK-080 architecture review suggested a boundary exercise with 256 indexed bodi
 E-e9b4269b external candidate scope covers the observed typed choices, not general method search. F-51cd94ce independent candidate-site and operand mutations are in replay.py. Module lookup for debug paths is a potential CPU cost. visible_parent_map took 4825 µs including 386 module_children queries (3605 µs nested). Check canonical def paths without user-visible reexport lookup while retaining names and definition identities.
 
 Architecture review found invalid by-ref bindings and refutable @ subpatterns got through the new QIN4 scalar library. E-2b96ce07 records the failing 2 × 2 release probes and stock E0308 and E0005. Reject tag >2 and nonempty subpatterns at the shared binder and reject a type in initializer position. The stock compiler writes dep-info before checking these bodies. Revised harness enforces this distinction. H-74b2c011 profiles canonical paths as an independent host-cost candidate.
+
+E-e0c7fb3a frozen four-unit Cargo graph clean and edited attempts. HIR4 selected library refuses the 2018 lexer before dispatch. Verify the supported edit controls separately from the graph failure. E-0559509c same-path executable swap detection belongs to the harness.
 <!-- SECTION:NOTES:END -->
