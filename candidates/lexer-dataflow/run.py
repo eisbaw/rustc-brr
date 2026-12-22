@@ -126,8 +126,8 @@ class Dataflow(cohort.Experiment):
         for offset in range(1 if self.args.pilot else 4):
             yield [names[(offset + i) % 4] for i in (0, 1, 3, 2)]
 
-    def trial(self, mode, tag, width, srv, cold=False, audit=False):
-        sample = super().trial(mode, tag, width, srv, cold, audit)
+    def trial(self, mode, tag, width, srv, cold=False, audit=False, *, first=True):
+        sample = super().trial(mode, tag, width, srv, cold, audit, first=first)
         if not srv:
             return sample
         folder = self.root / "attempts"

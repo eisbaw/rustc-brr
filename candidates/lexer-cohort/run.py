@@ -26,9 +26,9 @@ class Experiment(session.Indexed):
     diagnostic_modes = ("gpu-slots", "gpu-grouped", "gpu-isolation")
     geometry = staticmethod(grids.geometry)
 
-    def __init__(self, args):
+    def __init__(self, args, *, workspace=True):
         self.args = args
-        super().__init__(True, False, args.pilot, modes=self.arms)
+        super().__init__(workspace, False, args.pilot, modes=self.arms)
 
     def tools(self):
         pins = super().tools()
@@ -95,7 +95,7 @@ class Experiment(session.Indexed):
             with session.select(srv, True, False):
                 yield srv
 
-    def trial(self, mode, tag, width, srv, cold=False, audit=False):
+    def trial(self, mode, tag, width, srv, cold=False, audit=False, *, first=True):
         with ExitStack() as stack:
             if audit:
                 masks = stack.enter_context(placement.audit(self.args.cpus, width))
@@ -109,6 +109,7 @@ class Experiment(session.Indexed):
                 audit,
                 pool=self.args.cpus,
                 fused=True,
+                first=first,
             )
             if audit:
                 data["cargo_masks"] = masks

@@ -57,7 +57,7 @@ def select(srv, fused, audit):
             srv.native_env.pop("RUSTC_GPU_SESSION_AUDIT", None)
 
 
-def sample(exp, mode, label, width, srv, cold, audit=False, *, pool=POOL, fused=None):
+def sample(exp, mode, label, width, srv, cold, audit=False, *, pool=POOL, fused=None, first=True):
     g = exp.g
     if fused is None:
         fused = mode.endswith("-session")
@@ -73,7 +73,7 @@ def sample(exp, mode, label, width, srv, cold, audit=False, *, pool=POOL, fused=
     try:
         with select(srv, fused, audit):
             data = (exp.single if width == 1 else exp.concurrent)(
-                mode.replace("-session", "-indexed"), label, srv, cold, True
+                mode.replace("-session", "-indexed"), label, srv, cold, first
             )
     finally:
         if audit and srv:
@@ -229,7 +229,7 @@ def import_generic(g, root, row):
     return g.c.output(exe)
 
 
-def controls(exp):
+def controls(exp, *, mode="gpu-indexed", reference="gpu-session", group="w1-steady"):
     import probes
 
     isolation, edits = replay["isolation"], replay["edits"]
@@ -238,15 +238,15 @@ def controls(exp):
     @contextmanager
     def worker(graph, home, report, label, dev):
         g.require(graph is g and home == root and report is r and dev == "gpu", label)
-        with exp.worker("gpu-indexed", label, 1) as srv, select(srv, True, False):
+        with exp.worker(mode, label, 1) as srv, select(srv, True, False):
             yield srv
 
-    first = r["w1-steady"][-1]
+    first = r[group][-1]
     result = r["generic"] = {
         m: import_generic(g, root, s["targets"][0]) for m, s in first.items()
     }
     g.require(len(set(result.values())) == 1 and "Ok(" in result["stock"], result)
-    r["loader"] = g.providers(root, r, first["gpu-session"]["targets"][0])
+    r["loader"] = g.providers(root, r, first[reference]["targets"][0])
     r["isolation"] = isolation.run(g, root, r, worker)
     rejected = r["rejected"] = {}
     with worker(g, root, r, "session-faults", "gpu") as srv:
@@ -316,7 +316,7 @@ def controls(exp):
             g, root, r, srv, count(810), lexer=True
         )
         r["recovered"] = g.build(root, r, srv, "after-session-faults", graph_id=890)
-        g.parity([r["recovered"], first["gpu-session"]["targets"][0]])
+        g.parity([r["recovered"], first[reference]["targets"][0]])
     with worker(g, root, r, "session-edits", "gpu") as srv:
         r["edits"] = {
             case: edits.exercise(g, root, r, srv, case, 2 * i + 1)

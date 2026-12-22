@@ -196,6 +196,8 @@ def candidate_source(root, fork):
 def candidate_identity(rustc, fork):
     sysroot = rustc.parents[1]
     root = sysroot.parents[2]
+    if not sysroot.resolve(strict=True).is_relative_to(root.resolve(strict=True)):
+        raise SystemExit("Candidate sysroot escapes its checkout")
     candidate_source(root, fork)
     identity = build_identity(fork, sysroot)
     version = output(rustc, "-Vv")

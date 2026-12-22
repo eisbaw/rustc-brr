@@ -762,6 +762,18 @@ graph-journey:
 graph-replay *args:
     bash candidates/lexer-replay/restore.sh graph-replay "$@"
 
+# Replay the admitted CUDA and CPU pipelines from a clean checkout on GX10.
+[group('benchmarks')]
+graph-bulk:
+    python3 -B candidates/graph-bulk/admission.py
+    bash candidates/lexer-replay/restore.sh graph-bulk
+
+# Run the pinned indexed control in its own b9b4747 checkout and release cache.
+[group('benchmarks')]
+[positional-arguments]
+graph-bulk-indexed checkout cache:
+    script="$PWD/candidates/graph-bulk/indexed.py"; export LEXER_CACHE="$(realpath -e "$2")"; cd "$1" && python3 -Bu "$script"
+
 # Compare guarded single-context and split lexer builds from a clean GX10 checkout.
 [group('benchmarks')]
 [positional-arguments]
