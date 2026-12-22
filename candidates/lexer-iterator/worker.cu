@@ -11,6 +11,10 @@ struct IteratorBackend {
         Selector{{{w,b,w.fragments[pc]}}}.lower(pc);
     }
     MIR_HD static void link(Context w, const Delivery &pin) {
+        linkImports(w,pin,"gpu_xid_start","gpu_xid_continue");
+    }
+    MIR_HD static void linkImports(Context w, const Delivery &pin,
+                                   const char *start, const char *cont) {
         char ctor[sizeof("gpu_tokenize_")+32]="gpu_tokenize";
         char next[sizeof("gpu_iterator_next_")+32]="gpu_iterator_next";
         if (*pin.entry) {
@@ -20,7 +24,7 @@ struct IteratorBackend {
                 next[sizeof("gpu_iterator_next")-1+j]=suffix[j];
             }
         }
-        token::link(w,ctor,next);
+        token::link(w,ctor,next,start,cont);
     }
     MIR_HD static void encode(Context w, U b, U lane) {
         encodeBody(w,b,lane);

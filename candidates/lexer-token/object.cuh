@@ -10,16 +10,19 @@ MIR_HD inline U append(Output &out, U &cursor, const char *name) {
     do { out.object[cursor++]=*name; } while (*name++);
     return start;
 }
-MIR_HD inline void link(Context w, const char *entry, const char *callback=nullptr) {
+MIR_HD inline void link(Context w, const char *entry, const char *callback=nullptr,
+                        const char *start="gpu_xid_start", const char *cont="gpu_xid_continue") {
     layout(w);
     auto &out=*w.out;
     if (out.error) return;
     // At most two constructor renames, two imports, one section name
     // and up to seven alignment bytes follow the original string table.
     constexpr U extra=2*sizeof(Elf64_Sym)+sizeof("gpu_cursor_new")+sizeof("gpu_token_new")+
-        sizeof("gpu_xid_start")+sizeof("gpu_xid_continue")+sizeof(".rela.text")+7+
+        sizeof(".rela.text")+7+
         2*sizeof(Elf64_Rela)+5*sizeof(Elf64_Shdr);
-    U names=0;
+    U names=2;
+    for (auto p=start; *p; ++p) ++names;
+    for (auto p=cont; *p; ++p) ++names;
     for (auto p=entry; *p; ++p) ++names;
     if (*entry) ++names;
     if (callback) {
@@ -57,7 +60,7 @@ MIR_HD inline void link(Context w, const char *entry, const char *callback=nullp
     for (U j=0; j<2; ++j) {
         auto &s=symbols[out.count+1+j];
         s={};
-        s.st_name=append(out,cursor,j ? "gpu_xid_continue" : "gpu_xid_start")-str.sh_offset;
+        s.st_name=append(out,cursor,j ? cont : start)-str.sh_offset;
         s.st_info=ELF64_ST_INFO(STB_GLOBAL,STT_FUNC);
     }
     U name=append(out,cursor,".rela.text")-str.sh_offset;

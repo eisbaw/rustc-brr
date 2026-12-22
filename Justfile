@@ -556,3 +556,8 @@ iterator-fused:
 [group('benchmarks')]
 iterator-audit:
     python3 -Bu candidates/iterator-audit/run.py
+
+# Import native iterator metadata and execute Rust ABI entries with the stock compiler.
+[group('benchmarks')]
+lexer-publication:
+    python3 -Bu candidates/lexer-publication/run.py
