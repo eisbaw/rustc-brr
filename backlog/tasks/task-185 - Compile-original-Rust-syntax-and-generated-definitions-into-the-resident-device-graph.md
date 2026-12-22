@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - codex
 created_date: '2026-12-22T15:57:00Z'
-updated_date: '2026-12-22T21:40:00Z'
+updated_date: '2026-12-22T21:44:00Z'
 labels:
   - research
   - wave21
@@ -60,4 +60,6 @@ H-ddc1de7a / E-ac1a8905 and H-47725e57 / E-96d855ee. Raw source now reaches 55 o
 3d34f9ac H-10653d32 E-05110bb9. 65/74 owners with public character and byte results. Linked 26 flow symbols and checked 74 public comparisons per version, including error offsets on original and distinct edits. Warm CPU 513.785 us, GPU 1866.209 us. Remaining nine owners cover generic callbacks, cooked and raw strings and whitespace skipping. Still missing broader IR, ABI and generated-definition parity. AC1 open.
 
 72dcdb04 H-07d89a07 E-5ce22a73. Device-wide name index and parallel enum layout preserve all measured results including original E-05110bb9 response. 1867.745 to 1705.769 us paired GPU medians, 8.62% median paired savings. Below 10%, CPU scan 518.080 us. GPU body pass 618 us, dependency and object offsets 128 us. Coverage unchanged.
+
+ec3ba855 H-e0883d74 E-46c7dde4. Warp dependency masks cut graph offsets from 127.520 to 7.520 us, paired warm raw GPU source compilation 1705.904 to 1597.697 us, median paired savings 6.42%. CPU 520.896 us. Same 65 original, 65 edited and 58 broken owners. Remaining nine in raw and cooked string callbacks.
 <!-- SECTION:NOTES:END -->
