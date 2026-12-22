@@ -3,11 +3,11 @@ id: TASK-093
 title: >-
   Re-plan native compilation after the whole-module and stock consumer
   experiments
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-22T01:05:00Z'
-updated_date: '2026-12-22T01:49:00Z'
+updated_date: '2026-12-22T01:52:00Z'
 labels:
   - research
   - wave7
@@ -26,7 +26,7 @@ Planning only. Re-invoke phase2-backlog-snowball with PRD.md, TESTING.md, Hyp an
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Update the grounding protocol and review one dependency-ordered wave including user journeys, final hardening and another self-describing planning handoff while experimental. Preserve the existing prerequisites for the deferred real generic workload.
+- [x] #1 Update the grounding protocol and review one dependency-ordered wave including user journeys, final hardening and another self-describing planning handoff while experimental. Preserve the existing prerequisites for the deferred real generic workload.
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -34,3 +34,9 @@ Planning only. Re-invoke phase2-backlog-snowball with PRD.md, TESTING.md, Hyp an
 <!-- SECTION:PLAN:BEGIN -->
 Use phase2-backlog-snowball with PRD, TESTING and E-d3614b8a, E-c7c61fff, E-0e1ac76a. Prioritize task 067–069 coverage and the measured bottlenecks in the resident native path. Keep the existing dependencies of 073–076.
 <!-- SECTION:PLAN:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Reviewed and filed TASK-094 through 100. Real first_token graph includes 27 callable bodies and EOF_CHAR. E-d3614b8a shows four kernels occupy 92% of kernel time, host export alone exceeds the prior 10.12 ms budget. QA, tooling and architecture recommendations incorporated. Separate locked client and frozen tokenize workload, bind artifacts to fresh replies, check changed EOF patterns and values, require successful inference mutations and plan only one experimental wave. No implementation here.
+<!-- SECTION:FINAL_SUMMARY:END -->

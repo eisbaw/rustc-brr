@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-22T01:50:00Z'
+updated_date: '2026-12-22T01:51:00Z'
 labels:
   - research
   - wave8
@@ -25,4 +26,5 @@ Planning only. Re-invoke phase2-backlog-snowball with PRD.md, TESTING.md, Hyp, w
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 Update the grounding protocol. Review one testable, dependency-ordered wave including user journeys, final hardening and another self-describing planning handoff while experimental. Preserve the original real generic workload prerequisites.
+- [ ] #2 The reviewed tasks exist in Backlog with explicit dependencies and verification criteria.
 <!-- AC:END -->

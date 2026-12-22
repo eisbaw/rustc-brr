@@ -449,6 +449,14 @@ the constant dependencies, the dynamic probes and the importable
 library inventory separate. The [audit](hyp/evidence/E-c7c61fff-573f-4c9f-87e0-476dfaab9b2a.md)
 includes the six mutation controls and individual ABI probes.
 
+Use a focused Just recipe in the Nix shell on GX10. Stage new files
+before `just sync pin-inputs`. After changes to the fork, fast-forward
+the release checkout to the pinned commit before `just candidate`.
+Rebuild affected workers and verify compiler, worker and dependency
+identities before recording samples. Require the existing release
+preflight and fresh targets. Repetitions inside a worker measure region
+reuse only. Warm Cargo timing requires a verified service across builds.
+
 1. **Parallel compiler passes.** Use the exact same QIN5 bytes on the
    existing and new schedulers in each trial. Preserve reachable PC
    membership, live local dependencies, errors and native behavior.
@@ -469,8 +477,12 @@ includes the six mutation controls and individual ABI probes.
    expressions and patterns. The audit suggests 27 callable bodies
    with 1,018 expressions plus owner 9 (`EOF_CHAR`). Check the graph
    on fresh stock dumps, including code removed by optimization.
-   Change the sentinel and exercise lookahead and matching at EOF and
-   embedded NUL. Require finite execution under timeouts. Exercise
+   Change the sentinel from NUL to `/`. Compare a lone slash, which
+   now starts a line comment, and `//abc`, which must terminate at EOF.
+   Verify that all three pattern uses and the ordinary value in
+   `nth_char` follow the changed scalar. Include embedded NUL and
+   unterminated strings. Use timeouts. Pass nonempty strings to
+   `first_token`. Empty input would panic on unwrap. Exercise
    Unicode identifiers, nested comments, malformed literals, numbers,
    lifetimes, raw strings and operators. Compare complete variants,
    payloads and byte lengths through a separately compiled caller.
@@ -491,8 +503,11 @@ includes the six mutation controls and individual ABI probes.
    and control flow offline. Keep the independent CPU-equivalent
    worker. Include diagnostics and native execution. Re-evaluate the
    10.12 ms whole-graph budget using the same dependency ordering.
-4. **Delivery and quality.** Measure a normal Cargo dependency and
-   client from fresh targets and after edits. Record source identity,
+4. **Delivery and quality.** Measure a locked `first_token` Cargo
+   client from fresh targets and after edits on a separate path copy.
+   The frozen compiler workload also requires `tokenize` and its
+   closure, owners 63 and 65. Keep both denominators separate.
+   Record source identity,
    archive membership, metadata origin, physical GPU requests, cold
    and warm wall, pristine CPU results and native runtime. A private
    ABI or foreign-item adaptation must be explicit. It cannot satisfy
