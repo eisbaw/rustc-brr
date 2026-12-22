@@ -715,7 +715,7 @@ Compare the same service on CPU to isolate placement.
 
 | Steady release median | Stock | Disabled | Resolved CPU | Resolved CUDA | Typed CPU | Typed CUDA |
 |---|---:|---:|---:|---:|---:|---:|
-| Empty target, ms | 395 | 402 | 262 | 262 | 265 | 264 |
+| Empty target, ms | 395 | 402 | 262 | 262 | 266 | 264 |
 | Median paired speedup | 1.00 | 0.98 | 1.57 | 1.51 | 1.51 | 1.49 |
 | Single implementation edit, ms | 318 | 351 | 188 | 222 | 252 | 237 |
 
@@ -729,3 +729,70 @@ statically reachable private functions. The two optimized callers emit
 34 stock lexer instance rows and zero using the shared callback ABI.
 Individual outcomes remain unpaired at 142 of 220 stock switches per
 MIR phase. Keep original parity and expansion prerequisites open.
+
+## Whole-module scheduling and original compiler parity
+
+Use the full resolved and typed workers above as separate baselines.
+The target is still the frozen suite. A speedup for independent packets
+only applies after all packets are ready.
+
+1. For the parallel schedule, submit independent source revisions with
+   distinguishable object hashes and edited behavior. Put a bad borrow
+   next to a valid module. Check each outcome and each sealed terminal
+   object against a serial submission, then import from stock rustc.
+   Report first-ready through last-publication time, per-request wait,
+   memory, launch count and simultaneous progress using device timestamps.
+   Repeat with identical work on a CPU pool and a single GPU stream.
+   Compare width one with the original worker before attributing gains
+   to grouping. The ordinary compiler package has only one eligible unit.
+2. Trace the remaining 142 switches by source location and successor
+   including default and unwind paths. Compare normalized stock and
+   native CFGs and identify every collapsed temporary. Compare active
+   loans before and after each location using the original compiler
+   dataflow as an independent oracle. Distinguish entry, issuance,
+   end-of-region, overwrite, reborrow, move and invalidation. Supply
+   no stock liveness, resolved regions or incoming loan sets to workers.
+   Test a use after reborrow, a valid last use before mutation and a
+   conflict through a branch. Preserve compiler diagnostic locations.
+3. Record instance paths, enclosing and concrete substitutions, origin
+   of each MIR body, promotion and allocation. Reject a missing reference
+   even when the edited program happens to print the same tokens.
+   Compare downstream mono collections with matched optimizations.
+   Recover all 34 original lexer rows or explain individually how a
+   pinned upstream transformation accounts for the difference. Keep
+   exact parity false on any difference. Count imported CPU work and
+   device-generated definitions independently. The 35 optimized MIR
+   rows and 53 reachable allocations are comparison points for the
+   original combined build, not constants to insert in a worker.
+4. Revisit the original import, clean checkout and Cargo edit gates.
+   Keep the measured program runtime and 2× build rules. Retain the
+   typed control even if the resolved entry wins on latency. Expand
+   to itertools only after the original acceptance checks are met.
+
+Use the same kernels for serial, per-unit stream and grouped runs.
+Plot or tabulate the first tested width faster than each of serial GPU
+and the CPU pool, allowing no crossover. Repeat a partial group with
+staggered arrivals. Keep instrumented block times separate from latency
+samples. Force a crossed response even between two valid requests.
+Track the critical path through publication and linking independently
+of time from admission through terminal device transfer.
+
+Deliberately redirect one switch and remove a loan kill in copies of
+the diagnostic data. Both changes must fail the comparison. Report
+unmatched executable points in both directions. Similarly exchange
+an enclosing generic argument while preserving cardinality. Compare
+allocation contents, promotion and relocation targets structurally.
+A matching count or printed type name is insufficient.
+
+From a clean checkout restore the pinned fork and record tool hashes,
+flags, cache condition and actual rebuilt units. Hold launcher and flags
+fixed when changing process lifetime. Repeat edits from identical primed
+states. If a candidate cannot integrate, run the last working pair with
+all failed admissions stated separately. No partial result qualifies
+the full coverage or speed gates.
+
+Both policies must diagnose the original invalid lifetime fixture.
+Code 95 leaves that check open. Use one identity and CFG mapping for
+generic reconstruction and the loan comparison. Check standalone rmeta
+separately from combined rlib. Recheck width one against the matching
+CPU service after integrating both changes.
