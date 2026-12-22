@@ -541,3 +541,8 @@ iterator-quality:
 [group('benchmarks')]
 iterator-infer:
     python3 -Bu candidates/iterator-infer/run.py
+
+# Compare serial, streamed and stage-grouped native iterator compilation.
+[group('benchmarks')]
+iterator-batch:
+    python3 -Bu candidates/iterator-batch/run.py

@@ -4,7 +4,7 @@ title: Review iterator correctness, concurrency and delivered build claims
 status: To Do
 assignee: []
 created_date: '2026-12-22T02:45:00Z'
-updated_date: '2026-12-22T03:24:00Z'
+updated_date: '2026-12-22T03:29:00Z'
 labels:
   - research
   - wave9
@@ -38,4 +38,6 @@ TASK-105 review requests preserving real compiler diagnostics on Cargo failures 
 TASK-106 reviewer follow-up. Guard stack-address forms, escaping widths and local branch spans assumed by candidates/iterator-quality/optimize.cuh before expanding the selector. Replay the optimized original and edit with compute-sanitizer. Validate current CPU-host failure diagnostics survive the iterator driver service.
 
 TASK-103 missing implementation currently denies entire schema before owner 9. Verify unsupported borrowed closure, external inventory and diagnostic provenance. Trial coverage limited to the exact pinned syntax and shape family.
+
+TASK-104 follow-ups. Require timer records for each expected stage and eligible unit in width eight. Guard validation block size for lane 160 signature check. Sanitize mixed invalid unit plus full width.
 <!-- SECTION:NOTES:END -->

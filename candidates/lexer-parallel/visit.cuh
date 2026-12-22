@@ -115,10 +115,10 @@ struct Visit {
     }
 };
 #ifdef __CUDACC__
-__global__ void visit(Work w) {
+__device__ inline void visitBody(Work w, U b) {
     __shared__ Packed p;
     __shared__ Visit v;
-    U b=blockIdx.x, lane=threadIdx.x;
+    U lane=threadIdx.x;
     if (!lane) v.start(w,b);
     __syncthreads();
     v.pack(w,b,p,lane,blockDim.x);
@@ -130,6 +130,7 @@ __global__ void visit(Work w) {
     __syncthreads();
     v.finish(w,b,p,lane,blockDim.x);
 }
+__global__ void visit(Work w) { visitBody(w,blockIdx.x); }
 #else
 inline void visit(Work w, U b) {
     Visit v;

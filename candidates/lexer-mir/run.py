@@ -21,11 +21,14 @@ from image import Image
 from inputs import invoke, source, control, STOCK, FORK, sha, write, require
 
 
-def compile_workers(root, src=HERE / "worker.cu"):
+def compile_workers(root, src=HERE / "worker.cu", *, threads=False):
     opts = ["-O3", "-std=c++17", "-fno-strict-aliasing"]
     cc = dict(cpu=["g++", "-x", "c++", *opts],
               gpu=["/usr/local/cuda/bin/nvcc", "-ccbin", "/usr/bin/g++", "-arch=sm_121",
                    *opts[:2], "-Xcompiler", opts[2], "-lineinfo"])
+    if threads:
+        cc["cpu"].append("-pthread")
+        cc["gpu"].extend(["-Xcompiler", "-pthread"])
     workers = {}
     for mode, compiler in cc.items():
         cmd = [*compiler, src, "-o", root / mode]

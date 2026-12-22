@@ -55,8 +55,7 @@ __device__ inline Tick now() {
     asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(v));
     return v;
 }
-__global__ void lowerBodies(Image q, const Info *d, Module m, Header h, const Tick *refused=nullptr) {
-    U b=blockIdx.x;
+__device__ inline U lowerBody(U b, Image q, const Info *d, Module m, Header h, const Tick *refused) {
     __shared__ Tick failure;
     __shared__ Owner owner;
     if (!threadIdx.x) {
@@ -74,6 +73,10 @@ __global__ void lowerBodies(Image q, const Info *d, Module m, Header h, const Ti
         terminals(q,m,b,lanes,failure);
         m.times[b].end=now();
     }
+    return lanes;
+}
+__global__ void lowerBodies(Image q, const Info *d, Module m, Header h, const Tick *refused=nullptr) {
+    lowerBody(blockIdx.x,q,d,m,h,refused);
 }
 #endif
 } // namespace lir

@@ -110,6 +110,20 @@ struct Declarations {
         }
         return true;
     }
+    MIR_HD bool cursorShape(U cursor) const {
+        if (q.args(cursor).a!=4 || q.args(cursor).count!=2) return false;
+        U chars=field(cursor,1,"chars");
+        return size(cursor,0,"initial_len") && path(chars,47451,2) &&
+            lifetime(chars,binder(cursor,"Lifetime"));
+    }
+    MIR_HD bool tokenShape(U token, U kind) const {
+        return q.args(token).a==4 && q.args(token).count==2 &&
+            path(field(token,0,"kind"),kind) && size(token,1,"len");
+    }
+    MIR_HD bool baseShape(U base) const {
+        const Variant bases[]={{"Binary"},{"Octal"},{"Hexadecimal"},{"Decimal"}};
+        return variants(base,bases);
+    }
     // Return the offending declaration site, None for a missing item.
     MIR_HD U records(Record &r) const {
         U cursor=0, token=0, kind=0, literal=0, base=0;
@@ -127,16 +141,11 @@ struct Declarations {
         if (!(cursor && token && kind && literal && base)) return None;
         r={q.node(cursor).owner,q.node(token).owner,q.node(kind).owner,
            q.node(literal).owner,q.node(base).owner};
-        if (q.args(cursor).a!=4 || q.args(cursor).count!=2) return cursor;
-        U chars=field(cursor,1,"chars");
-        if (!size(cursor,0,"initial_len") || !path(chars,47451,2) ||
-            !lifetime(chars,binder(cursor,"Lifetime"))) return cursor;
-        if (q.args(token).a!=4 || q.args(token).count!=2 ||
-            !path(field(token,0,"kind"),r.kind) || !size(token,1,"len")) return token;
+        if (!cursorShape(cursor)) return cursor;
+        if (!tokenShape(token,r.kind)) return token;
         if (!kinds(kind,r.literal)) return kind;
         if (!literals(literal,r.base)) return literal;
-        const Variant bases[]={{"Binary"},{"Octal"},{"Hexadecimal"},{"Decimal"}};
-        return variants(base,bases) ? 0 : base;
+        return baseShape(base) ? 0 : base;
     }
 
     // Function children interleave parameter patterns and written types,

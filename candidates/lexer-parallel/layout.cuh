@@ -41,9 +41,9 @@ __device__ inline U inclusive(U value, U lane) {
     }
     return value;
 }
-__global__ void sizeBodies(Work w) {
+__device__ inline void sizeBody(Work w, U b) {
     __shared__ U totals[Threads/Warp], issue;
-    U b=blockIdx.x, tid=threadIdx.x;
+    U tid=threadIdx.x;
     if (w.out->error || !w.plan->live[b]) return;
     auto &r=w.reach[b];
     if (!tid) issue=None;
@@ -72,6 +72,7 @@ __global__ void sizeBodies(Work w) {
     }
     if (!tid) complete(w,b,start,issue);
 }
+__global__ void sizeBodies(Work w) { sizeBody(w,blockIdx.x); }
 #else
 inline void sizeBodies(Work w, U b) {
     auto &r=w.reach[b];
