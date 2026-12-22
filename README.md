@@ -69,6 +69,19 @@ The comparison ends at a typed control-flow graph. It covers named
 source reads and selected effects, leaving compiler-generated storage
 lifetimes and general destructor handling unverified.
 
+The [native typed compiler](candidates/lexer-native/README.md) carries
+the graph through instruction selection and ELF assembly on CUDA.
+[GX10 execution probes](hyp/evidence/E-d3614b8a-5114-43bc-a175-da399bc82f91.md)
+reached all nine local bodies under `unescape_char`, including two
+closures. A stock Rust caller using a private C entry point matched
+40 inputs before and after a source edit. CPU rustc still supplies
+types. Full library emission stops at `EOF_CHAR`. The worker produces
+no Rust metadata. From one typed upload through the final result,
+warm compilation took 3.31 ms versus 0.357 ms on one CPU core.
+The one-shot GPU worker took 301 ms in addition to the 58 ms host
+projection. Running 2,047 copies of the input set took 8.76 ms
+including process startup versus 0.98 ms with stock code.
+
 The [borrowed aggregate candidate](candidates/borrowed-aggregates/README.md)
 compiles all seven methods and the constant in the unchanged release
 `cursor.rs` module. [GX10 execution](hyp/evidence/E-23be38d7-9511-4598-b641-e8623df7249c.md)

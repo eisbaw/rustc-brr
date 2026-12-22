@@ -37,7 +37,15 @@ the linker. This path does not move frontend analysis onto the GPU.
 
 * Wrong ABI pin and mismatched sysroot must fail before dispatch.
   Default GPU6/7 libraries from the fork's own sysroot must still
-  trigger E0514 in the pristine consumer.
+  trigger E0514 in the pristine consumer. Two additional stock callers
+  each receive a single direct dependency. One invokes the Unicode
+  start predicate and the other invokes `first_token`. The latter
+  can find unicode-xid through the transitive dependency search path.
+  Each default rejection must name the intended crate in its own
+  E0514 diagnostic and leave no executable. The same callers must link
+  against the matched GPU archives and print `true` and `Ident 3`
+  respectively. The harness runs these checks outside timing rounds
+  and records them under `dependency_controls` in `results.json`.
 * Diagnostic builds capture each request under an exclusive file name.
   The driver receipt, actual archived bytes and reply must agree.
   Compare mono items and symbols with LLVM using the same instance policy

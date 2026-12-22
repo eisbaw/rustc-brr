@@ -124,6 +124,49 @@ def compile_pair(root, sources, mode):
     return row
 
 
+def dependency_controls(root, mode):
+    """Run after both library() calls. Only the tested crate is a direct dependency."""
+    require(mode in ("default", "gpu"), mode)
+    clients = {
+        XID: ("""fn main() {
+    println!("{}", unicode_xid::UnicodeXID::is_xid_start(std::hint::black_box('Ω')));
+}
+""", b"true\n"),
+        LEXER: ("""fn main() {
+    let token = rustc_lexer::first_token(std::hint::black_box("Ω0 foo"));
+    println!("{:?} {}", token.kind, token.len);
+}
+""", b"Ident 3\n"),
+    }
+    results = {}
+    for name, (source, expected) in clients.items():
+        folder = root / f"caller-{name}"
+        folder.mkdir()
+        src, binary = folder / "client.rs", folder / "client"
+        src.write_text(source)
+        archive = root / name / f"lib{name}.rlib"
+        cmd = [STOCK, src, "--edition=2021", "-O", "--error-format=json",
+               "--extern", f"{name}={archive}", "-o", binary]
+        if name == LEXER:
+            cmd.extend(["-L", f"dependency={root / XID}"])
+        error = "E0514" if mode == "default" else None
+        ns, log = invoke(folder, cmd, check.env_for(folder), error)
+        row = results[name] = dict(wall_ns=ns, source=sha(src.read_bytes()), archive=sha(archive.read_bytes()))
+        if error:
+            diagnostics = [d for d in map(json.loads, log.splitlines())
+                           if d.get("level") == "error" and d.get("code")]
+            require(not binary.exists() and diagnostics and all(
+                d["code"]["code"] == error and d["message"].startswith(f"found crate `{name}` ")
+                for d in diagnostics), (name, log[-2000:]))
+            row.update(error=error, message=diagnostics[0]["message"])
+        else:
+            run = subprocess.run([binary], check=True, capture_output=True, timeout=30)
+            (folder / "output").write_bytes(run.stdout)
+            require(run.stdout == expected, (name, run.stdout))
+            row.update(output=run.stdout.decode(), binary=sha(binary.read_bytes()))
+    return results
+
+
 def verify(root, name):
     folder = root / "capture" / name
     archive = folder / f"lib{name}.rlib"
@@ -198,6 +241,10 @@ def main():
                 require(row["gpu"][name][field] == results["capture"][name][field], (i, name, field))
         rounds.append(row)
         write(root / "timing.json", rounds)
+    results["dependency_controls"] = {
+        "default": dependency_controls(root / "default", "default"),
+        "gpu": dependency_controls(root / "0-gpu", "gpu"),
+    }
     results["medians_ns"] = {mode: {unit: median(r[mode][unit]["wall_ns"] for r in rounds[1:])
                                   for unit in (*SELECTED, "client")} |
                             dict(total=median(r[mode]["process_sum_ns"] for r in rounds[1:]),

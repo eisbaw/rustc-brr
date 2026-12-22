@@ -147,7 +147,10 @@ named locals by operation and binding. Stock uses copies for pattern
 tests, read-modify-write expressions, dereferences and captures that
 the device represents within larger instructions. Pattern tests are
 checked top down for their literal or variant identity, source place,
-projection, success and failure edges and arm results. Five post-output
+projection, success and failure edges and arm results. Six post-output
 corruptions exercise the comparison, including two distinct local
-definitions with equal discriminants. The caller inventory includes
-closure bodies passed as callbacks through external generic APIs.
+definitions with equal discriminants. The cleanup control redirects
+only the unwind edge of a local call to the same body's normal return
+PC. The verifier must reject this valid in-body destination because it
+does not resume unwinding. The caller inventory includes closure bodies
+passed as callbacks through external generic APIs.

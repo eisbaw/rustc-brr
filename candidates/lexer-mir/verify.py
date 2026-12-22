@@ -129,7 +129,7 @@ def check_call(q, op, ref, f):
     site = op.site
     target = ref["calls"].get(site)
     check(target and (op.crate, op.target) == target["target"], ("wrong call", site, target))
-    check(op.unwind == f.cleanup, ("call cleanup", site))
+    check(op.unwind == f.cleanup, ("wrong cleanup", site, op.unwind, f.cleanup))
     n = q.nodes[site]
     args = q.children(site)
     if q.text(n[7]) == "MethodCall" or (q.text(n[7]) == "Call" and not q.typed[site][5]):
@@ -154,6 +154,8 @@ def negative(q, bodies, ops, refs):
     res = {}
     for key, check_op, original, changed in [
         ("call", lambda x: check_call(q, x, refs[x.body], fs[x.body]), call, call._replace(target=other.target)),
+        ("cleanup", lambda x: check_call(q, x, refs[x.body], fs[x.body]),
+         call, call._replace(unwind=fs[call.body].ret)),
         ("branch", lambda x: check_branch(q, x), branch, branch._replace(other=branch.next)),
         ("identity", lambda x: check_identity(q, x), test, test._replace(target=sibling.target)),
     ]:
