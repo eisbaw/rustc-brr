@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - codex
 created_date: '2026-12-22T15:57:00Z'
-updated_date: '2026-12-22T22:16:00Z'
+updated_date: '2026-12-22T22:24:00Z'
 labels:
   - research
   - wave21
@@ -70,4 +70,6 @@ H-ec67a89b E-e852501e at 687064a1. GX10 emitted 74/74 and 80/80 bodies from orig
 H-d3e5c921 E-37dad0c1 f4b37a07. Warp delimiter matching on GX10 reduced the kernel from 136.032 to 6.208 us and recovered 8.94% of whole CUDA request latency in six alternating groups. Seven complete response comparisons matched. Warm CPU 529.863 us vs CUDA 1313.3745 us. Body compilation 483.488 us and block parsing 183.328 us lead remaining GPU costs. No Cargo speed claim.
 
 H-695f8d4c E-a31fd874 00a8d0da. Shared body staging recovered only 3.02% of whole CUDA latency. Six paired groups and complete 74/80/67 response comparisons passed. Separate clock measurements isolate the ordered walks in advance_token (1349567 cycles) and scan_escape (1176190). Both contain large match expressions with independent arms. GPU 1274.935 us vs matched CPU 542.1995 us, no Cargo metadata.
+
+H-f7f93b46 E-e4f4e8a3 d66cd886. Four warps overlapped inside advance_token and scan_escape, lowering 35 and 10 arms. Three same-SM traces per source confirmed common overlap and byte parity. Incompatible arm removed four affected exports. Complete GPU requests lost 2.96% vs shared staging, 1273.143 to 1311.0795 us. Body kernel rose to 479.872 us and scan_escape is now the longest walk. Keep the shared body worker as the faster measured control.
 <!-- SECTION:NOTES:END -->
