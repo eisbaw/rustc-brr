@@ -33,6 +33,15 @@ reject the full lexer before producing a Rust library. The
 [Cargo edit experiment](candidates/analysis-journey/README.md) records
 the failed builds and verifies the absence of partial artifacts.
 
+The [borrowed aggregate candidate](candidates/borrowed-aggregates/README.md)
+compiles all seven methods and the constant in the unchanged release
+`cursor.rs` module. [GX10 execution](hyp/evidence/E-23be38d7-9511-4598-b641-e8623df7249c.md)
+matched stock Rust through a private AArch64 adapter. The GPU lowered
+eight bodies concurrently with one active lane per body. Warm compilation
+from resolved input took 160 µs on CUDA and 3.5 µs on one CPU thread.
+This candidate rejects 66 of 74 bodies in the whole lexer, starting at
+`fmt`. It produces no Rust metadata.
+
 The [resolved declaration projection](candidates/resolved-declarations/README.md)
 retains the written syntax and competing declarations needed for all
 [234 observed method calls](hyp/evidence/E-e9b4269b-32b0-4226-9f13-cfe49a6ee2ed.md).

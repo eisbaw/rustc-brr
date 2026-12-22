@@ -3,10 +3,11 @@ id: TASK-085
 title: >-
   Audit the new resident compiler boundaries and quantify remaining full-lexer
   gaps
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T00:11:00Z'
-updated_date: '2026-12-22T00:48:00Z'
+updated_date: '2026-12-22T00:57:00Z'
 labels:
   - research
   - wave6
@@ -31,6 +32,12 @@ Consolidate review in this task. Audit deferred findings, GPU synchronization, b
 - [ ] #1 Demonstrate an incorrect native result, stale dependency, and forced hidden provider are detected. Fix verified defects. Recheck controls, documentation and timing commands. Record unsupported cases and retest changed Hyp claims.
 - [ ] #2 Run the unmodified lexer through each available boundary and account separately for body coverage, active definitions, stock importability and observed cost. Compare measured packing and startup on the critical path to the four-crate 10.12 ms replay budget as a bound. Link missing work and schedule limits to TASK-067 through TASK-069.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Use H-569a0d38 to check 256 bodies with alternating real imports and 257 refusal. Combine with E-3286aff6 failures, corrected E-b8c105bf guards, E-23be38d7 incorrect code mutation, and fresh full-lexer coverage and host-query checks. Quantify remaining costs at each boundary.
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 

@@ -451,3 +451,8 @@ analysis-rlib:
 [group('benchmarks')]
 analysis-client:
     python3 -Bu candidates/analysis-client/run.py
+
+# Compare native UTF-8 cursor compilation with stock Rust on GX10.
+[group('benchmarks')]
+borrowed-aggregates:
+    python3 -Bu candidates/borrowed-aggregates/run.py

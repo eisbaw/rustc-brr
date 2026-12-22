@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-22T00:11:00Z'
+updated_date: '2026-12-22T00:57:00Z'
 labels:
   - wave5
   - research
@@ -48,4 +48,6 @@ TASK-066 E-b350ea6b. Extend QIN1 projection for missing payloads and operand edg
 H-e0af221b falsified by E-87080ff9. Native QIN2 candidate implemented and tested on GX10. Eight inference roots accepted of 67 in rustc_lexer, 291 primitive facts matched. Full library blocked first at Cursor::new. Unsupported impl/owner shapes (44), signatures (11), explicit generic arguments (3), type (1). No importable rlib, no host fallback. Four successful reductions emitted AArch64 and executed against stock. Both controls faster. Rejected missing imports, bad type and loan plus explicit generic mismatch. ACs remain open for complete semantics, metadata and real journey.
 
 E-80cd4057 still rejects the complete library. Continue from the resolved cursor and stock import prerequisites. The full library also needs the remaining match, closure and generic families. Preserve both ACs.
+
+E-23be38d7 separate borrowed aggregate candidate accepts all seven cursor methods plus constant, first failure derived fmt. It needs a private adapter. Counts cannot be added to the earlier scalar paths. E-e0c7fb3a real Cargo control still fails. Next steps need joint lowering, derived and closure families, real layout, metadata and import.
 <!-- SECTION:NOTES:END -->

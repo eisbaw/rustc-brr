@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-22T00:11:00Z'
+updated_date: '2026-12-22T00:57:00Z'
 labels:
   - wave5
   - research
@@ -46,4 +46,6 @@ E-625f8dc0 measured the pinned lexer in the frozen compiler package with pristin
 GX10 E-bbcbe053 falsifies H-a476bd97. Typed HIR passed the local MIR and loan guards and covered all 2190 expression nodes in the auxiliary CFG. 2159 shared adjusted type observations agreed with stock. Only 13/67 roots accepted, first failure Cursor::nth_char. View, renamed struct and branching loan reductions executed, reordered fields and overlapping loans rejected. No full-lifetime analysis or stock-importable rlib. E-28bd659a additionally proves pinned dependencies and wrong sysroot rejection. Leave open.
 
 E-80cd4057 still rejects the complete library. The typed cursor path is a required subset. A complete library also needs genuine Rust layout and metadata. Preserve both ACs.
+
+E-23be38d7 separate borrowed aggregate candidate accepts all seven cursor methods plus constant, first failure derived fmt. It needs a private adapter. Counts cannot be added to the earlier scalar paths. E-e0c7fb3a real Cargo control still fails. Next steps need joint lowering, derived and closure families, real layout, metadata and import.
 <!-- SECTION:NOTES:END -->
