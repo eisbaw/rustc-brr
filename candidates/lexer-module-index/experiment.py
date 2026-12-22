@@ -34,10 +34,12 @@ def compile_source(
     labels=("scan", "index"),
     baseline_extra=12,
     check_baseline=None,
+    compiler=literals.compile_source,
+    original=ORIGINAL,
 ):
     control, candidate = labels
     digest = raw.sha((baseline / "gpu").read_bytes())
-    row = literals.compile_source(folder, case, output=output)
+    row = compiler(folder, case, output=output)
     pairs = []
     for group in range(6 if case == "original" else 1):
         times = {}
@@ -60,7 +62,7 @@ def compile_source(
         )
     row["pairs"] = pairs
     if case == "original":
-        raw.require(row["response"] == ORIGINAL, "original response drift")
+        raw.require(row["response"] == original, "original response drift")
         row["paired_savings"] = median(pair["saved"] for pair in pairs)
         row["paired_us"] = {
             label: median(p["times"][label]["median_ns"] for p in pairs) / 1000

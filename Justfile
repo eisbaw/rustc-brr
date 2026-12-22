@@ -1289,3 +1289,15 @@ lexer-string-callbacks: lexer-string-callbacks-worker
 [group('benchmarks')]
 lexer-owner-parity: lexer-string-callbacks-worker
     python3 -Bu candidates/lexer-owner-parity/experiment.py
+
+# Build CUDA delimiter searches and the unchanged CPU control on GX10.
+[group('benchmarks')]
+lexer-warp-delimiters-worker:
+    mkdir -p runs/lexer-warp-delimiters
+    g++ -x c++ -std=c++17 -O3 -Wall -Wextra -Werror candidates/lexer-warp-delimiters/worker.cu -o runs/lexer-warp-delimiters/cpu
+    PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-warp-delimiters/worker.cu -o runs/lexer-warp-delimiters/gpu
+
+# Compare complete resident requests and verify generated artifacts.
+[group('benchmarks')]
+lexer-warp-delimiters: lexer-string-callbacks-worker lexer-warp-delimiters-worker
+    python3 -Bu candidates/lexer-warp-delimiters/experiment.py

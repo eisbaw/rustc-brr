@@ -119,6 +119,9 @@ __global__ void depths(Arena *a) {
 __global__ void pairTiles(const Source *s, Arena *a) {
     View{*s, *a}.link(blockIdx.x * blockDim.x + threadIdx.x + 1, true);
 }
+#ifdef WARP_DELIMITERS
+#include "../lexer-warp-delimiters/pair.cuh"
+#endif
 DEVICE U warpSum(U x) {
     for (U d = 16; d; d /= 2)
         x += __shfl_down_sync(~0u, x, d);
@@ -185,7 +188,11 @@ struct Driver {
         compact<false>(a, n);
         if (indexed) {
             depths<<<blocks, WordBlock>>>(a);
+#ifdef WARP_DELIMITERS
+            pairWarps<<<blocks * 32, WordBlock>>>(src, a);
+#else
             pairTiles<<<blocks, WordBlock>>>(src, a);
+#endif
         } else
             visit<Pair><<<blocks, WordBlock>>>(src, a);
         checkpoint<<<1, 1>>>(a);
