@@ -38,11 +38,12 @@ case "${1:-lexer}" in
         just whole-worker program-linked-worker program-link-worker
         bash candidates/program-discovery/build.sh
         python3 -Bu candidates/program-discovery/run.py ;;
-    graph-replay)
+    graph-replay|lexer-session)
+        candidate=$1
         shift
         just whole-worker >runs/whole-build.log 2>&1 & whole=$!
         just graph-resident-worker >runs/resident-build.log 2>&1 & resident=$!
-        if [[ " $* " != *" --baseline-only "* ]]; then
+        if [[ $candidate == graph-replay && " $* " != *" --baseline-only "* ]]; then
             just graph-codegen-worker >runs/codegen-build.log 2>&1 & codegen=$!
         fi
         failed=0
@@ -51,7 +52,7 @@ case "${1:-lexer}" in
         done
         if (( failed )); then tail -n 40 runs/*-build.log; exit 1; fi
         bash candidates/program-discovery/build.sh
-        python3 -Bu candidates/graph-replay/run.py "$@" ;;
+        python3 -Bu "candidates/$candidate/run.py" "$@" ;;
     graph-journey)
         just whole-worker graph-resident-worker program-linked-worker program-link-worker
         if ! bash candidates/program-discovery/build.sh; then

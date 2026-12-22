@@ -65,6 +65,7 @@ def build_tools(g, root, report):
         lib,
         cc,
         g.p.FORK,
+        HERE.parent / "lexer-session/exchange.rs",
         *[HERE / f for f in ("server.rs", "client.rs", "Cargo.toml", "Cargo.lock")],
     ]
     report["native_tools"] = {

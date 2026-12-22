@@ -189,7 +189,12 @@ def bind(g, records, root, report, mode, srv, row):
             and row["reuploaded_bytes"] == 0,
             folder,
         )
-        records.stages(folder, row, pin["indexed"])
+        records.stages(
+            folder,
+            row,
+            pin["indexed"],
+            fused=getattr(srv, "native_env", {}).get("NATIVE_LEXER_SESSION") == "1",
+        )
         if pin["indexed"]:
             g.require(row["server_pid"] == srv.native_stats["server_pid"], folder)
         row.update(variant=key, worker_pid=srv.pid, service=srv.path.name)

@@ -12,6 +12,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, io, time::Duration};
 
+#[path = "../lexer-session/exchange.rs"]
+mod exchange;
+
 const XID: &str = "unicode_xid";
 const LEX: &str = "rustc_lexer";
 const BIAS: &str = "bench_input";
@@ -72,6 +75,11 @@ fn field(log: &str, prefix: &str, key: &str) -> String {
 
 fn connect(path: &str, pid: u32) -> UnixStream {
     let s = UnixStream::connect(path).unwrap();
+    verify_peer(&s, pid);
+    s
+}
+
+fn verify_peer(s: &UnixStream, pid: u32) {
     s.set_read_timeout(Some(Duration::from_secs(90))).unwrap();
     s.set_write_timeout(Some(Duration::from_secs(30))).unwrap();
     let mut cred: libc::ucred = unsafe { std::mem::zeroed() };
@@ -90,7 +98,6 @@ fn connect(path: &str, pid: u32) -> UnixStream {
         assert_eq!(cred.uid, libc::geteuid());
     }
     assert_eq!(cred.pid as u32, pid, "replaced server");
-    s
 }
 
 // Pass file descriptions, not descriptor numbers from another process.
@@ -329,6 +336,10 @@ impl Session {
         for (k, v) in extra.as_object().unwrap() {
             environment.insert(k.clone(), text(v).to_string());
         }
+        let session = extra
+            .get("RUSTC_GPU_LEXER_SESSION")
+            .is_some()
+            .then(|| exchange::Exchange::open(&mut environment));
         let mut request = vec![path(&env::current_dir().unwrap()).to_owned()];
         request.extend(environment.iter().map(|(k, v)| format!("{k}={v}")));
         request.push(String::new());
@@ -351,6 +362,9 @@ impl Session {
             std::thread::sleep(Duration::from_secs(30));
             panic!("cancellation not delivered");
         }
+        if let Some(exchange) = &session {
+            exchange.resume(&channel, pid, self);
+        }
         let mut status = Vec::new();
         channel.take(2).read_to_end(&mut status).unwrap();
         let elapsed = clock() - start;
@@ -358,9 +372,15 @@ impl Session {
             .unwrap()
             .replace(path(&self.stage), path(&self.dest));
         if status != [0] {
+            drop(session);
             eprint!("{err}");
             eprintln!("native {tag} failed {status:?}");
             std::process::exit(1)
+        }
+        if session.is_some() {
+            assert!(self.row["resumed_ns"].is_u64(), "missing session exchange");
+            self.row["session_start_ns"] = json!(start);
+            self.row["session_end_ns"] = json!(start + elapsed);
         }
         assert!(fs::read(outpath).unwrap().is_empty());
         self.row[tag] = json!({"pid":pid,"elapsed_ns":elapsed,"command":flags,"code":0});
@@ -368,7 +388,7 @@ impl Session {
             .as_array_mut()
             .unwrap()
             .push(json!({
-                "pid":pid,"tag":tag,"elapsed_ns":elapsed
+                "pid":pid,"tag":if session.is_some() {"session"} else {tag},"elapsed_ns":elapsed,"start_ns":start,"end_ns":start+elapsed
             }));
         err
     }
@@ -388,14 +408,47 @@ impl Session {
             .map(|s| checksum(&fs::read(self.source.with_file_name(s)).unwrap()))
             .collect();
         fs::write(&stamp, &key).unwrap();
-        self.invoke(
-            "project",
-            json!({
-                "RUSTC_GPU_SOURCE_ABI":self.cfg["pin"],"RUSTC_GPU_QUERY_IMPORT":XID,
-                "RUSTC_GPU_QUERY_INPUT":qin,"RUSTC_GPU_QUERY_DECLS":"1",
-                "RUSTC_GPU_QUERY_CANONICAL":"1","RUSTC_GPU_GRAPH_XID":"1"
-            }),
+        let mut encode = json!({
+            "RUSTC_GPU_LIBRARY":"resolved","RUSTC_GPU_SOURCE_RLIB":LEX,
+            "RUSTC_GPU_REQUIRE_SOURCE_RLIB":"1","RUSTC_GPU_SOURCE_ABI":self.cfg["pin"],
+            "RUSTC_GPU_BACKEND":object,"RUSTC_GPU_ITERATOR_INPUT":qin,
+            "RUSTC_GPU_ITERATOR":stamp,"RUSTC_GPU_INTERN":"1","RUSTC_GPU_EXPORT":"1",
+            "RUSTC_GPU_GRAPH_XID":"1"
+        });
+        let mut project = json!({
+            "RUSTC_GPU_QUERY_IMPORT":XID,"RUSTC_GPU_QUERY_DECLS":"1",
+            "RUSTC_GPU_QUERY_CANONICAL":"1"
+        });
+        match env::var("NATIVE_LEXER_SESSION").as_deref() {
+            Ok("1") => {
+                encode
+                    .as_object_mut()
+                    .unwrap()
+                    .append(project.as_object_mut().unwrap());
+                encode["RUSTC_GPU_LEXER_SESSION"] = json!("1");
+            }
+            Err(env::VarError::NotPresent) => {
+                project["RUSTC_GPU_SOURCE_ABI"] = self.cfg["pin"].clone();
+                project["RUSTC_GPU_QUERY_INPUT"] = json!(qin);
+                project["RUSTC_GPU_GRAPH_XID"] = json!("1");
+                self.invoke("project", project);
+                self.native_lexer();
+            }
+            _ => panic!("unsupported native session selector"),
+        }
+        let err = self.invoke("encode", encode);
+        assert_eq!(fs::read_to_string(stamp).unwrap(), key);
+        assert_eq!(hash(&qin), self.row["packet"]);
+        assert!(
+            err.contains("GPU LRM1 admitted=35 scalar=9 allocations=53 ")
+                && err.contains("phases=Initial,PostCleanup,Optimized required=0 promotions=0 ")
+                && err.contains("GPU LRM1 native_only=[22, 26, 40, 45, 49, 61, 62, 67, 68]")
         );
+        err
+    }
+
+    fn native_lexer(&mut self) {
+        let qin = self.folder.join("input.qin");
         assert_eq!(fs::read_dir(&self.stage).unwrap().count(), 0);
         let mut data = fs::read(&qin).unwrap();
         assert!(data.starts_with(b"QIN4"));
@@ -412,24 +465,6 @@ impl Session {
         self.row["accepted_ns"] = json!(clock());
         submit(&self.cfg, &self.folder, &mut self.row);
         self.row["finished_ns"] = json!(clock());
-        let err = self.invoke(
-            "encode",
-            json!({
-                "RUSTC_GPU_LIBRARY":"resolved","RUSTC_GPU_SOURCE_RLIB":LEX,
-                "RUSTC_GPU_REQUIRE_SOURCE_RLIB":"1","RUSTC_GPU_SOURCE_ABI":self.cfg["pin"],
-                "RUSTC_GPU_BACKEND":object,"RUSTC_GPU_ITERATOR_INPUT":qin,
-                "RUSTC_GPU_ITERATOR":stamp,"RUSTC_GPU_INTERN":"1","RUSTC_GPU_EXPORT":"1",
-                "RUSTC_GPU_GRAPH_XID":"1"
-            }),
-        );
-        assert_eq!(fs::read_to_string(stamp).unwrap(), key);
-        assert_eq!(hash(&qin), self.row["packet"]);
-        assert!(
-            err.contains("GPU LRM1 admitted=35 scalar=9 allocations=53 ")
-                && err.contains("phases=Initial,PostCleanup,Optimized required=0 promotions=0 ")
-                && err.contains("GPU LRM1 native_only=[22, 26, 40, 45, 49, 61, 62, 67, 68]")
-        );
-        err
     }
 
     fn binary(&mut self) -> String {

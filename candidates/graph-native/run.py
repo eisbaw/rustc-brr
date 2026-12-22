@@ -105,11 +105,14 @@ def sources(unit, rec, name):
     )
 
 
-def stages(folder, row, compiled):
+def stages(folder, row, compiled, *, fused=False):
     """Keep process loads distinct from fresh compiler sessions and probe execs."""
     starts = []
     servers = set()
     for name, expected in STAGES.items():
+        if name == g.LEX and fused:
+            require(compiled, "fused lexer requires the native driver")
+            expected = ["session"]
         rec = g.load(folder / (name + ".json"))
         unit = row["units"][name]
         require(("native" in rec) == compiled, (folder, name))

@@ -738,6 +738,18 @@ graph-journey:
 graph-replay *args:
     bash candidates/lexer-replay/restore.sh graph-replay "$@"
 
+# Compare guarded single-context and split lexer builds from a clean GX10 checkout.
+[group('benchmarks')]
+[positional-arguments]
+lexer-session *args:
+    bash candidates/lexer-replay/restore.sh lexer-session "$@"
+
+# Replay the indexed release control from an isolated b9b4747 checkout and cache.
+[group('benchmarks')]
+[positional-arguments]
+lexer-session-control checkout cache:
+    script="$PWD/candidates/lexer-session/indexed.py"; export LEXER_CACHE="$(realpath -e "$2")"; cd "$1" && python3 -Bu "$script"
+
 # Compare indexed Unicode tables against the serial GPU and CPU schedules on GX10.
 [group('benchmarks')]
 [positional-arguments]

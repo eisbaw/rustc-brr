@@ -38,11 +38,37 @@ def host_intervals(root, row):
         or sum(durations.values()) != phases[-1][1] - phases[0][1]
     ):
         raise ValueError(f"unexpected graph overlap or missing phase for {row['tag']}")
+    lib = units[lex]
+    if "session_start_ns" in lib:
+        # Client-side events, including the rendezvous in the middle.
+        # Do not charge the entire session (including GPU time) to encoding.
+        start, ready, resume, stop = (
+            lib[key]
+            for key in (
+                "session_start_ns",
+                "projected_ns",
+                "resumed_ns",
+                "session_end_ns",
+            )
+        )
+        if not (
+            start < ready <= lib["accepted_ns"] < lib["finished_ns"] <= resume < stop
+            and stop - start == lib["encode"]["elapsed_ns"]
+            and "project" not in lib
+        ):
+            raise ValueError(f"invalid fused session intervals for {row['tag']}")
+        lexer = dict(
+            lexer_projection_ns=ready - start,
+            lexer_encode_ns=stop - resume,
+            lexer_exchange_ns=resume - ready,
+        )
+    else:
+        lexer = dict(
+            lexer_projection_ns=lib["project"]["elapsed_ns"],
+            lexer_encode_ns=lib["encode"]["elapsed_ns"],
+        )
     return dict(
-        phases_ns=durations,
-        lexer_projection_ns=units[lex]["project"]["elapsed_ns"],
-        lexer_encode_ns=units[lex]["encode"]["elapsed_ns"],
-        worker_union_ns=row["service_union_us"] * 1000,
+        phases_ns=durations, worker_union_ns=row["service_union_us"] * 1000, **lexer
     )
 
 
