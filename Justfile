@@ -1126,3 +1126,8 @@ hir-reborrow:
 [group('benchmarks')]
 hir-fulfillment:
     python3 -Bu candidates/hir-fulfillment/run_selection.py
+
+# Check structural reference goals on CUDA and reconcile rustc lifetime effects.
+[group('benchmarks')]
+hir-outlives:
+    python3 -Bu candidates/hir-outlives/run_outlives.py

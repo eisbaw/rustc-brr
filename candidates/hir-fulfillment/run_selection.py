@@ -49,7 +49,7 @@ def redirect(src):
     )
 
 
-def selection(work, args, env, hir):
+def selection(work, args, env, hir, extend=None):
     path = "compiler/rustc_trait_selection"
     ex.check(
         not ex.control.output(
@@ -63,6 +63,8 @@ def selection(work, args, env, hir):
         + "\n"
         + (HERE / "device.rs").read_text()
     )
+    if extend:
+        extend(src / "device.rs")
     with (src / "lib.rs").open("a") as f:
         f.write("\npub mod device;\n")
     path = src / "solve/fulfill.rs"
@@ -125,13 +127,13 @@ def inject(src):
     )
 
 
-def compile_worker(work):
+def compile_worker(work, provider=selection):
     h.build(
         work,
         inject,
         grid_flags=("-DLIVE_PROOFS", "-DLIVE_GOALS", "-DLIVE_HIR", "-DLIVE_SELECTION"),
         driver_flags=("--cfg", "live_proofs", "--cfg", "live_hir"),
-        hir=lambda *a: h.hir_provider(*a, selection=selection),
+        hir=lambda *a: h.hir_provider(*a, selection=provider),
     )
 
 
