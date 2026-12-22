@@ -136,6 +136,7 @@ class Comparison:
     def tables(self, selected):
         return dict(
             targets=sorted((s, cr, f) for s, cr, f in self.data["targets"] if s in selected),
+            fields=sorted((s, field) for s, field in self.data["fields"] if s in selected),
             captures=sorted(self.capture(r) for r in self.data["captures"] if r[0] in native.BODIES),
             bindings=sorted((*r[:4], self.ty(r[4])) for r in self.data["bindings"] if r[0] in selected),
             adjustments=sorted((s, *r[:2], self.ty(r[2]), *r[3:])
@@ -186,9 +187,9 @@ def compare(d, data):
     for i in sorted(selected):
         n = q.nodes[i]
         kind = q.text(n[6])
-        if kind in ("Expr", "Pat"):
-            a, b = left.site(i), right.site(i)
-            require(a == b, (i, n[:2], kind, q.text(n[7]), a, b))
+        a, b = left.site(i), right.site(i)
+        require(a == b, (i, n[:2], kind, q.text(n[7]), a, b))
+        if a[0]:
             counted[kind] += 1
             counted["nonempty_args"] += int(bool(a[2]))
     expected, actual = left.tables(selected), right.tables(selected)

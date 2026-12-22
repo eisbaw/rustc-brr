@@ -50,6 +50,13 @@ entry suffix. Inspect the archive and trap the exact per-build entry
 and five other linked symbols. Exercise the slash sentinel edit, a
 visibility break, repair, fresh references and zero-request no-op.
 Challenge the staging checks with a previous native reply and a previous
-standalone rmeta, and force a forbidden host MIR query. Separate profiles
+standalone rmeta or embedded lib.rmeta, and force a forbidden host MIR query. Separate profiles
 check the original projection and object bytes. Runtime checks repeat
 71 cases 1,024 times on CPU 6. These are exploratory measurements.
+
+Run `nix-shell --run 'just lexer-audit'` to exercise the declaration
+and lifetime boundary and the dependency check. This uses the same
+locked Cargo workspace and explicit negative controls. The 27 native
+definitions are selected only from the typed source. Host encoding and
+archive checks, including validation of the embedded ELF metadata
+payload against the emitted rmeta, are charged to the Cargo build.

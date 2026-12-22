@@ -231,7 +231,7 @@ def build(root, config, mode, tag, *, target=None, shared=None, fault=None, stal
     physical = int((d / "worker.out").exists())
     row = dict(mode=mode, shared=bool(shared), wall_ns=wall_ns, exit=run.returncode, built=built,
                requests=physical, fault=fault, tag=tag, pin=config["dep"]["hash"])
-    require(physical == int("rustc_lexer" in sent and fault != "mir"), row)
+    require(physical == int("rustc_lexer" in sent and fault not in ("mir", "dependency")), row)
     entry = None
     if fault:
         require(not list(deps.glob("librustc_lexer-*")) and not (target / "release" / CLIENT).exists(),
@@ -304,11 +304,10 @@ def screen(root, config, shared, report):
     print(schedule, {k: median(g[k]["wall_ns"] for g in rows[1:]) / 1e6 for k in modes}, flush=True)
 
 
-def journey(root, config, report):
+def journey(root, config, report, seeds):
     # Reuse the same source path and target so Cargo itself chooses freshness.
     # A second pristine build from an empty target checks every changed state.
     rows = report["journey"] = {}
-    seeds = report["cold"][1]
     d = root / "attempts" / seeds["gpu"]["tag"]
     original = list(map(json.loads, (d / "run.out").read_text().splitlines()))
     require({r[0] for r in original} == set(range(35)) and
@@ -350,7 +349,8 @@ def journey(root, config, report):
     require(rows["edit-gpu"]["normalized"] == rows["repaired-gpu"]["normalized"], "repair")
     for fault, msg in (("mir", "forbidden host query mir_built"),
                        ("stale-native", "stale-native archive member differs"),
-                       ("stale-metadata", "stale-metadata differs")):
+                       ("stale-metadata", "stale-metadata differs"),
+                       ("stale-embedded", "stale-embedded metadata differs")):
         row = rows[fault] = build(root, config, "gpu", fault, changed={"unicode_xid"}, error=msg,
                                   fault=fault, stale=d)
         receipt = json.loads((root / "attempts" / fault / "receipt.json").read_text())
@@ -381,11 +381,18 @@ def main():
         require([r["nonce"] for r in detail["requests"]] ==
                 [group[mode]["receipt"]["nonce"] for group in report["shared"]], mode)
     report["trace"] = trace(root, report["cold"][1]["gpu"])
-    journey(root, config, report)
+    journey(root, config, report, report["cold"][1])
+    finish(root, report)
+
+
+def finish(root, report):
     receipts = [json.loads(p.read_bytes()) for p in (root / "attempts").glob("*/receipt.json")]
     nonces = [r["nonce"] for r in receipts if "nonce" in r]
     require(len(nonces) == len(set(nonces)), "reused worker nonce")
-    report.update(physical=len(nonces), published=sum(r["published"] for r in receipts))
+    samples = [json.loads(p.read_bytes()) for p in (root / "attempts").glob("*/sample.json")]
+    requests = {m: sum(r["requests"] for r in samples if r["mode"] == m) for m in ("cpu", "gpu")}
+    require(sum(requests.values()) == len(nonces), requests)
+    report.update(physical=len(nonces), requests=requests, published=sum(r["published"] for r in receipts))
     write(root / "results.json", report)
     print("verified", report["physical"], "requests", report["published"], "published")
 

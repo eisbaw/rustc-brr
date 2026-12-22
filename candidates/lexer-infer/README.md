@@ -49,3 +49,7 @@ The existing lexical loan and move checks and private abort-only
 calling convention still apply. The experiment times a single
 translation unit through a relocatable object. Whole-graph Cargo
 speed and quality require separate evidence.
+
+The warm typed worker control uses default QIN5. The randomized
+compiler-launch measurements use fast QIN5 and canonical QIN4. Three
+post-warmup groups include the complete fresh projection and cold worker.

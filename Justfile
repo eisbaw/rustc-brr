@@ -511,3 +511,8 @@ lexer-delivery:
 [group('benchmarks')]
 lexer-infer:
     python3 -Bu candidates/lexer-infer/run.py
+
+# Challenge typed lexer publication with invalid lifetimes and archive swaps.
+[group('benchmarks')]
+lexer-audit:
+    python3 -Bu candidates/lexer-delivery/audit.py

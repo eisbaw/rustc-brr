@@ -12,6 +12,7 @@ import sys
 import time
 
 CLOCK = time.monotonic_ns
+SWAPS = ("stale-native", "stale-metadata", "stale-embedded")
 # From rustc_lexer 0.1.0, Token through Base inclusive. The ordinal decoder
 # assumes this exact layout and no executable declarations in that span.
 DECLARATIONS = "f0659c5d686db8d37d2a30b9d4bbe1ffe9491eebce62231f9df3f9ab82f9154d"
@@ -69,7 +70,7 @@ def project(folder, config, args, receipt):
                  RUSTC_GPU_SOURCE_ABI=config["pin"], RUSTC_GPU_QUERY_JOINT="1",
                  RUSTC_GPU_QUERY_FAST="1")
     fault = config.get("fault")
-    if fault and fault not in ("stale-native", "stale-metadata"):
+    if fault in ("host", "mir", "loan", "thir", "mono"):
         extra["RUSTC_GPU_QUERY_FAULT"] = fault
     command(folder, receipt, "pack", [config["fork"], *flags, "--sysroot", config["sysroot"]], extra)
     require("RUSTC_GPU_QUERY_FAULT" not in extra, "provider fault did not reject request")
@@ -113,11 +114,25 @@ def bind_archive(folder, config, receipt, obj, native, rlib, rmeta):
     if config.get("fault") == "stale-metadata":
         old, = (Path(config["stale"]) / "stage").glob("lib*.rmeta")
         shutil.copyfile(old, rmeta)
-    command(folder, receipt, "archive", ["ar", "rcs", rlib, obj])
+    members = [obj]
+    if config.get("fault") == "stale-embedded":
+        old, = (Path(config["stale"]) / "stage").glob("lib*.rlib")
+        previous = command(folder, receipt, "previous", ["ar", "p", old, "lib.rmeta"])
+        replacement = folder / "lib.rmeta"
+        replacement.write_bytes(previous.stdout)
+        members.append(replacement)
+    command(folder, receipt, "archive", ["ar", "rcs", rlib, *members])
     member = command(folder, receipt, "extract", ["ar", "p", rlib, obj.name]).stdout
     require(member == native, "stale-native archive member differs from worker reply")
     require(rmeta.read_bytes() == metadata, "stale-metadata differs from adapter output")
-    require(config.get("fault") not in ("stale-native", "stale-metadata"),
+    # The pinned encoder packages the exact rmeta payload in an ELF section.
+    # Verify the member a consumer of the archive will actually read.
+    command(folder, receipt, "embedded", ["ar", "p", rlib, "lib.rmeta"])
+    payload = folder / "embedded.rmeta"
+    command(folder, receipt, "section", ["objcopy", "--dump-section", f".rmeta={payload}",
+                                         folder / "embedded.out", folder / "checked.o"])
+    require(payload.read_bytes() == metadata, "stale-embedded metadata differs from adapter output")
+    require(config.get("fault") not in SWAPS,
             "stale control did not change artifact")
 
 

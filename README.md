@@ -37,6 +37,35 @@ concurrent runs. CPU rustc supplied optimized MIR for these libraries.
 
 ## Performance candidates
 
+The earlier native compiler cuts have reached executable graphs in
+the real lexer. The table separates CUDA work from compiler launch
+and complete Cargo builds. None has demonstrated the 2× build target.
+
+| GX10 region | CPU comparison | CUDA | Scope |
+|---|---:|---:|---|
+| [Parallel typed escape compiler](hyp/evidence/E-be3eaed5-f0d2-45ba-91dd-428a9d6691fc.md) | 0.44 ms | 0.60 ms | Warm worker, nine definitions |
+| [Resolved escape compiler](hyp/evidence/E-94a62fdf-04a0-4fcb-ba01-dddea428a1f8.md) | 0.24 ms | 1.74 ms | Warm worker including inference, nine definitions |
+| [Resolved input through object](hyp/evidence/E-94a62fdf-04a0-4fcb-ba01-dddea428a1f8.md) | 34 ms | 335 ms | Fresh compiler and worker, private ABI |
+| [Typed token client](hyp/evidence/E-70bbf7f3-bc10-428e-9b06-689c505f8130.md) | 410 ms stock | 802 ms | Cold clean Cargo, 27 definitions |
+| [Same client with persistent context](hyp/evidence/E-70bbf7f3-bc10-428e-9b06-689c505f8130.md) | 405 ms stock | 539 ms | Clean Cargo excluding 203 ms GPU startup |
+
+The [earlier entry](candidates/lexer-infer/README.md) starts after
+resolution. CUDA performs bounded inference and closure capture for
+`unescape_char`. Its CPU comparison runs the same algorithm on one
+core. It rejects most other roots. The [typed route](candidates/lexer-packing/README.md)
+keeps inference on the host. A [faster export](hyp/evidence/E-0c8ba15a-8fc8-4f8d-b4bd-f9784814a0fa.md)
+reduced preparation from 30.0 to 24.3 ms. CPU rustc still spends about
+49 ms producing an input image from a fresh process.
+
+The [token client](candidates/lexer-delivery/README.md) imports
+`first_token` through stock rustc. Host code handles the Rust types,
+derives, ABI conversion, Unicode dependency, metadata and archive.
+In the persistent series the matching CPU compiler took 540 ms.
+The linked program took 19.8 ms versus 2.0 ms stock for 1,024 passes
+over 71 inputs. This separate client excludes `tokenize` and the
+rest of the full library API. The frozen workload above still needs
+the later MIR entry.
+
 The [resolved HIR experiment](candidates/query-input/README.md) exports all
 74 bodies of the frozen `rustc_lexer` before local type checking.
 Preparing the 493,691-byte image took a median 6.022 ms in the development

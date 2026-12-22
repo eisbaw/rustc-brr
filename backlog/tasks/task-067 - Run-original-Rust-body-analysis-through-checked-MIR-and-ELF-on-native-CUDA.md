@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-22T00:57:00Z'
+updated_date: '2026-12-22T02:42:00Z'
 labels:
   - wave5
   - research
@@ -50,4 +50,6 @@ H-e0af221b falsified by E-87080ff9. Native QIN2 candidate implemented and tested
 E-80cd4057 still rejects the complete library. Continue from the resolved cursor and stock import prerequisites. The full library also needs the remaining match, closure and generic families. Preserve both ACs.
 
 E-23be38d7 separate borrowed aggregate candidate accepts all seven cursor methods plus constant, first failure derived fmt. It needs a private adapter. Counts cannot be added to the earlier scalar paths. E-e0c7fb3a real Cargo control still fails. Next steps need joint lowering, derived and closure families, real layout, metadata and import.
+
+E-94a62fdf confirms declaration-only inference and device lowering through ELF on the unescape_char graph, including both closures. Nine definitions. No stock-compatible archive yet. A full input still fails first at owner 9. Do not combine with typed coverage.
 <!-- SECTION:NOTES:END -->

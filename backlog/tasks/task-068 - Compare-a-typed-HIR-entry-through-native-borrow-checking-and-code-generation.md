@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-22T00:57:00Z'
+updated_date: '2026-12-22T02:42:00Z'
 labels:
   - wave5
   - research
@@ -48,4 +48,6 @@ GX10 E-bbcbe053 falsifies H-a476bd97. Typed HIR passed the local MIR and loan gu
 E-80cd4057 still rejects the complete library. The typed cursor path is a required subset. A complete library also needs genuine Rust layout and metadata. Preserve both ACs.
 
 E-23be38d7 separate borrowed aggregate candidate accepts all seven cursor methods plus constant, first failure derived fmt. It needs a private adapter. Counts cannot be added to the earlier scalar paths. E-e0c7fb3a real Cargo control still fails. Next steps need joint lowering, derived and closure families, real layout, metadata and import.
+
+E-5e2c1d66 and E-70bbf7f3 cover typed first_token with 27 definitions under stock Cargo through a dedicated host ABI and metadata adapter. The whole library, tokenize and loan equivalence remain open. E-0c8ba15a typed packing still costs 24.3 ms.
 <!-- SECTION:NOTES:END -->

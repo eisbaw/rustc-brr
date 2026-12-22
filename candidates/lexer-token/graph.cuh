@@ -1,5 +1,5 @@
 #pragma once
-#include "../lexer-parallel/index.cuh"
+#include "declarations.cuh"
 
 namespace token {
 using namespace native;
@@ -11,10 +11,6 @@ struct Delivery {
     U low, high;
     char svh[96], entry[sizeof("gpu_first_token_")+32];
 };
-// Within this compiler profile, values are arrays of up to seven words.
-// Rust ABI does not prescribe this representation. It is also the wire
-// layout used by the private caller for the top-level Token result.
-struct Record { U cursor, token, kind, literal, base; };
 struct Import { U pc, instruction; };
 struct Metadata {
     Record record;
@@ -34,6 +30,7 @@ struct Context : parallel::Context {
         }
         return false;
     }
+    // The private caller also uses this seven-word Token representation.
     MIR_HD U width(Type t) const {
         Types types{q};
         if (t.tag==9) return types.string(t) ? 2 : 1;
@@ -52,35 +49,51 @@ struct Context : parallel::Context {
 
     // Resolve local declaration identities in the input, including a
     // literal char constant used by both value and pattern lowering.
-    MIR_HD bool declarations() const {
+    MIR_HD void declarations(U start) const {
         auto &r=meta->record;
-        for (U j=0; j<q.l.owners; ++j) {
-            auto owner=q.owner(j);
-            if (!q.kind(owner.base,"Item")) continue;
-            auto name=q.text(q.node(owner.base).name);
-            if (equal(name,"Cursor")) r.cursor=owner.def;
-            if (equal(name,"Token")) r.token=owner.def;
-            if (equal(name,"TokenKind")) r.kind=owner.def;
-            if (equal(name,"LiteralKind")) r.literal=owner.def;
-            if (equal(name,"Base")) r.base=owner.def;
+        using D=Declarations;
+        D check{q};
+        U bad=check.records(r);
+        if (bad==None) { fail(95); return; }
+        if (bad) { fail(95,bad,q.node(bad).owner); return; }
+        U sentinel=None, methods=0;
+        for (U j=0; j<q.l.bodies; ++j) {
+            auto f=q.body(j);
+            if (f.root!=f.def) continue;
+            auto name=q.text(q.node(f.item).name);
+            if (equal(name,"EOF_CHAR")) {
+                if (sentinel!=None) { fail(95,f.item,f.def); return; }
+                sentinel=j;
+            } else if (equal(name,"first_token")) {
+                if (j!=start || !check.entry(f,r)) { fail(95,f.item,f.def); return; }
+            } else {
+                D::Method role;
+                if (equal(name,"new")) role=f.params==1 ? D::CursorNew : D::TokenNew;
+                else if (equal(name,"chars")) role=D::CharsMethod;
+                else if (equal(name,"advance_token")) role=D::Advance;
+                else continue;
+                if ((methods&role) || !check.method(f,r,role)) { fail(95,f.item,f.def); return; }
+                methods|=role;
+            }
         }
-        if (!(r.cursor && r.token && r.kind && r.literal && r.base)) return false;
-        U b=named("EOF_CHAR");
-        if (b==None) return false;
-        auto f=q.body(b);
-        if (!equal(q.text(f.kind),"Const") || type(f.value).tag!=2) return false;
+        if (sentinel==None || methods!=(D::CursorNew|D::TokenNew|D::CharsMethod|D::Advance)) {
+            fail(95); return;
+        }
+        auto f=q.body(sentinel);
         auto init=m.code[middle(f.value)];
-        if (init.op!=Literal || init.extra!=2 || init.b) return false;
+        if (!equal(q.text(f.kind),"Const") || type(f.value).tag!=2 ||
+            init.op!=Literal || init.extra!=2 || init.b) { fail(95,f.item,f.def); return; }
         meta->constant=f.def;
         meta->scalar=init.a;
-        return true;
     }
     // A compact work queue per whole compilation. Collection has already
     // identified each call site, so no rescanning the local CFG here.
     MIR_HD void discover(bool all, bool omit, const Delivery &pin) const {
-        if (!pinnedCore() || !pinnedXid(pin) || !declarations()) { fail(95); return; }
+        if (!pinnedCore() || !pinnedXid(pin)) { fail(95); return; }
         U start=named("first_token");
         if (start==None) { fail(404); return; }
+        declarations(start);
+        if (out->error) return;
         auto f=q.body(start);
         if (f.params!=1 || !Types{q}.string(type(paramSite(q,f,0))) || words(f.value)!=7) {
             fail(95,f.item,f.def); return;
@@ -115,6 +128,13 @@ struct Context : parallel::Context {
             auto body=q.body(plan->index[j]);
             if (body.def!=body.root || body.params>2) {
                 fail(95,body.item,body.def); return;
+            }
+            if (q.kind(body.item,"ImplItem") && !equal(q.text(q.node(body.item).name),"new")) {
+                Declarations check{q};
+                U impl=q.node(body.item).parent;
+                if (check.path(q.node(impl).aux,meta->record.cursor) && !check.receiver(body)) {
+                    fail(95,body.item,body.def); return;
+                }
             }
         }
     }
