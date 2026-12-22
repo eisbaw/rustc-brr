@@ -964,3 +964,25 @@ screens cannot establish a suite win.
   in compiler memory, query tripwires and a stock import before claiming
   publication. Never use pristine MIR or an existing application artifact
   as a compiler input.
+
+### Cold service and original lexer exports
+
+* Timestamp service launch, readiness, Cargo launch and Cargo exit on the
+  same monotonic clock. For a cold trial start with an empty target,
+  fresh process and empty discovery directory. Charge the interval from
+  the first launch to Cargo exit once. Report shutdown, queued time,
+  reservation and observed memory separately. Match discovery and
+  concurrency on CPU, retaining eight CPU jobs and the previous GPU and
+  serialized controls. Save raw paired trials and profile actual CUDA
+  overlap separately. Reject a bad slot, a stale ELF or a leaked process.
+  The 140 ms screen covers only the generated eight-bin application.
+* Inspect standalone metadata for stock type checks. Test execution from
+  an isolated combined library. Check the original required constants,
+  promotions, mentioned items and MIR phase transitions. Removing a
+  required body must be detected. Reconcile all original client instances
+  including parent substitutions. Preserve failed admissions for review.
+* Repeat the real package from a clean checkout with pinned stage 1 tools.
+  Require both entry policies, stock and disabled controls, zero requests
+  for no-op, a client edit, a broken dependency API and a repair matching
+  fresh edited builds. Screen with three pairs, then confirm promising
+  results with the PRD protocol including the runtime bound.
