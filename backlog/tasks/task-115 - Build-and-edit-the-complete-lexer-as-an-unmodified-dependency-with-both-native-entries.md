@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-22T03:40:00Z'
-updated_date: '2026-12-22T05:19:00Z'
+updated_date: '2026-12-22T06:17:00Z'
 labels:
   - research
   - wave10
@@ -41,4 +41,6 @@ Use candidates/lexer-library to connect TASK-112 and TASK-113 through the mechan
 Use E-54505087 full/link and full/metadata inventory and raw row dumps separately. 384 original versus 119 projected definitions, 35 optimized MIR, one trivial const, 53 reachable allocations in combined, no full generic symbol exports, nine concrete. Retain the IPB1 stale-packet control including same-scope replay. Resolve remaining projection, dependency ABI and unwind differences explicitly.
 
 GX10 paired release fork e138e26be. E-fe68533e, E-511213e7, E-64bfd706 and E-86063bba verify two policies, standalone/combined publication, frozen Cargo and new generic consumers, MIR removal refusal, panic and drop checks, probes, edit, break, repair, no-op and recovery. GPU emits 37 ABI entries for 71 functions. Just one eligible unit. Best completed steady GPU service 1.509x, program 2.072x stock time, matched CPU build 1.574x. Both gates miss. Original parity is open. E-fda72271 found 34 missing client mono rows and 142 unpaired switches. Host produces 4 forwarding MIR bodies, 1 trivial constant, no reachable allocations in that representation instead of original 35 MIR and 53 allocations. TASK-073 remains ineligible until original coverage and delivery tasks pass.
+
+Independent clean GX10 clone 2a7a8705bc, E-752b458f. Both upstream entry policies reached real stock callers, visibility error E0603, recovery, edited clean reference and no-op through the restricted launcher. No full coverage credit. E-0a5c1a13 shows four CPU forwarding bodies and 31 original bodies absent from the archive, E-ba4b4836 still lacks complete place and loan mapping. TASK-073 admission remains closed.
 <!-- SECTION:NOTES:END -->

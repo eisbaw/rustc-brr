@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-22T05:53:00Z'
+updated_date: '2026-12-22T06:17:00Z'
 labels:
   - wave5
   - research
@@ -58,4 +58,6 @@ TASK-103 E-3be23011 supports device inference through tokenize, 29 defs and sent
 E-ea7f4eba, E-fe68533e, E-511213e7, E-64bfd706 and E-86063bba. All 74 owners in a single resolved region after CPU expansion, resolution and external inventory. Root inference and parallel body lowering, selection and encoding, one terminal ELF. CPU supplies four forwarding MIR records, metadata, caller and link. All 71 private bodies reachable, original resolved inputs and CPU schedule checked. E-fda72271 falsifies exact instance parity. Stock emits 34 optimized downstream lexer rows across two callers vs zero via erased ABI. 142 switches still lack per-outcome checks. E0499/E0502 agree, direct loans only. AC1 remains open.
 
 TASK-119 E-ba4b4836 maps all 623 switch outcomes per phase. 310 loan origins and 417 calls agree by owner/span/mode, including multiplicity. Individual place identity, unpaired statements, exact generic instance parity remain open.
+
+Independent clean GX10 clone 2a7a8705bc, E-752b458f. Both upstream entry policies reached real stock callers, visibility error E0603, recovery, edited clean reference and no-op through the restricted launcher. No full coverage credit. E-0a5c1a13 shows four CPU forwarding bodies and 31 original bodies absent from the archive, E-ba4b4836 still lacks complete place and loan mapping. TASK-073 admission remains closed.
 <!-- SECTION:NOTES:END -->

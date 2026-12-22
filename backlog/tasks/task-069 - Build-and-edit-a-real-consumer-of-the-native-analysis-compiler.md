@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-22T05:19:00Z'
+updated_date: '2026-12-22T06:17:00Z'
 labels:
   - wave5
   - research
@@ -64,4 +64,6 @@ E-837e1995 unchanged compiler package now executes GPU-generated tokenize under 
 E-098b6365: the real Cargo workflow handles the tested tokenizer API from resolved Rust with changes and repair. Host adapter remains required and this does not meet full original metadata, API and language obligations.
 
 E-fe68533e, E-511213e7, E-64bfd706. Both full-library Cargo entries pass in fresh targets including pristine caller, edit, visibility failure E0603, repair, fresh no-op, compiler pin, crossed reply, host typeck refusal and recovery. Cold release 0.430x/0.428x resolved/typed GPU. Warm service 1.509x/1.493x vs matched CPU 1.574x/1.507x. No GPU placement win. Neither meets the program-time gate. Leave AC1 pending the clean-checkout replay after upstream parity on TASK-067 and TASK-068. No TASK-073 admission.
+
+Independent clean GX10 clone 2a7a8705bc, E-752b458f. Both upstream entry policies reached real stock callers, visibility error E0603, recovery, edited clean reference and no-op through the restricted launcher. No full coverage credit. E-0a5c1a13 shows four CPU forwarding bodies and 31 original bodies absent from the archive, E-ba4b4836 still lacks complete place and loan mapping. TASK-073 admission remains closed.
 <!-- SECTION:NOTES:END -->
