@@ -202,16 +202,55 @@ fn sources(source: &Path, name: &str) -> Value {
         .collect::<BTreeMap<_, _>>())
 }
 
+// Attempts retain their receipts as evidence. Only the generation committed
+// beside the Cargo output may authorize an import, even for identical bytes.
+fn generation(product: &Path) -> PathBuf {
+    let name = product.file_name().unwrap().to_str().unwrap();
+    product.with_file_name(format!(".{name}.native-generation"))
+}
+
 fn selected(folder: &Path, cfg: &Value, args: &[String], name: &str, import: bool) -> Value {
-    let rec = load(&folder.join(format!("{name}.json")));
-    assert_eq!(rec["graph_id"], cfg["graph_id"], "crossed producer receipt");
-    assert_eq!(rec["attempt"], path(folder), "crossed attempt");
+    let file = format!("{name}.json");
+    let parent = &cfg["inherit"][name];
+    let (origin, graph_id) = if parent.is_null() {
+        (folder.to_owned(), &cfg["graph_id"])
+    } else {
+        assert!(!folder.join(&file).exists(), "unexpected recompile");
+        let tag = text(&parent["tag"]);
+        let origin = folder.parent().unwrap().join(tag);
+        assert_eq!(origin.file_name().unwrap(), tag);
+        let old = load(&origin.join("config.json"));
+        assert_eq!(old["graph_id"], parent["parent"], "wrong parent graph");
+        assert_ne!(old["graph_id"], cfg["graph_id"]);
+        for key in ["server", "deps", "policy", "socket", "fork"] {
+            assert_eq!(old[key], cfg[key], "wrong graph lineage: {key}");
+        }
+        (origin, &parent["parent"])
+    };
+    let raw = fs::read(origin.join(file)).expect("missing current graph receipt");
+    let digest = sha(&raw);
+    if !parent.is_null() {
+        assert_eq!(parent["sha256"], digest, "changed parent receipt");
+    }
+    let rec: Value = serde_json::from_slice(&raw).unwrap();
+    assert_eq!(&rec["graph_id"], graph_id, "crossed producer receipt");
+    assert_eq!(rec["attempt"], path(&origin), "crossed attempt");
     assert_eq!(
         rec["native"]["server_pid"],
         var("NATIVE_PID").parse::<u32>().unwrap()
     );
     let lib = Path::new(text(&rec["path"]));
     assert_eq!(lib.parent().unwrap(), Path::new(text(&cfg["deps"])));
+    let mut stamp = File::open(generation(lib)).expect("missing native generation");
+    stamp
+        .try_lock_shared()
+        .expect("native publication in progress");
+    let mut current = String::new();
+    stamp.read_to_string(&mut current).unwrap();
+    assert_eq!(
+        digest, current,
+        "incomplete or superseded native publication"
+    );
     if import {
         let dep = if name == XID {
             lib.with_extension("rmeta")
@@ -559,7 +598,6 @@ impl Session {
         let mut moves = vec![];
         for file in files {
             let dest = self.dest.join(file.file_name().unwrap());
-            assert!(!dest.exists(), "requires fresh Cargo outputs");
             artifacts[path(&dest)] = json!(hash(&file));
             moves.push((file, dest));
         }
@@ -568,11 +606,45 @@ impl Session {
         let file = self.folder.join(format!("{name}.json"));
         let pending = self.folder.join(format!("{name}.pending"));
         assert!(!file.exists());
-        for (file, dest) in &moves {
+        let marker = generation(&moves.last().unwrap().1);
+        if !marker.exists() {
+            assert!(
+                moves.iter().all(|(_, p)| !p.exists()),
+                "unowned Cargo outputs"
+            );
+        }
+        let mut stamp = File::options()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(marker)
+            .unwrap();
+        stamp.try_lock().expect("concurrent native publication");
+        // A killed writer releases the lock, leaving an invalid generation.
+        // Withdraw old linker inputs before replacing dependency information.
+        // A retry can replace these exact paths without cleaning its target.
+        stamp.set_len(0).unwrap();
+        for (_, dest) in moves.iter().rev() {
+            if let Err(e) = fs::remove_file(dest) {
+                assert_eq!(e.kind(), io::ErrorKind::NotFound, "withdraw {dest:?}: {e}");
+            }
+        }
+        for (index, (file, dest)) in moves.iter().enumerate() {
             fs::rename(file, dest).unwrap();
+            if index == 0 && env::var("NATIVE_INTERRUPT").as_deref() == Ok(name.as_str()) {
+                fs::write(
+                    self.folder.join("publishing"),
+                    std::process::id().to_string(),
+                )
+                .unwrap();
+                std::thread::sleep(Duration::from_secs(30));
+                panic!("publication interruption not delivered");
+            }
         }
         self.row["end_ns"] = json!(clock());
-        fs::write(&pending, serde_json::to_vec(&self.row).unwrap()).unwrap();
+        let raw = serde_json::to_vec(&self.row).unwrap();
+        fs::write(&pending, &raw).unwrap();
+        stamp.write_all(sha(&raw).as_bytes()).unwrap();
         fs::rename(pending, file).unwrap();
     }
 }

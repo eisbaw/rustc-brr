@@ -1,0 +1,200 @@
+"""Bind a schedule to the actual compiler, process and request stream."""
+
+from contextlib import contextmanager
+from pathlib import Path
+import re
+
+HERE = Path(__file__).resolve().parent
+BASE = HERE.parent
+RUNS = BASE.parent / "runs"
+
+
+def pins(g, d, modes, native_tools):
+    version = g.c.worker_sources()
+    digest = g.p.wrapper.digest
+    g.require(g.c.output(d.DRIVER, "--version") == version, "discovery build")
+    result = dict(
+        native=version,
+        driver=digest(d.DRIVER),
+        host={f: digest(Path(f)) for f in native_tools},
+        runtime=[
+            g.runtime["identity"](Path(f)) for f in g.link["runtime"](g.p).values()
+        ],
+        backend=g.worker.identity(),
+        variants={},
+    )
+    g.require(
+        all(result["host"][f] == v["sha256"] for f, v in native_tools.items()),
+        "host changed",
+    )
+    for mode in modes:
+        if mode.startswith("stock") or mode.endswith("-cache"):
+            continue
+        dev, kind = mode.split("-")
+        codegen = kind == "codegen"
+        path = RUNS / ("graph-codegen" if codegen else "graph-resident")
+        client = path / "client" if codegen else g.worker.CLIENT
+        revision = (
+            g.worker.sha(f"graph-codegen/{version}".encode()) if codegen else version
+        )
+        manifest = (path / "workers.sha256").read_text().splitlines()
+        for exe in (path / dev, client):
+            sha = digest(exe)
+            g.require(g.c.output(exe, "--version") == revision, exe)
+            if exe.parent == path:
+                g.require(f"{sha}  {exe.name}" in manifest, exe)
+        flags = ["GPU_COMPILER_PROGRAM", "GPU_COMPILER_PIE", "GPU_GRAPH_XID"]
+        if codegen:
+            flags.extend(["GPU7_HOT", "GPU7_NATIVE_QUALITY", "GPU_GRAPH_CODEGEN"])
+        build = BASE / ("graph-codegen" if codegen else "compiler-program") / "build.sh"
+        result["variants"][mode] = dict(
+            version=revision,
+            dev=dev,
+            indexed=kind != "prior",
+            codegen=codegen,
+            worker=str(path / dev),
+            sha256=digest(path / dev),
+            client=str(client),
+            client_sha256=digest(client),
+            flags=flags,
+            build_sha256=digest(build),
+            wrapper="graph-native" if kind != "prior" else "graph-resident",
+            large=codegen,
+            ssa_mask=31,
+            pie=2,
+        )
+    return result
+
+
+def verify(g, srv, pin):
+    srv.check_identity()
+    maps = Path(f"/proc/{srv.pid}/maps").read_text()
+    env = Path(f"/proc/{srv.pid}/environ").read_bytes().split(b"\0")
+    g.require(
+        str(srv.executable) == pin["worker"]
+        and srv.digest == pin["sha256"]
+        and srv.version == pin["version"]
+        and str(getattr(srv, "client", g.worker.CLIENT)) == pin["client"]
+        and (b"GPU_PARALLEL_TABLES=1" in env) == pin["indexed"]
+        and (b"GPU_WHOLE_LARGE=1" in env) == pin["large"]
+        and hasattr(srv, "native_stats") == pin["indexed"]
+        and bool(re.search("libcuda|libnvidia|/dev/nvidia", maps, re.I))
+        == (pin["dev"] == "gpu"),
+        ("incorrect live variant", srv.pid, pin),
+    )
+
+
+@contextmanager
+def worker(g, native, parallel, root, report, mode, label, width, trace=False):
+    if mode.startswith("stock"):
+        yield None
+        return
+    key = mode.removesuffix("-cache")
+    pin = report["tools"]["variants"][key]
+    srv = g.worker.Service(
+        root / label,
+        slots=2 if width == 1 else 4,
+        large=pin["large"],
+        executable=pin["worker"],
+        warm=True,
+        trace=trace,
+        experiment_version=pin["version"],
+    )
+    srv.client = Path(pin["client"])
+    srv.pie = True
+    srv.settings.update(
+        LPB_ATTEMPTS=str(root / "attempts"), LEXER_LOCKED="1", **report["runtime"]
+    )
+    if pin["indexed"]:
+        srv.settings["GPU_PARALLEL_TABLES"] = "1"
+    with (
+        native.service(g, root, report, label, pin["dev"], base=srv)
+        if pin["indexed"]
+        else srv
+    ):
+        ready = g.clock()
+        verify(g, srv, pin)
+        srv.replay = key
+        yield srv
+        verify(g, srv, pin)
+    lines = (srv.path / "stderr").read_text().splitlines()
+    markers = parallel.indexed_requests(
+        lines, srv.rows() if pin["indexed"] else [], pin["dev"]
+    )
+    report["services"][label] = dict(
+        mode=mode,
+        variant=key,
+        launch_ns=srv.start,
+        ready_ns=ready,
+        end_ns=g.clock(),
+        stats=srv.stats,
+        settings=srv.settings,
+        markers=markers,
+        command=srv.command,
+    )
+
+
+def reject_swaps(g, report, srv):
+    """Run on a live indexed trace, outside the timed builds."""
+    rejected = []
+    for mode in ("gpu-prior", "cpu-indexed", "gpu-codegen"):
+        pin = report["tools"]["variants"][mode]
+        if mode == "gpu-prior":
+            g.require(
+                pin["sha256"] == srv.digest, "control requires a shared executable"
+            )
+        try:
+            verify(g, srv, pin)
+        except RuntimeError as err:
+            if err.args[0][0] != "incorrect live variant":
+                raise
+            rejected.append(mode)
+        else:
+            raise RuntimeError(("accepted swapped variant", mode))
+    return rejected
+
+
+def source_files(g, row):
+    files = {}
+    for name, unit in row["units"].items():
+        src = Path(unit["source"])
+        included = [src]
+        if name == g.XID:
+            included.extend([src.with_name("tables.rs"), src.with_name("tests.rs")])
+        if name == g.LEX:
+            included.extend([src.with_name("cursor.rs"), src.with_name("unescape.rs")])
+        digests = {str(f): g.p.wrapper.digest(f) for f in included}
+        g.require(unit.get("sources", digests) == digests, row["tag"])
+        unit["sources"] = digests
+        files[name] = {Path(f).name: v for f, v in digests.items()}
+    return files
+
+
+def bind(g, records, root, report, mode, srv, row):
+    folder = records.artifacts(root, row)
+    if srv:
+        key = mode.removesuffix("-cache")
+        pin = report["tools"]["variants"][key]
+        cfg = g.load(folder / "config.json")
+        selectors = cfg["selectors"]
+        g.require(
+            srv.replay == key
+            and cfg["server"] == dict(pid=srv.pid, version=pin["version"])
+            and cfg["worker"] == selectors["GPU_WHOLE_SERVER"] == pin["worker"]
+            and selectors["GPU_WHOLE_DIGEST"] == pin["sha256"]
+            and selectors["RUSTC_GPU_BACKEND"] == pin["client"]
+            and int(selectors["GPU_SSA_MASK"]) == pin["ssa_mask"]
+            and cfg["graph_id"] == row["graph_id"]
+            and row["pie"] == pin["pie"]
+            and row["reuploaded_bytes"] == 0,
+            folder,
+        )
+        records.stages(folder, row, pin["indexed"])
+        if pin["indexed"]:
+            g.require(row["server_pid"] == srv.native_stats["server_pid"], folder)
+        row.update(variant=key, worker_pid=srv.pid, service=srv.path.name)
+    files = source_files(g, row)
+    g.require(
+        files == report.setdefault("original_sources", files),
+        ("source changed", folder),
+    )

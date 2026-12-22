@@ -29,12 +29,13 @@ def records(srv):
             JOIN CUPTI_ACTIVITY_KIND_RUNTIME r ON k.correlationId=r.correlationId
             JOIN StringIds s ON k.shortName=s.id ORDER BY r.start
         """).fetchall()
-        total, processes = db.execute(
-            "SELECT count(*), count(distinct globalPid) FROM CUPTI_ACTIVITY_KIND_KERNEL"
+        total, processes, pid = db.execute(
+            "SELECT count(*), count(distinct globalPid), min(globalPid) FROM CUPTI_ACTIVITY_KIND_KERNEL"
         ).fetchone()
     if (
         not rows
         or processes != 1
+        or ((pid >> 24) & 0xFFFFFF) != srv.pid
         or len(rows) != total
         or len({v[2] for v in rows}) != 1
         or len({v[-1] for v in rows}) != total
@@ -93,10 +94,16 @@ def bind(sample, launches):
     for n in sorted(jobs, key=lambda n: jobs[n]["begin"]):
         job = jobs[n]
         expected = KERNELS[job["unit"]].split()
-        if sample["mode"] == "indexed" and job["unit"] == "unicode_xid":
+        if (sample["mode"] == "indexed" or sample.get("indexed")) and job[
+            "unit"
+        ] == "unicode_xid":
             expected[2:4] = (
                 "countTiles prefixTiles indexTokens resolveIndexed lowerBodies lowerRows".split()
             )
+        if sample.get("codegen") and job["unit"] == "compiler":
+            expected.insert(0, "inlineGraph")
+        if sample.get("codegen") and job["unit"] == "rustc_lexer":
+            expected.insert(expected.index("sizeBodies"), "inlineCalls")
         if n in members:
             expected[2:4] = ["groupModules"] if n in groups else []
         queue = threads[job["tid"]]

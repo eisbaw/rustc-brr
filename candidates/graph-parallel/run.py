@@ -269,7 +269,42 @@ def verify_markers(item, exe, row):
     row["markers"] = observed
 
 
-def batch(root, config, ids, width, mode, label, srv, *, variants=None, fault=False):
+def indexed_requests(messages, requests, device):
+    physical = [r for r in requests if r["magic"] == "34435253"]
+    expected = {r["nonce"]: r["upload"] for r in physical}
+    require(len(expected) == len(physical) and 0 not in expected, "invalid table nonce")
+    lines = [line for line in messages if " tables bytes=" in line]
+    for line in lines:
+        marker = re.fullmatch(
+            device.upper()
+            + r" tables bytes=([1-9]\d*) scratch=([1-9]\d*) witness=0 nonce=(\d+)",
+            line,
+        )
+        require(marker is not None, line)
+        size, scratch, nonce = map(int, marker.groups())
+        tiles = (size + 255) // 256 if device == "gpu" else 0
+        require(
+            expected.pop(nonce, None) == 56 + 4 * ((size + 3) // 4)
+            and scratch == 16 * size + 4 + 8 * tiles,
+            line,
+        )
+    require(not expected, ("missing table requests", expected))
+    return lines
+
+
+def batch(
+    root,
+    config,
+    ids,
+    width,
+    mode,
+    label,
+    srv,
+    *,
+    variants=None,
+    fault=False,
+    discovery=None,
+):
     preparing = clock()
     if srv:
         require(
@@ -310,6 +345,13 @@ def batch(root, config, ids, width, mode, label, srv, *, variants=None, fault=Fa
             if srv
             else graph.p.cargo.delivery.build_env(target)
         )
+        if discovery:
+            env.update(
+                DISCOVERY_NEXT=env.get("RUSTC_WRAPPER", ""),
+                DISCOVERY_RUSTC=env["RUSTC"],
+                DISCOVERY_LOG=str(folder),
+                **discovery(i),
+            )
         items.append(
             SimpleNamespace(
                 id=ident,
@@ -352,12 +394,11 @@ def batch(root, config, ids, width, mode, label, srv, *, variants=None, fault=Fa
     by_nonce = {}
     if srv:
         req = srv.completed(base + width * 3 - int(fault))[base:]
-        if mode in ("indexed", "cpu-indexed"):
-            marker = "CPU" if mode == "cpu-indexed" else "GPU"
+        if srv.settings.get("GPU_PARALLEL_TABLES") == "1":
             messages = error.read_bytes()[offset:].decode().splitlines()
-            sample["indexed_requests"] = [
-                line for line in messages if line.startswith(marker + " tables bytes=")
-            ]
+            sample["indexed_requests"] = indexed_requests(
+                messages, req, "cpu" if mode.startswith("cpu") else "gpu"
+            )
             require(len(sample["indexed_requests"]) == width, (mode, label))
         by_nonce = {r["nonce"]: r for r in req}
         require(len(req) == len(by_nonce), "nonce collision")

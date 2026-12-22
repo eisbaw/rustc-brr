@@ -18,8 +18,9 @@ def wait_for(item, name):
     marker = item.folder / name
     stop = time.monotonic() + 30
     while time.monotonic() < stop:
+        fields = {"active": 2, "publishing": 1}.get(name)
         if marker.exists() and (
-            name != "active" or len(marker.read_text().split()) == 2
+            fields is None or len(marker.read_text().split()) == fields
         ):
             return marker
         if item.process.poll() is not None:
@@ -30,14 +31,25 @@ def wait_for(item, name):
     )
 
 
-def start(g, root, report, stack, srv, ident, tag, project, bias, **extra):
-    target = root / "targets" / tag
+def start(
+    g, root, report, stack, srv, ident, tag, project, bias, *, reuse=None, **extra
+):
+    target = root / "targets" / (reuse[0] if reuse else tag)
     folder = root / "attempts" / tag
     folder.mkdir()
-    g.require(not target.exists(), target)
-    env = g.environment(report, srv, folder, target, "resolved", 2, ident)
+    g.require(target.exists() == bool(reuse), target)
+    control = {}
+    if reuse:
+        from graph_control import close_graph, inherit_graph
+
+        _, parent, inherited = reuse
+        inherit_graph(srv, ident, parent, 3)  # Keep the lexer and Unicode.
+        stack.callback(close_graph, srv, ident)
+        control["inherit"] = inherited
+    else:
+        stack.enter_context(g.subject(srv, 2, ident))
+    env = g.environment(report, srv, folder, target, "resolved", 2, ident, **control)
     env.update(extra)
-    stack.enter_context(g.subject(srv, 2, ident))
     out = stack.enter_context((folder / "cargo.out").open("xb"))
     err = stack.enter_context((folder / "cargo.err").open("xb"))
     begin = g.clock()
@@ -135,16 +147,18 @@ def finish(g, srv, item, reason=None):
     return row
 
 
-def cancel(g, item):
+def cancel(g, item, *, publishing=False):
     import native
 
-    marker = wait_for(item, "active")
-    pid, child = map(int, marker.read_text().split())
+    marker = wait_for(item, "publishing" if publishing else "active")
+    pid, *children = map(int, marker.read_text().split())
     # Hold a pidfd before checking ownership. Never signal a recycled process.
     fd = os.pidfd_open(pid)
     try:
         g.require(
             Path(f"/proc/{pid}/exe").samefile(native.CLIENT)
+            and f"PPid:\t{item.process.pid}"
+            in Path(f"/proc/{pid}/status").read_text().splitlines()
             and f"GRAPH_ATTEMPT={item.folder}".encode()
             in Path(f"/proc/{pid}/environ").read_bytes().split(b"\0"),
             item.tag,
@@ -153,13 +167,154 @@ def cancel(g, item):
         g.require(select.select([fd], [], [], 5)[0], item.tag)
     finally:
         os.close(fd)
+    if publishing:
+        return dict(client=pid, phase="after dep-info rename")
+    (child,) = children
     # A compiler already running may finish in its private directory.
     # No child has permission through the protocol to publish to Cargo.
     stop = time.monotonic() + 10
     while Path(f"/proc/{child}").exists() and time.monotonic() < stop:
         time.sleep(0.001)
     g.require(not Path(f"/proc/{child}").exists(), child)
-    return dict(client=pid, session=child)
+    return dict(client=pid, session=child, phase="before publication")
+
+
+def publication(g, root, report, srv, ids):
+    """Interrupt a real edit, then retry with exactly the same Cargo target."""
+    import edits
+    import native
+    from graph_control import close_graph, inherit_graph
+
+    work = shutil.copytree(root / "project", root / "publication-project")
+    tag = "publication-prime"
+    target = root / "targets" / tag
+    origin = root / "attempts" / tag
+    parent = next(ids)
+    with g.subject(srv, 2, parent):
+        prime = g.build(
+            root, report, srv, tag, graph_id=parent, project=work, attached=True
+        )
+        digest = g.p.wrapper.digest
+        receipts = {
+            n: dict(tag=tag, parent=parent, sha256=digest(origin / (n + ".json")))
+            for n in (g.XID, g.LEX, g.BIAS)
+        }
+        keep = {n: receipts[n] for n in (g.XID, g.LEX)}
+        previous = g.load(origin / "bench_input.json")
+        lib = Path(previous["path"])
+        meta = lib.with_suffix(".rmeta")
+        (dep,) = [Path(p) for p in previous["artifacts"] if p.endswith(".d")]
+        stamp = lib.with_name("." + lib.name + ".native-generation")
+        g.require(stamp.read_text() == receipts[g.BIAS]["sha256"], stamp)
+        delta = g.g.corpus.edit(work, g.BIN, "public")
+        with ExitStack() as stack:
+            interrupted = start(
+                g,
+                root,
+                report,
+                stack,
+                srv,
+                next(ids),
+                "publication-stop",
+                work,
+                1 + delta,
+                reuse=(tag, parent, keep),
+                NATIVE_INTERRUPT=g.BIAS,
+            )
+            folder = interrupted.folder
+            wait_for(interrupted, "publishing")
+            stage = folder / "bench_input.stage"
+            g.require(
+                dep.is_file()
+                and not (stage / dep.name).exists()
+                and all(
+                    (stage / p.name).is_file() and not p.exists() for p in (lib, meta)
+                )
+                and not stamp.read_bytes(),
+                folder,
+            )
+            stop = cancel(g, interrupted, publishing=True)
+            stop["code"] = interrupted.process.wait(timeout=45)
+            err = (folder / "cargo.err").read_text()
+            g.require(
+                stop["code"]
+                and "SIGKILL" in err
+                and not (folder / "bench_input.json").exists()
+                and not (folder / "compiler.json").exists()
+                and not (folder / "program.err").exists()
+                and not lib.exists()
+                and not meta.exists()
+                and not stamp.read_bytes(),
+                (folder, err[-1500:]),
+            )
+        # A previous executable may still be hard-linked at Cargo's public path.
+        # It must be byte-for-byte the original and carry no new receipt.
+        exe = target / "release/compiler"
+        stop["previous_binary"] = digest(exe) if exe.exists() else None
+        g.require(stop["previous_binary"] in (None, prime["binary"]), stop)
+
+        # Replay the previous compiler invocation against the old, authentic
+        # receipts. Fail at the generation check before entering rustc_driver.
+        probe = root / "attempts/publication-probe"
+        probe.mkdir()
+        child = next(ids)
+        inherit_graph(srv, child, parent, 7)
+        try:
+            env = g.environment(
+                report, srv, probe, target, "resolved", 2, child, inherit=receipts
+            )
+            args = g.load(origin / "compiler.json")["args"]
+            rejected = subprocess.run(
+                [native.CLIENT, env["RUSTC"], *args],
+                cwd=work,
+                env=env,
+                capture_output=True,
+                timeout=30,
+            )
+            (probe / "client.err").write_bytes(rejected.stderr)
+            reason = "incomplete or superseded native publication"
+            g.require(
+                rejected.returncode
+                and reason.encode() in rejected.stderr
+                and not (probe / "program.err").exists()
+                and not (probe / "compiler.json").exists(),
+                rejected.stderr[-1500:],
+            )
+            stop["rejected"] = reason
+        finally:
+            close_graph(srv, child)
+
+        child = next(ids)
+        inherit_graph(srv, child, parent, 3)
+        try:
+            row, folder, base = edits.cargo(
+                g,
+                root,
+                report,
+                srv,
+                work,
+                target,
+                "publication-retry",
+                child,
+                keep,
+                {g.BIAS, g.BIN},
+            )
+            g.verify(row, srv, folder, target, base, 1 + delta, inherit=keep)
+            current = g.load(folder / "bench_input.json")
+            g.require(
+                Path(current["path"]) == lib
+                and stamp.read_text() == digest(folder / "bench_input.json")
+                and current["metadata"] != previous["metadata"]
+                and current["source_sha256"] != previous["source_sha256"]
+                and row["binary"] != prime["binary"]
+                and all(digest(Path(p)) == v for p, v in current["artifacts"].items()),
+                folder,
+            )
+            g.g.outputs(exe, delta)
+            row["import"] = edits.stock_client(g, target, folder, "public")
+        finally:
+            close_graph(srv, child)
+    return dict(target=str(target), prime=prime, interruption=stop, retry=row)
 
 
 def run(g, root, report, service):
@@ -291,6 +446,7 @@ def run(g, root, report, service):
             bias=9,
         )
         g.parity([rows["repair"], rows[b.tag]])
+        rows["publication"] = publication(g, root, report, srv, ids)
         rows["before_restart"] = dict(srv.native_stats)
     with service(g, root, report, "restarted", "gpu") as srv:
         g.require(server != srv.native_stats["server_pid"], "same driver")

@@ -3,10 +3,10 @@ id: TASK-173
 title: >-
   Replay the fastest admitted native compiler on clean, edited and concurrent
   Cargo builds
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-22T12:32:00Z'
-updated_date: '2026-12-22T12:59:00Z'
+updated_date: '2026-12-22T13:35:00Z'
 labels:
   - research
   - wave19
@@ -37,3 +37,9 @@ Use candidates/graph-replay. Repeat graph-journey in a clean checkout across the
 - [ ] #6 Bind each CPU and CUDA indexed-table marker to a unique request nonce during concurrent runs. Reject duplicated or missing markers even when the aggregate count equals the width. Retain the independent per-request trace check.
 - [ ] #7 Harden the native wrapper at publication. Interrupt between artifact renames, verify that an incomplete publication cannot be consumed, and exercise recovery in the same target directory with a previous successful build. Distinguish cancellation before publication from interruption during publication.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+H-5449770d F-8e3d89dc. Freeze primary indexed tables plus preloaded native driver. Separate arm adds TASK-172 call expansion, and previous unindexed Python dispatch is the independent baseline. Compare matched CPU for each arm, ordinary and cached discovery, stock, cold and steady, widths one and eight, with three measured steady rounds. Raw TASK-171 typing rejected all 74 bodies (E-78e7a5e1), keep that experiment open and exclude it from timed builds. Prior outcomes E-2751e319, E-8e546bd1, E-69883600.
+<!-- SECTION:NOTES:END -->

@@ -74,7 +74,7 @@ inline bool enabled() {
 inline TokenIndex storage(U *p, U n) { return {p, p + n, p + 2 * n, p + 3 * n + 1}; }
 #ifdef FLAT_SOURCE_CPU
 inline void compile_indexed(const U *raw, Token *tokens, Catalog &catalog, U *out, Status *status, U n,
-                            U *scratch) {
+                            U *scratch, Wide nonce) {
     auto index = storage(scratch, n);
     Rank next{};
     for (U i = 0; i < n; i++) {
@@ -94,7 +94,7 @@ inline void compile_indexed(const U *raw, Token *tokens, Catalog &catalog, U *ou
             for (U r = 0; r < count; r++)
                 lower_row(text, tokens, catalog, index, out, status, t, r, false);
         }
-    fprintf(stderr, "CPU tables bytes=%u scratch=%zu witness=0\n", n, (4 * n + 1) * sizeof(U));
+    fprintf(stderr, "CPU tables bytes=%u scratch=%zu witness=0 nonce=%llu\n", n, (4 * n + 1) * sizeof(U), (unsigned long long)nonce);
 }
 #else
 __device__ inline Rank warp_sum(Rank x) {
@@ -171,7 +171,7 @@ __global__ void lowerRows(const char *s, const Token *tokens, const Catalog *p, 
               (blockIdx.x % BlocksPerTable) * RowLanes + threadIdx.x, witness);
 }
 inline void enqueue(Arena &arena, const U *raw, Token *tokens, Catalog *catalog, U *out, Status *status,
-                    U n) {
+                    U n, Wide nonce) {
     auto stream = arena.stream;
     const auto *text = reinterpret_cast<const char *>(raw + 14);
     U count = (n + Tile - 1) / Tile;
@@ -191,8 +191,8 @@ inline void enqueue(Arena &arena, const U *raw, Token *tokens, Catalog *catalog,
     lowerRows<<<TableLimit * BlocksPerTable, RowLanes, 0, stream>>>(text, tokens, catalog, out, status, index,
                                                                     witness);
     CUDA(cudaGetLastError());
-    fprintf(stderr, "GPU tables bytes=%u scratch=%zu witness=%u\n", n,
-            (4 * n + 1) * sizeof(U) + count * sizeof(Rank), unsigned(witness));
+    fprintf(stderr, "GPU tables bytes=%u scratch=%zu witness=%u nonce=%llu\n", n,
+            (4 * n + 1) * sizeof(U) + count * sizeof(Rank), unsigned(witness), (unsigned long long)nonce);
 }
 #endif
 } // namespace graph_tables

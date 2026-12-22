@@ -732,6 +732,12 @@ graph-streams: whole-worker graph-resident-worker graph-streams-worker
 graph-journey:
     bash candidates/lexer-replay/restore.sh graph-journey
 
+# Replay the admitted native compiler variants on one and eight fresh GX10 targets.
+[group('benchmarks')]
+[positional-arguments]
+graph-replay *args:
+    bash candidates/lexer-replay/restore.sh graph-replay "$@"
+
 # Compare indexed Unicode tables against the serial GPU and CPU schedules on GX10.
 [group('benchmarks')]
 [positional-arguments]

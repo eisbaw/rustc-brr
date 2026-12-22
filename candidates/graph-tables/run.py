@@ -73,19 +73,26 @@ def worker(root, report, label, mode, *, cargo=False, trace=False):
         yield srv
     log = (srv.path / "stderr").read_text()
     markers = re.findall(
-        r"^(CPU|GPU) tables bytes=(\d+) scratch=(\d+) witness=(\d+)$", log, re.M
+        r"^(CPU|GPU) tables bytes=(\d+) scratch=(\d+) witness=(\d+) nonce=(\d+)$",
+        log,
+        re.M,
     )
     expected = (
         sum(r["magic"] == "34435253" for r in srv.rows()) if mode in INDEXED else 0
     )
     require(
         len(markers) == expected
+        and (
+            mode not in INDEXED
+            or {int(m[-1]) for m in markers}
+            == {r["nonce"] for r in srv.rows() if r["magic"] == "34435253"}
+        )
         and all(
             tag == dev.upper()
             and int(n) > 0
             and witness == "0"
             and int(size) == scratch(dev, int(n))
-            for tag, n, size, witness in markers
+            for tag, n, size, witness, _ in markers
         ),
         (label, markers, expected),
     )
@@ -94,7 +101,8 @@ def worker(root, report, label, mode, *, cargo=False, trace=False):
         sha=srv.digest,
         service=srv.stats,
         markers=[
-            dict(bytes=int(n), scratch=int(s), witness=int(w)) for _, n, s, w in markers
+            dict(bytes=int(n), scratch=int(s), witness=int(w), nonce=int(v))
+            for _, n, s, w, v in markers
         ],
     )
 

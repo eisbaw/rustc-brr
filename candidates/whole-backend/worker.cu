@@ -270,7 +270,7 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
         if (graph_tables::enabled()) {
             if (grouped::delay())
                 fail("select either grouped or indexed modules");
-            graph_tables::enqueue(arena, raw, tokens, catalog, input, error, limits.bytes);
+            graph_tables::enqueue(arena, raw, tokens, catalog, input, error, limits.bytes, nonce);
         } else if (unsigned us = grouped::delay()) {
             grouped::enqueue(arena, {raw, tokens, catalog, input, error}, nonce, us);
         } else

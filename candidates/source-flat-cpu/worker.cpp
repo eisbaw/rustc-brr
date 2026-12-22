@@ -65,7 +65,7 @@ struct Compiler {
     bool executable = false;
     program_native::Entry entry{};
 
-    void bundle_input(const U *raw, Header h) {
+    void bundle_input(const U *raw, Header h, Wide nonce) {
         source::Limits limits(h);
         auto *text = reinterpret_cast<const char *>(raw + 14);
         bundle::Catalog catalog{};
@@ -82,7 +82,7 @@ struct Compiler {
 #ifdef GPU_GRAPH_XID
         if (graph_tables::enabled()) {
             graph_tables::compile_indexed(raw, tokens, catalog, input, &error, limits.bytes,
-                                          arena.allocate<U>(4 * limits.bytes + 1));
+                                          arena.allocate<U>(4 * limits.bytes + 1), nonce);
         } else
 #endif
         {
@@ -139,7 +139,7 @@ struct Compiler {
         ops = hir::capacity(cap.nodes, cap.items);
     }
 
-    void ingest(std::vector<U> &words) {
+    void ingest(std::vector<U> &words, Wide nonce) {
         Header h;
         memcpy(&h, words.data(), sizeof(h));
         if (h.words != words.size())
@@ -177,7 +177,7 @@ struct Compiler {
         if (h.magic != source::SourceMagic && !executable && h.ops != 32)
             fail("source namespace");
         if (h.magic == bundle::Magic)
-            bundle_input(words.data(), h);
+            bundle_input(words.data(), h, nonce);
         else if (h.magic == source::SourceMagic || h.magic == source::LibraryMagic ||
                  h.magic == types::Magic || executable)
             source_input(words.data(), h);
@@ -305,7 +305,7 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
     bool bundled = words[0] == bundle::Magic;
 #endif
     Compiler c{arena};
-    c.ingest(words);
+    c.ingest(words, nonce);
     auto frontend = ipc::now();
     auto *obj = c.run(flags, arena.resident);
 #ifdef GPU_GRAPH_XID

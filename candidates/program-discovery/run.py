@@ -30,7 +30,7 @@ def union_us(events):
     return total
 
 
-def trace(p, folder, row, mode, first):
+def trace(p, folder, row, mode, first, *, single_job=False):
     actions = sorted(
         (p.read(f) for f in folder.glob("discovery-*")), key=lambda a: a["begin_us"]
     )
@@ -55,7 +55,11 @@ def trace(p, folder, row, mode, first):
     p.require(all(a["command"][0] == str(p.cargo.STOCK) for a in actions), folder)
     names = [a["command"][a["command"].index("--crate-name") + 1] for a in calls]
     p.require(
-        len(names) == 4 and set(names) == p.cargo.UNITS and set(names[:2]) == set(DEPS),
+        len(names) == 4 and set(names) == p.cargo.UNITS
+        and names[-1] == "compiler"
+        and names.index("unicode_xid") < names.index("rustc_lexer")
+        # With one Cargo job the independent scalar may follow the lexer.
+        and (single_job or set(names[:2]) == set(DEPS)),
         names,
     )
     p.require(max(a["end_us"] for a in probes) <= calls[0]["begin_us"], actions)
