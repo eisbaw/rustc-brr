@@ -1,5 +1,8 @@
 #pragma once
 #include "lower.cuh"
+#ifdef GPU_MIR_SPECIALIZE
+#include "../lexer-specialization/select.cuh"
+#endif
 
 namespace runtime_mir {
 struct Block {
@@ -17,7 +20,11 @@ struct Block {
         if (e.direct && op==Invoke) {
             // The input Resume still exists, but its block must be gone.
             if (unwind) error=433;
+#ifdef GPU_MIR_SPECIALIZE
+            op=specialize::Calls{e.w,x}.select();
+#else
             op=InvokeContinue;
+#endif
         }
 #endif
         out.put(op); out.put(x.site); out.put(dst);

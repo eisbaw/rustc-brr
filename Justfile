@@ -957,6 +957,12 @@ lexer-inline:
 lexer-attributes *args:
     python3 -Bu candidates/lexer-attributes/run.py "$@"
 
+# Compare core method specialization, stock imports and native client cost on GX10.
+[group('benchmarks')]
+[positional-arguments]
+lexer-specialization *args:
+    python3 -Bu candidates/lexer-specialization/run.py "$@"
+
 # Trace concrete call paths and stock instance keys from a completed lexer-exports run.
 [group('benchmarks')]
 [positional-arguments]

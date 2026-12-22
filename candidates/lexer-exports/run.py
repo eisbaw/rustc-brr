@@ -49,7 +49,7 @@ def publication(
     )
     env.update(RUSTC_GPU_INTERN="1", RUSTC_GPU_EXPORT="1")
     if direct_unwind:
-        env["RUSTC_GPU_INLINE_MIR"] = "1"
+        env["RUSTC_GPU_INLINE_MIR"] = "specialize" if direct_unwind == "specialize" else "1"
     if attributes:
         env["RUSTC_GPU_ATTRIBUTES"] = "1"
     if probe:
@@ -85,8 +85,11 @@ def publication(
     link = kind == "metadata,link"
     expected_symbols = [22, 26, 40, 45, 49, 61, 62, 67, 68] if link else []
     require(f"GPU LRM1 native_only={expected_symbols}" in log, log[-700:])
+    r = Reader(obj.read_bytes())
+    folded = sum(x.op >= 23 for b in r.bodies.values() for x in b.code.values())
+    require(bool(folded) == (direct_unwind == "specialize"), "unexpected specialization")
     require(
-        "phases=Initial,PostCleanup,Optimized required=0 promotions=0 mentions=148 guards=0"
+        f"phases=Initial,PostCleanup,Optimized required=0 promotions=0 mentions={148-folded} guards=0"
         in log,
         log[-700:],
     )
@@ -105,7 +108,6 @@ def publication(
         metadata=sha(meta.read_bytes()),
         **times,
     )
-    r = Reader(obj.read_bytes())
     require(
         sum(x.op == 20 for b in r.bodies.values() for x in b.code.values()) == 14,
         "unlowered discriminants",

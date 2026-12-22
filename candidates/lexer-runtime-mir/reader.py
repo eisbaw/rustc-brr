@@ -150,16 +150,16 @@ class Reader:
 
     def block(self):
         op, site, dst, normal, other, unwind = self.fields(6)
-        check(1 <= op <= 22, ("opcode", op))
+        check(1 <= op <= 27, ("opcode", op))
         imm = self.fields(
-            (0, 0, 2, 3, 1, 1, 1, 1, 1, 3, 1, 0, 3, 1, 3, 2, 0, 0, 0, 0, 3, 0, 3)[op]
+            (0, 0, 2, 3, 1, 1, 1, 1, 1, 3, 1, 0, 3, 1, 3, 2, 0, 0, 0, 0, 3, 0, 3)[min(op, 22)]
         )
         if op == 4:
             imm = (self.pool[imm[0]],)
-        if op in (12, 20, 22):
+        if op in (12, 20) or op >= 22:
             imm = (*imm[:2], self.ty(imm[2]) if imm[2] else None)
         params = ()
-        if op in (9, 10, 12, 20, 22):
+        if op in (9, 10, 12, 20) or op >= 22:
             params = tuple(
                 (k, self.ty(v) if k == 1 else v, a)
                 for k, v, a in (self.fields(3) for _ in range(self.get()))
