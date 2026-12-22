@@ -3,9 +3,11 @@ id: TASK-123
 title: >-
   Re-plan native compilation after the whole-module parity and scheduling
   comparison
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T05:22:00Z'
+updated_date: '2026-12-22T06:24:00Z'
 labels:
   - research
   - wave11
@@ -27,3 +29,9 @@ Planning only. Re-invoke phase2-backlog-snowball with PRD.md, TESTING.md, Hyp re
 - [ ] #1 Refresh test grounding, decide expansion eligibility and record reviewed dependency-ordered tasks with a real user journey and end-of-wave audit.
 - [ ] #2 Record reviewers, remaining risks and another self-describing planning handoff while the project remains experimental.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Plan from E-752b458f, E-89caea08 and E-0a5c1a13. Preserve stalled original gates and keep both WebAssembly tasks paused. Prioritize a wider native region, exact original ownership and true generic MIR.
+<!-- SECTION:NOTES:END -->

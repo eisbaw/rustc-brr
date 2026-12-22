@@ -638,3 +638,15 @@ lexer-instances:
 [group('benchmarks')]
 lexer-replay:
     bash candidates/lexer-replay/restore.sh
+
+# Check loan masks, export packets, mixed batches and clean Cargo receipts on GX10.
+[group('benchmarks')]
+[positional-arguments]
+lexer-native-audit loans instances wide replay:
+    python3 -Bu candidates/lexer-audit/native.py "$1" "$2" "$3" "$4"
+
+# Check the local research archive, dependency graph and links using a fresh Hyp JSON export.
+[group('benchmarks')]
+[positional-arguments]
+research-audit export:
+    python3 -B tools/research_audit.py "$1"
