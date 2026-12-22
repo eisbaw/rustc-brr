@@ -735,3 +735,19 @@ source-scan: whole-worker source-flat-worker source-driver executable-driver
 [group('benchmarks')]
 target-discovery: whole-worker source-flat-worker executable-driver
     python3 -Bu candidates/target-discovery/run.py
+
+# Validate device-defined runtime MIR inside the pinned compiler session on GX10.
+[group('benchmarks')]
+lexer-intern:
+    python3 -Bu candidates/lexer-intern/run.py
+
+# Check both raw-source executable schedules under CUDA memcheck and redirect a leaf call.
+[group('benchmarks')]
+executable-device-audit: whole-worker
+    python3 -Bu candidates/executable-audit/check_device.py
+
+# Recompute the three Cargo screens from unpacked evidence on any development host.
+[group('benchmarks')]
+[positional-arguments]
+executable-audit cargo scan discovery:
+    python3 -B candidates/executable-audit/replay.py "$1" "$2" "$3"

@@ -3,7 +3,32 @@
 [Research aim](RESEARCH.md) · [PRD and experiment protocol](PRD.md) · [Candidate designs](candidates)
 
 The rustc fork can produce native AArch64 code on the GX10 GPU. The
-full Rust compiler port and the 2× clean Cargo build target remain open.
+full Rust compiler port and the 10× clean Cargo target remain open.
+The first milestone is 2× on the frozen five-package suite.
+
+## Running the source-to-executable experiment
+
+On GX10, after preparing the compiler pair and pinning the inputs, run
+`nix-shell --run 'just executable-cargo'`. The experiment builds eight
+independent binaries from generated Rust source. Each process sends its
+crate name and source once. CUDA resolves calls and writes final Linux
+AArch64 executable bytes. Only this experiment uses the small syscall
+runtime for argument count and decimal output. It supports a restricted
+grammar, has no external crates, and skips the system linker.
+
+Use `just source-executable` for direct compilation and `just source-scan`
+for distributed declaration indexing. With `just target-discovery`, the
+first two source-free toolchain queries populate a private cache per
+compiler service. Application code is rebuilt in each empty target.
+Compare the two schedules with shared discovery to isolate the GPU
+contribution. The [GX10 measurements](hyp/evidence/E-9fab244c-eb07-45c0-b85f-539352a57b40.md)
+separate cold startup from persistent builds. Stock rustc uses its own
+optimizer, standard library and linker on this graph.
+
+Run every recipe inside the development shell. `just executable-device-audit`
+checks memory access and a deliberately misdirected call. For offline
+timing verification, pass the unpacked executable-cargo, source-scan and
+target-discovery evidence directories to `just executable-audit` in order.
 
 ## Building a whole lexer library
 

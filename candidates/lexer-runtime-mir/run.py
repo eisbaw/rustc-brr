@@ -127,6 +127,7 @@ def main():
     import parity
 
     parity.main(root)
+    return root
 
 
 if __name__ == "__main__":
