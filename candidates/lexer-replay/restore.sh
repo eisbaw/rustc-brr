@@ -34,6 +34,10 @@ case "${1:-lexer}" in
     program-linked)
         just whole-worker program-linked-worker program-link-worker
         python3 -Bu candidates/program-linked/run.py ;;
+    program-discovery)
+        just whole-worker program-linked-worker program-link-worker
+        bash candidates/program-discovery/build.sh
+        python3 -Bu candidates/program-discovery/run.py ;;
     compiler)
         just whole-worker program-worker
         python3 -Bu candidates/compiler-replay/run.py --clean ;;

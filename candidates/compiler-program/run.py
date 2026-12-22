@@ -288,9 +288,12 @@ def session(root, report, label, variants, trace=False, *, pie=None):
 
 
 def attempt(
-    root, report, tag, spec=None, state=None, *, measure=False, traps=False, cold=False
+    root, report, tag, spec=None, state=None, *, measure=False, traps=False, cold=False,
+    discovery=None,
 ):
     options = {}
+    if discovery is not None:
+        options["discovery"] = discovery
     if state:
         driver, shared, servers, stats = state
         policy, device, program = spec

@@ -74,7 +74,8 @@ inline string checksum(const string &body) {
 }
 
 inline bool answer(const string &directory, const char *name, char **argv, const string &driver,
-                   const string &worker, const string &digest) {
+                   const string &worker, const string &digest, string *observed = nullptr,
+                   int64_t *probe_us = nullptr) {
     // Serialize first discovery across simultaneous Cargo invocations. No
     // extra lock file is needed, and the descriptor is replaced atomically.
     direct::File dir{open(directory.c_str(), O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)};
@@ -100,7 +101,9 @@ inline bool answer(const string &directory, const char *name, char **argv, const
         reply = data.substr(17 + key.size());
     } else {
         check(errno == ENOENT, "cannot open discovery descriptor");
+        auto started = ipc::now();
         reply = run(argv);
+        if (probe_us) *probe_us = ipc::now() - started;
         check(identity() == key, "discovery tools changed during probe");
         string body = key + reply;
         string data = checksum(body) + body;
@@ -108,6 +111,7 @@ inline bool answer(const string &directory, const char *name, char **argv, const
         direct::install(directory + "/" + name,
                         reinterpret_cast<const unsigned char *>(data.data()), data.size(), 0600);
     }
+    if (observed) *observed = reply;
     check(fwrite(reply.data(), 1, reply.size(), stdout) == reply.size() && !fflush(stdout),
           "cannot write discovery reply");
     return hit;

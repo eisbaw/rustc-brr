@@ -51,6 +51,9 @@ def build(root, cargo, cfg, mode, tag, *, target=None, shared=None, changed=None
                 require(env["GPU_WHOLE_SERVER"] == env.pop("LPB_WORKER"), mode)
             env.update(ITERATOR_SOCKET=cfg["driver"], DELIVERY_ATTEMPT=str(d),
                        RUSTC_WRAPPER=str(root/"client"), LPB_WRAPPER=str(root/"client"))
+    if cfg.get("discovery"):
+        env.update(DISCOVERY_NEXT=env.get("RUSTC_WRAPPER", ""), DISCOVERY_RUSTC=env["RUSTC"],
+                   DISCOVERY_LOG=str(d), **cfg["discovery"])
     start = clock()
     cwd = cfg.get("project",root/"project")
     if cfg.get("artifact_clock"):

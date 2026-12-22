@@ -717,6 +717,16 @@ graph-resident *args: whole-worker graph-resident-worker
 graph-parallel *args: whole-worker graph-resident-worker
     python3 -Bu candidates/graph-parallel/run.py "$@"
 
+# Compile the resident GPU worker with CUDA per-thread default streams.
+[group('compiler')]
+graph-streams-worker:
+    bash candidates/compiler-program/build.sh --graph-streams
+
+# Compare shared and independent lexer streams on eight fresh Cargo targets.
+[group('benchmarks')]
+graph-streams: whole-worker graph-resident-worker graph-streams-worker
+    python3 -Bu candidates/graph-parallel/run.py --width 8 --streams --no-grouped
+
 # Build the GPU7 and PIE1 compiler workers for GX10.
 [group('compiler')]
 program-linked-worker:
@@ -726,6 +736,18 @@ program-linked-worker:
 [group('benchmarks')]
 program-linked:
     bash candidates/lexer-replay/restore.sh program-linked
+
+# Measure Cargo discovery through the native compiler and PIE link in a clean clone.
+[group('benchmarks')]
+program-discovery:
+    bash candidates/lexer-replay/restore.sh program-discovery
+
+# Run the Cargo discovery experiment in the prepared GX10 workspace.
+[group('benchmarks')]
+[positional-arguments]
+program-discovery-dev *args: whole-worker program-linked-worker program-link-worker
+    bash candidates/program-discovery/build.sh
+    python3 -Bu candidates/program-discovery/run.py --development "$@"
 
 # Build baseline and revised GPU7 register allocation, transfers and branches.
 [group('compiler')]

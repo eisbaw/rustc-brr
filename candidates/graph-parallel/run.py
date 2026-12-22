@@ -36,7 +36,7 @@ def worker(root, config, label, mode, trace=False):
         root / label,
         slots=1 if mode == "serial" else 4,
         executable=graph.c.ROOT
-        / "runs/graph-resident"
+        / ("runs/graph-streams" if mode == "streams" else "runs/graph-resident")
         / ("cpu" if mode == "cpu" else "gpu"),
         warm=True,
         trace=trace,
@@ -414,7 +414,7 @@ def controls(root, report, ids, width, modes):
                 for left, right in zip(result["cpu"]["targets"], sample["targets"]):
                     graph.parity([left, right])
                     require(left["src4"] == right["src4"], "variant input mismatch")
-            if width > 1 and mode in ("live", "grouped"):
+            if width > 1 and mode in ("live", "grouped", "streams"):
                 failure = batch(
                     root,
                     report,
@@ -464,6 +464,13 @@ def profile(root, report, ids, width, mode, reference):
         sample = batch(root, report, ids, width, mode, label, srv)
     graph.parity([reference, *sample["targets"]])
     measures = trace_graph.measure(sample, trace_graph.records(srv))
+    profile_tools = runpy.run_path(str(HERE.parent / "graph-streams/kernel_time.py"))
+    measures["units"] = profile_tools["by_unit"](measures["jobs"], measures["kernels"])
+    activity = profile_tools["activity"](srv.path / "device.sqlite")
+    write(srv.path / "activity.json", activity)
+    measures["activity"] = {
+        k: v for k, v in activity.items() if k not in ("copies", "api_intervals")
+    }
     timeline = srv.path / "timeline.json"
     write(
         timeline,
@@ -473,7 +480,11 @@ def profile(root, report, ids, width, mode, reference):
         ),
     )
     summary = {k: v for k, v in measures.items() if k not in ("jobs", "kernels")}
-    print(label, summary, flush=True)
+    print(
+        label,
+        {k: v for k, v in summary.items() if k not in ("units", "activity")},
+        flush=True,
+    )
     return dict(**summary, timeline=str(timeline), sample=sample)
 
 
@@ -577,19 +588,32 @@ def run_width(root, report, ids, width, modes, smoke):
     result["traces"] = {
         m: profile(root, report, ids, width, m, native[0])
         for m in modes
-        if m in ("serial", "live", "grouped")
+        if m in ("serial", "live", "grouped", "streams")
     }
     result["controls"] = controls(root, report, ids, width, modes)
     return result
 
 
-def main(development, smoke, width, no_grouped, controls_only):
+def main(development, smoke, width, no_grouped, controls_only, streams):
     affinity = sorted(os.sched_getaffinity(0))[:8]
     require(len(affinity) == 8, "needs eight CPUs")
     os.sched_setaffinity(0, affinity)
     root, report = graph.prepare(development)
     ids = count(1)
     modes = MODES[:-1] if no_grouped else MODES
+    if streams:
+        programs = graph.c.ROOT / "runs/graph-streams"
+        report["stream_workers"] = {
+            dev: dict(sha256=graph.p.wrapper.digest(programs / dev))
+            for dev in graph.p.DEVICES
+        }
+        graph.p.check_workers(programs, report["stream_workers"])
+        require(
+            report["stream_workers"]["gpu"]
+            != load(root / "identity.json")["workers"]["gpu"],
+            "identical GPU binaries",
+        )
+        modes += ("streams",)
     report.update(
         affinity=affinity,
         modes=modes,
@@ -613,6 +637,12 @@ def main(development, smoke, width, no_grouped, controls_only):
         report["beats_three_controls"] = all(
             times["live"] < times[k] for k in ("stock", "cpu", "serial")
         )
+        if streams:
+            lexer = eight["traces"]["streams"]["units"][LEX]
+            report["lexer_overlap_ns"] = lexer["cross_target_overlap_ns"]
+            report["streams_beat_live_and_cpu"] = times["streams"] < min(
+                times["live"], times["cpu"]
+            )
     write(root / "results.json", report)
     print(root / "results.json", flush=True)
 
@@ -625,4 +655,5 @@ if __name__ == "__main__":
     group.add_argument("--controls-only", action="store_true")
     cli.add_argument("--width", type=int, choices=WIDTHS)
     cli.add_argument("--no-grouped", action="store_true")
+    cli.add_argument("--streams", action="store_true")
     main(**vars(cli.parse_args()))
