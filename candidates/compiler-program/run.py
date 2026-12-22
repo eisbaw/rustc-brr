@@ -36,18 +36,30 @@ def read(path):
     return json.loads(path.read_text())
 
 
-def setup():
+def check_workers(workers, fingerprints):
+    expected = "".join(f"{r['sha256']}  {d}\n" for d, r in fingerprints.items())
+    require((workers / "workers.sha256").read_text() == expected, "stale original worker")
+
+
+def setup(*, original_mir=False):
     info = control.preflight()
     info["candidate"] = control.verified_candidate(FORK, info["fork"])
-    root = Path(tempfile.mkdtemp(prefix=HERE.name + "-", dir=control.ROOT / "runs"))
+    runs = control.ROOT / "runs"
+    workers = runs / ("original-program" if original_mir else "program")
+    candidate = workers.name if original_mir else HERE.name
+    root = Path(tempfile.mkdtemp(prefix=candidate + "-", dir=runs))
     print(root, flush=True)
     (root / "shared").mkdir()
     info["workers"] = {}
     for device in DEVICES:
         path = root / "shared" / device
-        shutil.copy2(control.ROOT / "runs/program" / device, path)
-        require(control.output(path, "--version") == control.worker_sources(), path)
+        shutil.copy2(workers / device, path)
         info["workers"][device] = dict(sha256=wrapper.digest(path))
+    if original_mir:
+        check_workers(workers, info["workers"])
+    for device in DEVICES:
+        path = root / "shared" / device
+        require(control.output(path, "--version") == control.worker_sources(), path)
     info["backend"] = resident.identity()
     write(root / "identity.json", info)
     _, report = lib["resolved"]["declarations"](root)
@@ -55,6 +67,8 @@ def setup():
     start = clock()
     cfg = cargo.setup(root)
     cfg.update(trailer=report["trailer"], schema=report["schema"])
+    if original_mir:
+        cfg["original_mir"] = True
     require(
         cfg["xid"]
         == [
@@ -111,6 +125,20 @@ def program_env(backend, server=None, *, selector="compiler"):
     )
 
 
+def check_dependency(archive, receipt, *, original_mir=False):
+    digest = wrapper.digest(archive)
+    require(
+        "published_ns" in receipt and digest == receipt["archive"],
+        "stale dependency",
+    )
+    if original_mir:
+        require(
+            wrapper.digest(archive.with_suffix(".rmeta")) == receipt["metadata"],
+            "stale dependency metadata",
+        )
+    return digest
+
+
 class Program:
     def __init__(self, stack, root, path, server, *, selector="compiler"):
         self.log = path
@@ -133,22 +161,22 @@ class Program:
         (archive,) = [
             Path(a.split("=", 1)[1]) for a in args if a.startswith("rustc_lexer=")
         ]
-        digest = wrapper.digest(archive)
         proof = folder / "receipt.json"
         if proof.exists():
-            receipt = read(proof)
-            require(
-                "published_ns" in receipt and digest == receipt["archive"],
-                "stale dependency",
+            digest = check_dependency(
+                archive, read(proof), original_mir=cfg.get("original_mir")
             )
             self.published[archive] = digest
         else:
+            digest = wrapper.digest(archive)
             require(
                 digest == cfg.get("prior_archive") == self.published.get(archive),
                 "stale dependency",
             )
         ticket = secrets.token_hex(16)
         words = [ticket, cwd, str(FORK), *args, "--sysroot", str(control.SYSROOT)]
+        if cfg.get("artifact_clock"):
+            words.extend(("-Ztime-passes", "-Ztime-passes-format=json"))
         require(all("\n" not in w and "\0" not in w for w in words), args)
         offset = self.log.stat().st_size
         start = clock()
@@ -236,6 +264,7 @@ def session(root, report, label, variants, trace=False):
             )
         )
         stats.update(
+            launch_ns=t,
             startup_ns=clock() - t,
             program_pids={k: p.proc.pid for k, p in programs.items()},
         )
@@ -310,6 +339,10 @@ def attempt(
         traps=traps,
     )
     row["total_ns"] = row["elapsed_ns"] + (stats["startup_ns"] if cold and state else 0)
+    if cold and state and report["config"].get("original_mir"):
+        row["launch_ns"] = stats["launch_ns"]
+        row["total_ns"] = row["start_ns"] + row["elapsed_ns"] - row["launch_ns"]
+        require(row["total_ns"] >= row["elapsed_ns"] + stats["startup_ns"], tag)
     folder = root / "attempts" / tag
     if state:
         receipt = row["receipt"]
@@ -506,10 +539,15 @@ def profile(root, report, policy):
             kernels=ops, copies=copies, trace=wrapper.digest(path / "device.nsys-rep")
         ),
     )
+    i = names.index("exportLibrary")
+    if report["config"].get("original_mir"):
+        runtime = ["runtimeLocals", "runtimeBlocks", "runtimeLayout", "runtimeEncode", "runtimeSeal"]
+        require(names[i + 1:i + 1 + len(runtime)] == runtime, names)
+        i += len(runtime)
     require(
         len({k[5] for k in ops} | {c[4] for c in copies}) == 1
         and names.index("mirrorSites")
-        < names.index("exportLibrary")
+        < i
         < names.index("lower_wide")
         < names.index("plan", names.index("lower_wide"))
         < names.index("write_object")
@@ -526,7 +564,6 @@ def profile(root, report, policy):
         ],
         copies,
     )
-    i = names.index("exportLibrary")
     require(
         copies[0][3] <= ops[0][3]
         and ops[i][4] <= copies[1][2] <= copies[1][3] <= copies[2][2]
@@ -543,8 +580,7 @@ def profile(root, report, policy):
     )
 
 
-def main():
-    root, report = setup()
+def experiment(root, report):
     report["traces"] = {p: profile(root, report, p) for p in POLICIES}
     screen(root, report)
     with session(root, report, "persistent", list(VARIANTS.values())) as steady:
@@ -557,8 +593,9 @@ def main():
         inputs == {k: read(root / "identity.json")[k] for k in inputs},
         "compiler inputs changed",
     )
-    write(root / "results.json", report)
 
 
 if __name__ == "__main__":
-    main()
+    root, report = setup()
+    experiment(root, report)
+    write(root / "results.json", report)

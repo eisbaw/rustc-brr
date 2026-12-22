@@ -1,10 +1,11 @@
 ---
 id: TASK-147
 title: Measure sustained GPU Rust compilation across larger Cargo graphs
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T09:27:00Z'
-updated_date: '2026-12-22T09:28:00Z'
+updated_date: '2026-12-22T09:37:00Z'
 labels:
   - research
   - wave16
@@ -30,3 +31,9 @@ Use candidates/source-throughput. Pre-register target counts and unique seeds. K
 - [ ] #2 Measure at least three randomized groups after warmup under cold and persistent service. Trace concurrency independently. Report queue, host work, time to first and last executable, bodies per second, memory, output quality and paired ratios including 10x. Label generated results separately.
 - [ ] #3 Use just source-throughput in the Nix shell. Bind allowed target names in workload.py and wrapper.cpp to the registered graph. Refuse an unregistered target. Timestamp artifact arrivals live for all modes. Hold layout and slots fixed between serialized and packed GPU. A missing crossover is a valid result. Report first required launch through Cargo exit including idle time.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Pre-registered H-6dc6b20d and H-19d40f19 before new throughput trials. Freeze 8, 32, 64 model binaries with seeds 520023+i, four packed device slots for serialized and live, matched native CPU4/8 and stock -j8. Measure through actual Cargo exit and separate tracing.
+<!-- SECTION:NOTES:END -->

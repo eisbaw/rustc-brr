@@ -661,6 +661,17 @@ program-worker:
 compiler-program: whole-worker program-worker
     python3 -Bu candidates/compiler-program/run.py
 
+# Build the native consumer backend and original Rust lexer compiler into one worker.
+[group('compiler')]
+original-program-worker:
+    bash candidates/original-program/build.sh
+
+# Measure the original lexer and its real consumer in the same GPU context.
+[group('benchmarks')]
+[positional-arguments]
+original-program *args: whole-worker original-program-worker
+    python3 -Bu candidates/original-program/run.py "$@"
+
 # Restore a clean GX10 checkout and check native Cargo builds and edits.
 [group('benchmarks')]
 compiler-replay:

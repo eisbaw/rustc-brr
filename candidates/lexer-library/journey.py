@@ -52,9 +52,13 @@ def build(root, cargo, cfg, mode, tag, *, target=None, shared=None, changed=None
             env.update(ITERATOR_SOCKET=cfg["driver"], DELIVERY_ATTEMPT=str(d),
                        RUSTC_WRAPPER=str(root/"client"), LPB_WRAPPER=str(root/"client"))
     start = clock()
-    p = subprocess.run(cargo.BUILD, env=env, cwd=cfg.get("project",root/"project"),
-                       capture_output=True, timeout=100)
-    end = clock()
+    cwd = cfg.get("project",root/"project")
+    if cfg.get("artifact_clock"):
+        from artifact_clock import timed_cargo
+        p, end = timed_cargo(d, cargo.BUILD, env, cwd)
+    else:
+        p = subprocess.run(cargo.BUILD, env=env, cwd=cwd, capture_output=True, timeout=100)
+        end = clock()
     (d/"cargo.err").write_bytes(p.stderr)
     (d/"cargo.out").write_bytes(p.stdout)
     events = list(map(json.loads,p.stdout.splitlines()))

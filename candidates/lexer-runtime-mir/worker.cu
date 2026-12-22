@@ -94,5 +94,7 @@ struct Schedule : instances::Base {
     }
 };
 } // namespace runtime_mir
+#ifndef LEXER_RUNTIME_MIR_LIBRARY
 struct Entry : lexer_resolved::Profile { using Backend=runtime_mir::Schedule; };
 #include "../lexer-library/main.cuh"
+#endif

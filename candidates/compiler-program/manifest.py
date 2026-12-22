@@ -499,7 +499,7 @@ def linked(obj, binary, owner, offsets):
     return targets
 
 
-def imported(packet, owner, calls, targets):
+def imported(packet, owner, calls, targets, *, original_mir=False):
     """Report wire ABI codes on normal invocations. Runtime and address uses have no invoke record."""
     imports = {}
     uses = Counter(
@@ -526,7 +526,13 @@ def imported(packet, owner, calls, targets):
     # Pinned lexer API. 0x8808 is a scalar pair, 0xffff an indirect result,
     # 0x10001 a one-byte boolean. Each list starts with the return descriptor.
     public = {s: r["abi"] for s, r in imports.items() if s.startswith("gpu_rust_")}
-    if public:
+    if original_mir:
+        check(public == {"gpu_rust_62": [0xFFFF, 0x8808]}, "LRM1 first_token ABI", public)
+        check(
+            not any(s.endswith("11rustc_lexer11first_token") for s in imports),
+            "unexpected stock first_token",
+        )
+    elif public:
         check(
             public
             == {
@@ -545,7 +551,7 @@ def imported(packet, owner, calls, targets):
     return imports
 
 
-def verify(folder: Path, obj: Path, binary: Path, mono: Path) -> dict:
+def verify(folder: Path, obj: Path, binary: Path, mono: Path, *, original_mir=False) -> dict:
     """Verify one diagnostic compile of the pinned four-package compiler."""
     check(
         folder.is_dir() and not any(folder.iterdir()),
@@ -584,7 +590,7 @@ def verify(folder: Path, obj: Path, binary: Path, mono: Path) -> dict:
     calls = call_sites(obj, owner, packet, instances)
     runtime = adapters(owner, calls, instances)
     targets = linked(obj, binary, owner, offsets)
-    imports = imported(packet, owner, calls, targets)
+    imports = imported(packet, owner, calls, targets, original_mir=original_mir)
     report = dict(
         cgus=len(units),
         placements=sum(map(len, units.values())),

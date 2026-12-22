@@ -172,7 +172,10 @@ def probe(root, report, run):
         (d / "native.o").write_bytes(obj)
         folder = d / "manifest"
         folder.mkdir()
-        record = manifest.verify(folder, d / "native.o", exe, d / "out")
+        record = manifest.verify(
+            folder, d / "native.o", exe, d / "out",
+            original_mir=name != "stock" and report["config"].get("original_mir"),
+        )
         row.update(
             {k: record[k] for k in ("cgus", "placements", "functions", "sha256")}
         )
