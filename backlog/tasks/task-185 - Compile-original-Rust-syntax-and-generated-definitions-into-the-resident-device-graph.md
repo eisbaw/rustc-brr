@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - codex
 created_date: '2026-12-22T15:57:00Z'
-updated_date: '2026-12-22T21:07:00Z'
+updated_date: '2026-12-22T21:16:00Z'
 labels:
   - research
   - wave21
@@ -52,4 +52,6 @@ H-31cc8180 E-3739fcaa on 6fc3085a. GX10 original warm GPU 1255→1081→930 us w
 H-7a9b7e11 E-3ee3a4de, 5a883be6. GX10 just lexer-flow reaches 50/74 from bytes. Eleven more native cursor methods including nested comments, guarded string matches, decimal and hex loops, identifier predicates and a direct call from float_exponent. 54 direct calls verified. 429 stock comparisons on each of original and edited source. Wrong assignment withholds both methods and points at the RHS. One upload and terminal result. Median 443 us indexed CPU and 1070 us CUDA. Private release ABI only. Keep AC1 open. 24 owners remain including advance_token, lifetime_or_char, number, raw_double_quoted_string and public entry paths. E-40040070 E-46c6e225 independently repeat the stock bottleneck and projected Cargo replacement. CUDA 145 ms vs stock 320 ms and indexed CPU 137 ms. The raw candidate still does not replace that host projection.
 
 H-ddc1de7a / E-ac1a8905 and H-47725e57 / E-96d855ee. Raw source now reaches 55 of 74 including first_token, advance_token, number, lifetime_or_char and raw_double_quoted_string. All six stock GX10 profiles rank number top among named LLVM pass inputs. Original SHA identical for CPU, serial and warp GPU, linked AArch64 verification, 7717 tokens through both entries, edits and transitive rejection. GPU service 2237 to 1647 us remains slower than matched CPU 481 us. Private ABI on trusted inputs only. AC1 remains open including scan_escape, closures, all-owner semantics, full oracle and edits.
+
+7fc18fa3 H-afdf7135 E-9f5490ef. Original tokenize and its anonymous owner now compiled in one CUDA graph. Warm GPU 1678.266 us vs same CPU 490.161 us, 57/74 owners, verified indirect entry, capture and advancement, fresh stop branch and both renamed bindings, transitive rejection. Missing 17 owners in unescape, complete original semantics and full cross-crate publication still open.
 <!-- SECTION:NOTES:END -->
