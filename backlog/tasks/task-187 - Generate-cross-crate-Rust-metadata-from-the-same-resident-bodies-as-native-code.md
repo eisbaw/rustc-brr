@@ -1,0 +1,31 @@
+---
+id: TASK-187
+title: >-
+  Generate cross-crate Rust metadata from the same resident bodies as native
+  code
+status: To Do
+assignee: []
+created_date: '2026-12-22T15:57:00Z'
+labels:
+  - research
+  - wave21
+  - native
+  - metadata
+  - abi
+dependencies:
+  - TASK-183
+priority: high
+ordinal: 190000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Use candidates/lexer-publish. Continue TASK-074 and TASK-149. Reuse device type, instance, allocation and MIR tables for both Rust metadata and code. No CPU sidecar generation of omitted rows. Keep projected and raw entry points separate.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Use pinned stock readers and an unmodified downstream generic client. Compare reachable definitions, full substitutions, allocations, CTFE, captures, unwind, ABI and caller dispatch. Trace the 31 surplus instances and 14 attribute discrepancies from E-05c21fc9. Trap host synthesis. Check source edits, stale metadata and interrupted publication.
+- [ ] #2 Measure GX10 host preparation, metadata, device and complete library cost against the fused host control. Require stock import, execution and caller edits before admission. Preserve first incompatible record, affected consumers and remaining upstream gates on rejection.
+<!-- AC:END -->
