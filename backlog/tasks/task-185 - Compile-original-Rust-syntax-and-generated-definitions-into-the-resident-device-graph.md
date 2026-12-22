@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - codex
 created_date: '2026-12-22T15:57:00Z'
-updated_date: '2026-12-22T22:10:00Z'
+updated_date: '2026-12-22T22:16:00Z'
 labels:
   - research
   - wave21
@@ -68,4 +68,6 @@ ec3ba855 H-e0883d74 E-46c7dde4. Warp dependency masks cut graph offsets from 127
 H-ec67a89b E-e852501e at 687064a1. GX10 emitted 74/74 and 80/80 bodies from original and novel source. Six new nested payload derives tested on ten values, eight captures compared by binding and specialized type over 11/12 uses, scalar, view, packed ABI and flow probes use one object. Both loan conflicts, missing Clone, import and escaping local matched primary offsets. Three E0308 callback changes blocked the two affected exports but missed primary offsets. Warm CPU 528.639 us vs CUDA 1446.9815 us. Keep AC1 open for full flow expression and substitution parity, loan equivalence and diagnostics.
 
 H-d3e5c921 E-37dad0c1 f4b37a07. Warp delimiter matching on GX10 reduced the kernel from 136.032 to 6.208 us and recovered 8.94% of whole CUDA request latency in six alternating groups. Seven complete response comparisons matched. Warm CPU 529.863 us vs CUDA 1313.3745 us. Body compilation 483.488 us and block parsing 183.328 us lead remaining GPU costs. No Cargo speed claim.
+
+H-695f8d4c E-a31fd874 00a8d0da. Shared body staging recovered only 3.02% of whole CUDA latency. Six paired groups and complete 74/80/67 response comparisons passed. Separate clock measurements isolate the ordered walks in advance_token (1349567 cycles) and scan_escape (1176190). Both contain large match expressions with independent arms. GPU 1274.935 us vs matched CPU 542.1995 us, no Cargo metadata.
 <!-- SECTION:NOTES:END -->
