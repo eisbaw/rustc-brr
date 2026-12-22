@@ -561,3 +561,8 @@ iterator-audit:
 [group('benchmarks')]
 lexer-publication:
     python3 -Bu candidates/lexer-publication/run.py
+
+# Compile generated lexer traits alongside the native iterator in a typed submission.
+[group('benchmarks')]
+lexer-derives:
+    python3 -Bu candidates/lexer-derives/run.py
