@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-22T09:27:00Z'
-updated_date: '2026-12-22T12:12:00Z'
+updated_date: '2026-12-22T12:31:00Z'
 labels:
   - research
   - wave16
@@ -42,4 +42,6 @@ GX10 E-e38d1fa5 supports H-0986a23b. Both source variants, both policies, both s
 Rechecked E-e38d1fa5 encoder traces against library/export.rs. All eight original/edited × resolved/typed × CPU/CUDA combined runs record the same 32 of 66 deduced_param_attrs keys. None of the missing 34 are among the 35 REQUIRED LRM1 bodies. Missing local indices 12–18, 22, 26, 40, 42, 45, 49, 50, 60–62, 67, 68 and 70–84. The guard restricts mir_keys and returns empty attributes even on present rows. The pinned encoder iterates mir_keys for this table independently of cross-crate inlining.
 
 E-75e5c435 restores inventory via opt-in device attribute analysis in TASK-164, but 14 of 66 values still differ across both inputs. Validate post-inlining MIR uses, moves, reference escapes, ABI and trimming including potentially stronger annotations before enabling any new attributes. Direct cleanup retains all 43 extra specializations and differing calls. Kept cleanup has 19 instance keys without matched direct callers. Preserve TASK-067 and TASK-115.
+
+TASK-166 hardening. E-75e5c435 direct call deltas refer to distinct caller-callee pairs (multi 13/105, novel 6/58). Record multiplicities too, 19/147 and 10/98 calls respectively. Do not equate observed direct callees with all specializations.
 <!-- SECTION:NOTES:END -->
