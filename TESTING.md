@@ -694,9 +694,10 @@ randomized pairs in each series. Only one Cargo unit enters CUDA.
 The initial resolved checker returned unsupported code 95 on a conflicting
 shared loan. The corrected inference and typed paths agree on E0502
 at bytes 1030–1040 and E0499 at bytes 1035–1045 in the two isolated
-unescape.rs edits. The extra Copy predicate and the invalid static
-lifetime still receive an unsupported response. These checks cover
-named examples and leave full loan inference open.
+unescape.rs edits. The original audit reported code 95 for an added Copy predicate and
+an invalid static bound. The [loan experiment](candidates/lexer-loans/)
+now checks this lifetime escape against the stock primary range. The
+extra predicate and general lifetime inference remain open.
 
 The GPU library supplies code behind four forwarding MIR bodies made
 by the host. The exported metadata has one trivial constant and no
@@ -796,3 +797,27 @@ Code 95 leaves that check open. Use one identity and CFG mapping for
 generic reconstruction and the loan comparison. Check standalone rmeta
 separately from combined rlib. Recheck width one against the matching
 CPU service after integrating both changes.
+
+### Reproducing the loan checks
+
+Run the [three GX10 recipes](candidates/lexer-loans/) after syncing
+and pinning the compiler pair. Keep the following results separate.
+
+* `just lexer-loans-native` checks both entry policies, with thirteen
+  inputs including E0596 and the opaque iterator escape. Require the exact
+  primary source range and no output on each rejection.
+* `just lexer-loans-alignment` observes typed masks in a separate replay.
+  The original THIR dump is mandatory. Require all 73 executable owners,
+  6,054 NLL locations, 310 origin records and 417 calls. Only active sets
+  at issuance and calls are compared to the native graph. Ten changed
+  functions use source coordinates for the call comparison.
+* `just lexer-loans` checks every entry and exit on the stock CFG and
+  detects omitted scope kills. It consumes upstream facts.
+* Follow the [switch replay](candidates/lexer-loans/switches.md) for all
+  220 decisions in each MIR phase. Keep the raw unpaired edge and test
+  the infeasibility argument by redirecting the guard.
+
+The [active-set comparison](hyp/evidence/E-ba4b4836-355a-408e-bf88-3e4340c13dde.md)
+leaves 5,327 stock locations and 10,674 native instructions outside the
+loan checkpoints. Repeated source spans can conceal differences in loan
+identity. These remain open alongside original generic specialization.

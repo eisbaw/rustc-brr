@@ -254,6 +254,12 @@ struct EscapeCheck : Check {
             if (!j) return;
             break;
         case Ref:
+            if (info[first].form==UnaryExpr && equal(text(node(first).name),"Deref")) {
+                if (!j) return push(first,TChars);
+                if (a.a!=1 && a.a!=2) { fail(95,i); return; }
+                set(i,a.a==2 ? MChars : RChars);
+                break;
+            }
             if (a.a==1 && info[first].form==Path) {
                 if (!j) return push(first,TChars);
                 set(i,RChars);
@@ -305,7 +311,11 @@ struct EscapeCheck : Check {
             set(i,TUnit); break;
         case UnaryExpr:
             if (!equal(text(node(i).name),"Deref")) { --frame.step; return Check::step(frame); }
-            if (!j) return push(first,MChars);
+            if (info[info[i].parent].form==Ref) {
+                if (!j) return push(first);
+                if (ty(first)!=MChars && ty(first)!=RChars) { fail(614,i); return; }
+                // Mutability of a reborrow is checked on the lowered place in checkStored.
+            } else if (!j) return push(first,MChars);
             set(i,TChars); break;
         case Convert:
             if (!j) return push(first);

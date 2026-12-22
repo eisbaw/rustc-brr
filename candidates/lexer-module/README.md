@@ -18,14 +18,13 @@ monomorphized instance count.
 
 ## Ownership and cleanup
 
-[The resident pass](analysis.cuh) propagates live local reference bindings
-backwards over the reachable graph including normal and unwind edges.
-It checks conflicting direct loans to the same local at borrow sites.
-The selector retains its conservative move and mutable use checks.
-A shared borrow followed by a conflicting mutable borrow tests the
-new analysis independently of the old mutable-only rejection.
-The worker does not infer general region constraints or projected
-move paths. Implicit reborrows are outside this direct-loan check.
+[The resident pass](analysis.cuh) solves stored loan issuance and demand
+on the reachable graph including normal and unwind edges. A second
+[temporary pass](temporary.cuh) follows individual call operands, closure
+captures and protected match places to their consumers. The passes reuse
+the same block scratch. The [comparison](../lexer-loans/) covers Chars
+reborrows, branches, loops, guard exits and selected call and issue
+locations. General region inference and projected moves remain open.
 
 The [diagnostic solver](regions.cu) separately receives stock MIR
 liveness seeds and outlives edges. It solves the point sets for all

@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-22T05:19:00Z'
+updated_date: '2026-12-22T05:53:00Z'
 labels:
   - wave5
   - research
@@ -56,4 +56,6 @@ E-94a62fdf confirms declaration-only inference and device lowering through ELF o
 TASK-103 E-3be23011 supports device inference through tokenize, 29 defs and sentinel constant, private ELF. Full request fails at 129 generated formatting impl signature. Need unification with lexer-infer escape definitions, generated trait methods, remaining user functions and generic obligations, then metadata and stock import. No AC closed.
 
 E-ea7f4eba, E-fe68533e, E-511213e7, E-64bfd706 and E-86063bba. All 74 owners in a single resolved region after CPU expansion, resolution and external inventory. Root inference and parallel body lowering, selection and encoding, one terminal ELF. CPU supplies four forwarding MIR records, metadata, caller and link. All 71 private bodies reachable, original resolved inputs and CPU schedule checked. E-fda72271 falsifies exact instance parity. Stock emits 34 optimized downstream lexer rows across two callers vs zero via erased ABI. 142 switches still lack per-outcome checks. E0499/E0502 agree, direct loans only. AC1 remains open.
+
+TASK-119 E-ba4b4836 maps all 623 switch outcomes per phase. 310 loan origins and 417 calls agree by owner/span/mode, including multiplicity. Individual place identity, unpaired statements, exact generic instance parity remain open.
 <!-- SECTION:NOTES:END -->

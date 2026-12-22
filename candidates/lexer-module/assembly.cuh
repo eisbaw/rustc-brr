@@ -68,6 +68,39 @@ MIR_HD inline bool dependency(Context w, U b, parallel::Dependency edge) {
         (node.resolution!=1 || (!node.crate && node.def==fn.def));
 }
 
+// Private status for rustc's unnumbered lifetime diagnostic. A moved
+// capture keeps the input reference's binder inside the returned closure.
+// Erasing it from the expression types cannot satisfy a static bound.
+constexpr U Outlives=10001;
+MIR_HD inline U escape(Context w,U b) {
+    auto q=w.q;
+    auto f=q.body(b);
+    if (f.root!=f.def || f.params!=1 || !q.kind(f.item,"Item") ||
+        q.args(f.item).count<4) return 0;
+    U binder=q.node(q.child(f.item,3)).aux, result=q.child(f.item,2);
+    if (binder==None || !q.op(result,"OpaqueDef") ||
+        !token::Declarations{q}.string(q.child(f.item,1),binder)) return 0;
+    auto range=ownerRange(q,b);
+    bool required=false;
+    for (U i=range.base;i<range.base+range.size;++i) {
+        auto n=q.node(i);
+        if (q.kind(i,"Lifetime") && q.kind(n.parent,"OpaqueTy") &&
+            q.node(n.parent).parent==result && equal(q.text(n.name),"'static")) required=true;
+    }
+    auto ret=w.type(f.value);
+    if (!required || ret.count!=1 || !Types{q}.core(ret,iterator_backend::FromFnType)) return 0;
+    for (U i=0;i<q.l.bodies;++i) {
+        auto cb=q.body(i);
+        if (cb.parent!=f.def || cb.root!=f.def || q.param(ret.first)[1]!=q.site(cb.item).type) continue;
+        auto &x=w.m.code[middle(cb.item)];
+        if (x.op!=Closure || x.first>=q.l.captures || x.count!=1) continue;
+        auto c=q.capture(x.first);
+        if (c.base==q.child(f.item,0) && c.use==4 && c.closure==cb.def && c.stored==c.root)
+            return q.node(cb.item).parent;
+    }
+    return 0;
+}
+
 struct Backend : iterator_backend::IteratorBackend {
     MIR_HD static void discover(Context w, bool, bool missing, const token::Delivery &pin) {
         // Every invocation covers the full module, including --all. Neither
@@ -84,6 +117,14 @@ struct Backend : iterator_backend::IteratorBackend {
             if (!r.error && !identity(w,b)) { r.error=95; r.site=w.q.body(b).item; }
         }
         batch::sync();
+        if (!lane) {
+            U b=w.named("tokenize");
+            if (b!=None && !w.reach[b].error) {
+                if (U site=escape(w,b)) w.fail(Outlives,site,w.q.body(b).def);
+            }
+        }
+        batch::sync();
+        if (w.out->error) return;
         batch::validate(w,scratch,pin,lane,stride);
         batch::sync();
         if (!lane && !w.out->error) {
@@ -111,7 +152,21 @@ struct Backend : iterator_backend::IteratorBackend {
         }
     }
     MIR_HD static void lower(Context w, U b, U pc) {
-        if (w.plan->live[b]==Escape) callbacks::selectPC(w,pc);
+        // This schedule has already checked conflicting Chars borrows
+        // on the graph. The standalone selector still uses lexical order.
+        auto &x=w.m.code[pc];
+        if (w.plan->live[b]==Escape && x.op==Borrow && x.a!=x.dst &&
+            Types{w.q}.core(w.type(x.a),callbacks::CharIter)) {
+            auto &f=w.fragments[pc];
+            auto &p=w.m.code[middle(x.a)];
+            callbacks::Select emitter{{w,b,f}};
+            f.count=f.links=f.failure=0;
+            if (p.op==Place) { emitter.address(9,p.a); emitter.imm(10,0); }
+            else if (p.op==Deref) emitter.pair(9,x.a);
+            else { f.failure=95; return; }
+            emitter.store(x.dst);
+            emitter.jump(x.next);
+        } else if (w.plan->live[b]==Escape) callbacks::selectPC(w,pc);
         else iterator_backend::IteratorBackend::lower(w,b,pc);
     }
     MIR_HD static void encode(Context w, U b, U lane) {

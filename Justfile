@@ -613,3 +613,18 @@ lexer-parity *args:
 [group('benchmarks')]
 lexer-wide:
     python3 -Bu candidates/lexer-wide/run.py
+
+# Compare GPU loan flow with stock borrowck at each diagnostic MIR point.
+[group('benchmarks')]
+lexer-loans:
+    python3 -Bu candidates/lexer-loans/run.py
+
+# Generate loan facts on device and verify published libraries against stock rustc.
+[group('benchmarks')]
+lexer-loans-native:
+    python3 -Bu candidates/lexer-loans/native.py
+
+# Capture native origin and loan masks and pristine MIR for location comparison.
+[group('benchmarks')]
+lexer-loans-alignment:
+    python3 -Bu candidates/lexer-loans/alignment.py

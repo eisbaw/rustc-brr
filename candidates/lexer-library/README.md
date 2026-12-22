@@ -15,7 +15,7 @@ assumes a trusted local user and compiler workspace.
 * One CUDA submission transfers a QIN4 or QIN5 packet. The [resolved
   checker](../lexer-resolved/) and the [whole-module backend](../lexer-module/)
   handle 67 roots, including their nested closures. The latter uses
-  direct local loan liveness and limited move checks. It cannot solve
+  [stored and temporary loan flow](../lexer-loans/) and limited move checks. It cannot solve
   general Rust lifetimes, traits or drop obligations. The diagnostic
   replay using stock region facts runs separately.
 * [Publication](publication.cuh) adds 37 Rust ABI symbols for the
