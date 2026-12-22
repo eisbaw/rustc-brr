@@ -91,7 +91,7 @@ def xid_env(pin):
 
 
 @contextlib.contextmanager
-def session(root, mode, pin, sessions):
+def session(root, mode, pin, sessions, *, inline_mir=None):
     # One private socket per process lifetime, one response per fresh crate.
     with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_UNIX) as server:
         path = str(Path(tmp) / "token.sock")
@@ -100,8 +100,13 @@ def session(root, mode, pin, sessions):
         server.settimeout(0.25)
         stop = threading.Event()
         begin = CLOCK()
+        env = {**build_env(root / "unused"), **xid_env(pin)}
+        if inline_mir is not None:
+            require(type(inline_mir) is bool, "invalid LRM1 worker policy")
+            if inline_mir:
+                env["RUSTC_GPU_INLINE_MIR"] = "1"
         proc = subprocess.Popen([root / "shared" / mode], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                env={**build_env(root / "unused"), **xid_env(pin)})
+                                env=env)
         requests = []
         errors = []
 
@@ -134,6 +139,8 @@ def session(root, mode, pin, sessions):
             require(proc.stdout.readline() == b"ready\n", mode)
             thread.start()
             sessions[mode] = dict(startup_ns=CLOCK() - begin, pid=proc.pid, requests=requests)
+            if inline_mir is not None:
+                sessions[mode]["inline_mir"] = inline_mir
             yield path
         finally:
             stop.set()

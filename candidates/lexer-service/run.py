@@ -131,6 +131,9 @@ def dispatch(root,config,shared,report, *, policies=None, logs=None, submit=None
 
         def request(data):
             folder, cwd, stock, *args = data.decode().split("\0")
+            direct = stock == "RUSTC_GPU_INLINE_MIR=1"
+            if direct:
+                stock = args.pop(0)
             folder = Path(folder)
             name = args[args.index("--crate-name")+1]
             require(stock==str(STOCK) and folder.resolve().parent==root/"attempts" and
@@ -144,6 +147,10 @@ def dispatch(root,config,shared,report, *, policies=None, logs=None, submit=None
             cfg = json.loads((folder/"config.json").read_text())
             driver = drivers[cfg["policy"],Path(cfg["worker"]).name]
             expected = driver.cfg.copy()
+            require(("inline_mir" in cfg) == ("inline_mir" in expected)
+                    and cfg.get("inline_mir") is expected.get("inline_mir")
+                    and direct == (cfg.get("inline_mir") is True),
+                    "stale LRM1 publisher policy")
             if "project" in cfg:
                 expected.update(project=str(root/"path/workspace"),
                                 lib=str(root/"path/rustc_lexer/src/lib.rs"))

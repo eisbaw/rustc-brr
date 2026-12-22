@@ -827,6 +827,11 @@ lexer-original-instances run:
 lexer-original-cargo:
     bash candidates/lexer-replay/restore.sh original
 
+# Check Cargo freshness when the native lexer changes its MIR unwind policy.
+[group('benchmarks')]
+lexer-fresh:
+    bash candidates/lexer-replay/restore.sh lexer-fresh
+
 # Replay cold service, instance and Cargo evidence from the three captured run directories.
 [group('benchmarks')]
 [positional-arguments]

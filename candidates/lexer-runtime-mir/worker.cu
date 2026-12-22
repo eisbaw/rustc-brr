@@ -79,11 +79,14 @@ struct Schedule : instances::Base {
         instances::Base::execute(w,all,missing);
         slots.clear(w.m.slots);
         Runtime e{{{w,rows.ptr,code.ptr,scratch.ptr},bodies.ptr,slots.ptr}};
+#ifdef GPU_SWITCH_INLINE_MIR
+        e.direct=std::getenv("RUSTC_GPU_INLINE_MIR")!=nullptr;
+#endif
         U n=w.q.l.bodies;
 #ifdef __CUDACC__
         runtimeLocals<<<n,1>>>(e);
 #ifdef GPU_INLINE_MIR
-        runtimeInline<<<n,128>>>(e);
+        if (e.direct) runtimeInline<<<n,128>>>(e);
 #endif
         runtimeBlocks<<<n,128>>>(e);
         runtimeLayout<<<1,LayoutLanes>>>(e);
@@ -92,7 +95,7 @@ struct Schedule : instances::Base {
 #else
         for (U b=0;b<n;++b) e.declare(b);
 #ifdef GPU_INLINE_MIR
-        for (U b=0;b<n;++b) e.inlineCleanup(b,0,1);
+        if (e.direct) for (U b=0;b<n;++b) e.inlineCleanup(b,0,1);
 #endif
         for (U b=0;b<n;++b) e.blocks(b,0,1);
         Scratch temp;

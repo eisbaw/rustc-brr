@@ -20,12 +20,12 @@ cargo, lib = replay["cargo"], replay["lib"]
 modes = journey.MODES
 
 
-def prepare(development):
+def prepare(development, *, candidate=HERE):
     identity = {"pristine": False} if development else replay["checkout"]()
     before = os.sched_getaffinity(0)
     try:
         root, _ = lib["resolved"]["derive"]["setup"](
-            HERE, panic="unwind", worker_subdir="shared"
+            candidate, panic="unwind", worker_subdir="shared"
         )
         _, report = lib["resolved"]["declarations"](root)
     finally:

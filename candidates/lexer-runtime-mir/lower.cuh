@@ -86,6 +86,9 @@ MIR_HD inline U action(Image q,const Instruction &x) {
 struct Builder : instances::Export {
     BodyMap *bodies;
     Slot *slots;
+#ifdef GPU_INLINE_MIR
+    bool direct=true;
+#endif
 
     MIR_HD U edge(U pc) const {
         for (U j=0;pc && j<MaxPCs;++j) {

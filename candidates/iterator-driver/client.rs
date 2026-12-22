@@ -12,7 +12,14 @@ fn main() {
     if args.iter().any(|a| a == "--crate-name") && args.iter().any(|a| a == "--out-dir") {
         let mut sock = UnixStream::connect(env::var("ITERATOR_SOCKET").unwrap()).unwrap();
         let prefix = [env::var("DELIVERY_ATTEMPT").unwrap(), env::current_dir().unwrap().to_str().unwrap().to_string()];
-        write!(sock, "{}\0{}", prefix.join("\0"), args.join("\0")).unwrap();
+        write!(sock, "{}\0", prefix.join("\0")).unwrap();
+        if args.windows(2).any(|p| p == ["--crate-name", "rustc_lexer"]) {
+            if let Some(value) = env::var_os("RUSTC_GPU_INLINE_MIR") {
+                assert_eq!(value, "1", "invalid LRM1 policy");
+                write!(sock, "RUSTC_GPU_INLINE_MIR=1\0").unwrap();
+            }
+        }
+        write!(sock, "{}", args.join("\0")).unwrap();
         sock.shutdown(Shutdown::Write).unwrap();
         let mut reply = Vec::new();
         sock.read_to_end(&mut reply).unwrap();

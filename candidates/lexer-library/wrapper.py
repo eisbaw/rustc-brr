@@ -51,8 +51,14 @@ def run(folder, row, tag, command, extra):
 
 
 def export_env(config):
+    if "inline_mir" in config:
+        check(config.get("original_mir") is True and type(config["inline_mir"]) is bool,
+              "invalid LRM1 policy")
     if config.get("original_mir"):
-        return dict(RUSTC_GPU_INTERN="1", RUSTC_GPU_EXPORT="1")
+        extra = dict(RUSTC_GPU_INTERN="1", RUSTC_GPU_EXPORT="1")
+        if config.get("inline_mir"):
+            extra["RUSTC_GPU_INLINE_MIR"] = "1"
+        return extra
     return {}
 
 
@@ -102,6 +108,11 @@ def deliver(folder, cfg, args, row, *, execute=run, submit=None):
             stream.write(trailer)
     row["packet"] = digest(qin)
     row["accepted_ns"] = clock()
+    nonce = cfg["policy"]
+    if "inline_mir" in cfg:
+        check(not submit and cfg.get("socket"), "LRM1 switch requires a resident worker")
+        nonce += "@direct" if cfg["inline_mir"] else "@cleanup"
+        row["worker_policy"] = nonce
     if submit:
         response = submit(folder, cfg, row)
         (folder / "worker.out").write_bytes(response)
@@ -109,7 +120,7 @@ def deliver(folder, cfg, args, row, *, execute=run, submit=None):
         with socket.socket(socket.AF_UNIX) as s:
             s.settimeout(45)
             s.connect(cfg["socket"])
-            s.sendall(json.dumps([cfg["policy"], str(qin), str(obj), list(map(str, cfg["xid"]))]).encode()+b"\n")
+            s.sendall(json.dumps([nonce, str(qin), str(obj), list(map(str, cfg["xid"]))]).encode()+b"\n")
             response = s.makefile("rb").readline()
         (folder / "worker.out").write_bytes(response)
     else:
