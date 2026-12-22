@@ -1,0 +1,28 @@
+---
+id: TASK-108
+title: Review iterator correctness, concurrency and delivered build claims
+status: To Do
+assignee: []
+created_date: '2026-12-22T02:45:00Z'
+labels:
+  - research
+  - wave9
+  - review
+  - hardening
+dependencies:
+  - TASK-107
+priority: high
+ordinal: 111000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Consolidate deferred findings. Review device lifetime and ABI boundaries, scheduling, stale responses, invalidation, diagnostics and archive provenance. Reconcile all claims with raw timings and reachable definitions. If a keystone fails after documented attempts, retain unmet criteria and use the CLI to depend only on completed experiments or TASK-099 for the early review.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Challenge the highest-risk ownership, bounds and delivery cases with negative controls and sanitizer replays on the executed paths. Fix demonstrated failures and verify controls bite.
+- [ ] #2 Check Hyp judgments, command and evidence links, docs, task dependencies and any remaining blockers to TASK-067–069 and 073–076. Do not waive original whole-library or performance criteria.
+<!-- AC:END -->
