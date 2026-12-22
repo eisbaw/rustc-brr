@@ -70,6 +70,10 @@ DEVICE bool tokenSignature() {
     if (q.a.out.body[owner].kind == Closure || term(s, 2) == IteratorItem)
         return iteratorSignature();
 #endif
+#ifdef CUDA_MODULE_INDEX
+    if (!g.lookup.layout)
+        return false;
+#else
     // Bound the private layout for every possible nested variant, including
     // values arriving via calls. Reject cycles and out-of-scope field types.
     constexpr U limit = 16;
@@ -114,6 +118,7 @@ DEVICE bool tokenSignature() {
     for (U k = 0; k < g.scope.count; k++)
         if (!sizes[k])
             return false;
+#endif
     if (term(s, 1) == StringSlice)
         result = output(s, 2);
     else {
@@ -139,6 +144,18 @@ DEVICE bool visible(U name, U first, U token) {
 DEVICE U selectVariant(U i) {
     auto x = node(i);
     U id = 0;
+#ifdef CUDA_MODULE_INDEX
+    U h = Lookup::bucket(q, x.token);
+    for (U ref = g.lookup.variants[h]; ref; ref = g.lookup.variantNext[ref]) {
+        const auto &shape = g.types[(ref - 1) / MaxVariants];
+        auto &arm = shape.arm[(ref - 1) % MaxVariants];
+        if (!q.equal(arm.name, x.token) || !visible(shape.name, x.first, x.token))
+            continue;
+        if (id)
+            return 0;
+        id = ref;
+    }
+#else
     for (U k = 0; k < g.scope.count; k++) {
         const auto &shape = g.types[k];
         if (shape.error)
@@ -151,6 +168,7 @@ DEVICE U selectVariant(U i) {
             id = 1 + k * MaxVariants + v;
         }
     }
+#endif
     return id;
 }
 DEVICE U aggregate(U i) {

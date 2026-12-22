@@ -181,7 +181,7 @@ DEVICE U literalEntry(U i) {
         if (node(p).op == CallExpr && node(p).child == i)
             return Procedure;
         if (node(p).op == MethodCall) {
-            k = escapeTarget(q, r, owner, j, x);
+            k = escapeTarget(q, g, r, owner, j, x);
             if (!k || !byteCast(r.signatures[k]))
                 return 0;
             j.order[i] = k;

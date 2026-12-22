@@ -41,8 +41,14 @@ static_assert(sizeof(Contract) == 304 &&
 struct Names {
     U count, items[MaxBodies];
 };
+#ifdef CUDA_MODULE_INDEX
+#include "../lexer-module-index/table.cuh"
+#endif
 struct Module : Graph {
     Names names;
+#ifdef CUDA_MODULE_INDEX
+    Lookup lookup;
+#endif
 };
 DEVICE void indexType(Resolve q, U i, Names &ns) {
     if (i > q.n() || q.parent(i) || q.a.hidden[i] || q.kind(i) != Name)

@@ -8,6 +8,26 @@ DEVICE bool cursor(const Contract &s, U origin) {
     return !s.error && !s.bound && (term(s, 0) == SharedRef || term(s, 0) == UniqueRef) &&
            term(s, 1) == RowType && s.types[1].origin == origin && term(s, 2) == ErasedLife;
 }
+// Use the same candidate filters for both the CPU scan and the CUDA index.
+struct Overloads {
+    Resolve q;
+    Module &g;
+    U name;
+    DEVICE U first() const {
+#ifdef CUDA_MODULE_INDEX
+        return g.lookup.bodies[Lookup::bucket(q, name)];
+#else
+        return q.a.out.bodies ? 1 : 0;
+#endif
+    }
+    DEVICE U next(U k) const {
+#ifdef CUDA_MODULE_INDEX
+        return g.lookup.bodyNext[k];
+#else
+        return k < q.a.out.bodies ? k + 1 : 0;
+#endif
+    }
+};
 #ifdef RAW_ESCAPES
 #include "../lexer-escapes/resolve.cuh"
 #ifdef RAW_LITERALS
@@ -70,7 +90,7 @@ DEVICE void resolve(Resolve q, Module &g, Response &r, U b, U lane, U stride) {
 #ifdef RAW_ESCAPES
         if (q.a.out.body[b].file == 2) {
             if (x.op == MethodCall || x.op == CallExpr || x.op == ClosureExpr)
-                j.order[i] = escapeTarget(q, r, b, j, x);
+                j.order[i] = escapeTarget(q, g, r, b, j, x);
             continue;
         }
 #endif
@@ -93,7 +113,8 @@ DEVICE void resolve(Resolve q, Module &g, Response &r, U b, U lane, U stride) {
         }
 #endif
         U hit = 0;
-        for (U k = 1; k <= q.a.out.bodies; k++) {
+        Overloads candidates{q, g, name};
+        for (U k = candidates.first(); k; k = candidates.next(k)) {
             const auto &f = q.a.out.body[k];
 #ifdef LEXER_TOKENS
             auto &c = r.signatures[k];
@@ -625,6 +646,9 @@ DEVICE void lower(Resolve q, Module &g, Response &r, U b) {
     FlowCode{j, nullptr, 0, 0}.run();
 }
 #ifdef __CUDACC__
+#ifdef CUDA_MODULE_INDEX
+#include "../lexer-module-index/index.cuh"
+#endif
 __global__ void resolveCalls(const Source *s, Arena *a, Module *g, Response *r) {
     Resolve q{{{*s, *a}}};
     U b = blockIdx.x + 1;

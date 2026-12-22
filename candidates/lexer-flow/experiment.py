@@ -249,6 +249,8 @@ def main(
     output=OUT,
     prepare=source,
     compile_source=compile_case,
+    trace_extra=12,
+    check_trace=None,
     oracle=compare,
     changes=method_changes,
     expected_changes=("eat_decimal_digits", "float_exponent"),
@@ -275,9 +277,11 @@ def main(
         "parallel",
         output=output,
         response=SIZE,
-        extra=12,
+        extra=trace_extra,
         reference="cpu-indexed",
     )
+    if check_trace:
+        check_trace(trace)
     os.sched_setaffinity(0, cpus)
     xid = root / "libunicode_xid.rlib"
     raw.stock(

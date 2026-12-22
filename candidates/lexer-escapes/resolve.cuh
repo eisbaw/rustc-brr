@@ -16,11 +16,12 @@ DEVICE bool escapeOwner(Resolve q, Response &r, Job &j, U b) {
     return body.kind == Closure && body.parent && body.captures == 1 && q.word(body.symbol, "||") &&
            scanSignature(r.signatures[body.parent]);
 }
-DEVICE U escapeTarget(Resolve q, Response &r, U b, Job &j, Expr x) {
+DEVICE U escapeTarget(Resolve q, Module &g, Response &r, U b, Job &j, Expr x) {
     U name = x.op == CallExpr ? j.t.nodes[x.child].token : x.token;
     U hit = 0;
     auto &s = r.signatures[b];
-    for (U k = 1; k <= q.a.out.bodies; k++) {
+    Overloads candidates{q, g, name};
+    for (U k = candidates.first(); k; k = candidates.next(k)) {
         auto &f = q.a.out.body[k];
         if (f.file != 2)
             continue;

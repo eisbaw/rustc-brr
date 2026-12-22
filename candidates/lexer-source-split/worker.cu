@@ -306,6 +306,9 @@ struct Split : graph::Pipeline {
             obligations<<<1, MaxBodies>>>(src, a, g);
             lower<<<MaxBodies, 1>>>(src, a, g);
 #ifdef LEXER_CONTROL_FLOW
+#ifdef CUDA_MODULE_INDEX
+            flow::indexModule<<<1, Lookup::Threads>>>(src, a, g);
+#endif
             flow::resolveCalls<<<MaxBodies, 64>>>(src, a, g, r);
 #ifdef STREAM_WARP
             flow::bodies<<<MaxBodies, 32>>>(src, a, g, r);

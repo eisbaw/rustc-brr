@@ -33,11 +33,11 @@ def source(root, case):
     return folder
 
 
-def compile_source(folder, case):
+def compile_source(folder, case, *, output=OUT):
     row = escapes.compile_source(
         folder,
         case,
-        output=OUT,
+        output=output,
         methods=(CHAR, BYTE, CAST, CHAR + CLOSURE, BYTE + CLOSURE),
     )
     calls = row["calls"]

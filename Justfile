@@ -1248,3 +1248,15 @@ lexer-literal-results-worker:
 [group('benchmarks')]
 lexer-literal-results: lexer-literal-results-worker
     python3 -Bu candidates/lexer-literal-results/experiment.py
+
+# Build CUDA module index and CPU scan workers on GX10.
+[group('benchmarks')]
+lexer-module-index-worker:
+    mkdir -p runs/lexer-module-index
+    g++ -x c++ -std=c++17 -O3 -Wall -Wextra -Werror candidates/lexer-module-index/worker.cu -o runs/lexer-module-index/cpu
+    PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-module-index/worker.cu -o runs/lexer-module-index/gpu
+
+# Compare CUDA module indexing against linear lookup on GX10.
+[group('benchmarks')]
+lexer-module-index: lexer-literal-results-worker lexer-module-index-worker
+    python3 -Bu candidates/lexer-module-index/experiment.py
