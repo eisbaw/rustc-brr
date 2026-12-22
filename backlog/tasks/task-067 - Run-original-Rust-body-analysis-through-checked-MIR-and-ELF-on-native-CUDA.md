@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-22T18:12:00Z'
+updated_date: '2026-12-22T18:31:00Z'
 labels:
   - wave5
   - research
@@ -76,4 +76,6 @@ H-a3e0b94c E-1f3e4d43 1ba0dc5c GX10 visitor-costs. Within the top-level CPU MIR 
 H-dd337665 E-0085053f supported, H-c95f888f E-8dd5a68a falsified on GX10 793559d6. A single batch per participating compiler replaced 207159/353772 live prove_clause calls from 9049 MIR bodies across 28 invocations before codegen. All CPU reference proofs and 11 tracked artifacts matched. Independent pure WF and Sized/MetaSized only. Medians 2835.731 warm GPU, 3038.085 with startup, 2786.944 matched CPU and 2836.545 pristine Cargo ms. No speedup established. More work needed for region-dependent WF, normalization and complex trait proofs.
 
 H-6d8bc7f4 E-adfadfd5 GX10 fede901a Nix just proof-costs. CUDA handled 58.56% of prove_clause calls, accounting for 12.52% of summed CPU proof operation time in three dual audits. Only 6.77% itertools and 5.26% serde_core. Largest retained costs are well-formedness of types containing aliases (74.575 ms) and trait proofs without aliases (74.589 ms), then references without aliases (34.701 ms). Next port the combined trait solver and normalization for generic declarations and their lifetimes. Keep whole-crate dispatch and record time coverage. AC1 remains open.
+
+GX10 60c51eab just mir-goals (E-4b1a7f1a) now solves independent and dependent generic Rust MIR obligations on CUDA. 273747/353772 live prove_clause calls, 21211 installed edges, 8671 type tests, checked CPU effects and pristine executable/metadata parity. E-478f6df0 pilot warm 2816.780 ms vs stock 2829.996 ms failed replication. E-ff15fa27 balanced 36 builds stock/CPU/warm GPU/startup-inclusive GPU medians 2818.812/2808.883/2861.938/3059.631 ms. Won only 5 and 2 of 12. E-d9f2275a three audits gave 34.15% CPU proof time represented on CUDA. Of 80025 residual calls, well-formedness accounts for 51.00% of residual CPU duration and Trait for 38.52%. Nominal implementations and projection normalization remain important, with 7071 synchronous body submissions. Full body port and wall-time goal remain open.
 <!-- SECTION:NOTES:END -->
