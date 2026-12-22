@@ -4,6 +4,7 @@ title: Exercise the strongest working compiler configuration from fresh Cargo ta
 status: To Do
 assignee: []
 created_date: '2026-12-22T02:45:00Z'
+updated_date: '2026-12-22T02:47:00Z'
 labels:
   - research
   - wave9
@@ -29,4 +30,5 @@ Compare compatible measured policies from the previous tasks in the actual froze
 <!-- AC:BEGIN -->
 - [ ] #1 Run clean builds, edited builds, stock execution and recovery. Trace provider ownership, linked object provenance, dependency ordering, work overlap, metadata publication and actual startup. Report any remaining CPU work.
 - [ ] #2 Compare stock and the matching CPU algorithm to CUDA using the grounded rules. Report both thresholds independently and whether any claim merits the frozen suite. State the unresolved full-library and generic prerequisites.
+- [ ] #3 Repeat the closure edit and revert in an isolated Cargo path copy. Require fresh dispatch, changed executed result, changed native text beyond nonce and clean stock equivalence. Compare the independent concurrency measurements with the actual TASK-102 dependency schedule. A replay alone cannot demonstrate Cargo overlap.
 <!-- AC:END -->

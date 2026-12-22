@@ -554,8 +554,15 @@ Use the paired compilers, guards and timing rules above.
 3. Use an unmodified, fingerprinted compiler package, lock and registry
    inputs. Verify the normal stock consumer, expected 16, Unicode case
    8, no-op, public BIAS change and a clean edited reference. Exercise
-   the iterator API break and recovery on a separate path copy. Require
-   physical dispatch and archive provenance. Capture actual compiler
+   the iterator API break and recovery on a separate path copy. Carry
+   the closure edit through Cargo and undo it. Require a changed result
+   and changed code beyond the build nonce, each matching a fresh build.
+   Expect one lexer dispatch on clean and lexer edits, zero on no-op
+   and BIAS rebuilds. Keep eight jobs, 16 release codegen units, default
+   unwind and empty Rust flags. Disclose unsupported panic behavior.
+   Trap constructor and closure in separate copies of the linked program.
+   A stock client that outlives the source slice must fail against both
+   stock and adapted metadata. Verify archive provenance and actual compiler
    work including adapter compilation and metadata. Compare empty-target
    stock, disabled, CPU and GPU with one warmup and three shuffled groups
    per process lifetime. Separate context setup and report cold totals.
@@ -567,7 +574,9 @@ Use the paired compilers, guards and timing rules above.
    layout. For concurrent variants use independently projected units
    ready together. Include submission delay, throughput, per-unit tail,
    memory use and actual overlap. A replay of multiple ready crates
-   is separate from the observed Cargo dependency schedule.
+   is separate from the observed Cargo dependency schedule. Use device
+   timestamps within each stage for independent units and compare the
+   throughput with a multicore CPU implementation.
 5. Prioritize costs that can affect the complete build. In the audit
    a single cold GPU build took 847 ms and the program took 19.48 ms
    versus 356 ms and 1.72 ms stock. The previous optimistic budget
