@@ -1,0 +1,364 @@
+"""Fresh GX10 workspace builds. Only for the frozen trusted local workspace."""
+
+from collections import Counter
+import contextlib
+import hashlib
+import json
+import os
+from pathlib import Path
+import select
+import shutil
+import statistics
+import subprocess
+import tempfile
+import time
+import threading
+import signal
+
+from build import BASE, HERE, build, control, environment
+import baseline
+import corpus
+
+POOL = {5, 6, 7, 8, 15, 16, 17, 18}
+MODES = ("stock", "gpu", "cpu", "gpu-scc")
+CORE = {
+    "rustc_lexer": (73, 3090),
+    "serde_core": (2335, 47780),
+    "itertools": (1294, 26009),
+}
+FIELDS = "solves cpu gpu audited regions groups total_ns wait_ns peak largest".split()
+COMMAND = [
+    "cargo",
+    "build",
+    "--workspace",
+    "--release",
+    "--frozen",
+    "--jobs",
+    "8",
+    "--message-format=json-render-diagnostics",
+]
+clock = time.monotonic_ns
+
+
+def check(ok, details):
+    if not ok:
+        raise ValueError(details)
+
+
+def save(path, data):
+    path.write_text(json.dumps(data, indent=2) + "\n")
+
+
+def digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+@contextlib.contextmanager
+def grid(worker, folder, mode):
+    state = dict(groups=0, startup_ns=0)
+    if mode in ("stock", "cpu"):
+        yield state
+        return
+    q = folder / "queue"
+    env = dict(os.environ, LIVE_QUEUE=str(q), LD_LIBRARY_PATH="")
+    started = clock()
+    with (folder / "server.err").open("xb") as err:
+        proc = subprocess.Popen(
+            [worker / "server"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=err,
+            env=env,
+        )
+        try:
+            check(
+                select.select([proc.stdout], [], [], 30)[0]
+                and proc.stdout.readline() == b"ready\n",
+                folder,
+            )
+            state["startup_ns"] = clock() - started
+            yield state
+            reply, _ = proc.communicate(b"q", timeout=30)
+            (folder / "completion.txt").write_bytes(reply)
+            check(
+                proc.returncode == 0 and reply == f"done {state['groups']}\n".encode(),
+                (reply, state),
+            )
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            q.unlink(missing_ok=True)
+
+
+def options(worker, folder, mode):
+    env = environment(worker)
+    if mode != "stock":
+        env.update(
+            LIVE_MODE=mode, LIVE_QUEUE=str(folder / "queue"), LIVE_STATS=str(folder)
+        )
+    return env
+
+
+def logs(folder, mode, state):
+    rows = []
+    for f in sorted(folder.glob("*.log")):
+        head, sample, end = f.read_text().splitlines()
+        label, setup, name = head.split()
+        elapsed, values = sample.split(" ", 1)
+        fields = dict(zip(FIELDS, json.loads(values), strict=True))
+        n = fields["solves"]
+        check(
+            label == mode and end == "done" and int(elapsed) > 0 and int(setup) > 0, f
+        )
+        check(
+            fields["cpu"] == (0 if mode.startswith("gpu") else n)
+            and fields["gpu"] == (0 if mode == "cpu" else n)
+            and fields["audited"] == (n if mode.startswith("audit") else 0),
+            f,
+        )
+        check(
+            fields["gpu"] <= fields["groups"] <= 8 * fields["gpu"]
+            and fields["regions"] >= n,
+            f,
+        )
+        if name in CORE:
+            check((n, fields["regions"]) == CORE[name], (name, fields))
+        state["groups"] += fields["groups"]
+        rows.append(
+            dict(
+                name=name,
+                pid=int(f.stem),
+                elapsed_ns=int(elapsed),
+                setup_ns=int(setup),
+                **fields,
+            )
+        )
+    return rows
+
+
+def negative(worker, root, mode):
+    f = root / ("invalid-" + mode)
+    f.mkdir()
+    with grid(worker, f, mode) as state:
+        program = control.RUSTC if mode == "stock" else worker / "rustc"
+        cmd = [
+            program,
+            "--sysroot",
+            control.SYSROOT,
+            "--edition=2021",
+            "--crate-type=lib",
+            "--out-dir",
+            f,
+            HERE.parent / "resident-regions/escape.rs",
+        ]
+        p = subprocess.run(
+            cmd, capture_output=True, env=options(worker, f, mode), timeout=30
+        )
+        (f / "diagnostic.txt").write_bytes(p.stderr)
+        check(
+            p.returncode == 1
+            and b"lifetime may not live long enough" in p.stderr
+            and b"'a: 'b" in p.stderr
+            and not list(f.glob("*.rlib")),
+            f,
+        )
+        rows = logs(f, mode, state)
+        if mode != "stock":
+            check(len(rows) == 1 and rows[0]["solves"] == 1, rows)
+    return digest(f / "diagnostic.txt")
+
+
+def stop_group(pid):
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(pid, signal.SIGKILL)
+
+
+def trial(worker, root, mode, group):
+    folder = root / f"{group}-{mode}"
+    folder.mkdir()
+    # Use the same absolute target name every time. Build scripts can
+    # embed OUT_DIR in .rmeta files. Move the fresh tree after timing.
+    target = root / "target"
+    check(not target.exists(), target)
+    env = corpus.build_env(target)
+    env["RUSTC"] = str(control.RUSTC)
+    if mode != "stock":
+        env.update(
+            {
+                k: v
+                for k, v in options(worker, folder, mode).items()
+                if k.startswith("LIVE_") or k == "LD_LIBRARY_PATH"
+            }
+        )
+        env.update(
+            RUSTC_WRAPPER=str(worker / "rustc"), LIVE_CARGO_SYSROOT=str(control.SYSROOT)
+        )
+    with grid(worker, folder, mode) as state:
+        with (
+            (folder / "cargo.jsonl").open("xb") as out,
+            (folder / "cargo.stderr").open("xb") as err,
+        ):
+            start = clock()
+            with subprocess.Popen(
+                COMMAND,
+                cwd=root / "workspace",
+                env=env,
+                stdout=out,
+                stderr=err,
+                start_new_session=True,
+            ) as run:
+                watchdog = threading.Timer(120, stop_group, args=(run.pid,))
+                watchdog.start()
+                try:
+                    run.wait()
+                    wall = clock() - start
+                finally:
+                    watchdog.cancel()
+                    watchdog.join()
+        check(run.returncode == 0, folder)
+        rows = logs(folder, mode, state)
+    messages = [
+        json.loads(line) for line in (folder / "cargo.jsonl").read_text().splitlines()
+    ]
+    artifacts = [m for m in messages if m["reason"] == "compiler-artifact"]
+    check(
+        messages[-1] == dict(reason="build-finished", success=True)
+        and artifacts
+        and all(not m["fresh"] for m in artifacts),
+        folder,
+    )
+    if mode != "stock":
+        (derive,) = [r for r in rows if r["name"] == "serde_derive"]
+        check(derive["solves"] > 0 and derive["total_ns"] > 0, derive)
+        expected = Counter(m["target"]["name"].replace("-", "_") for m in artifacts)
+        actual = Counter(r["name"] for r in rows)
+        check(
+            not expected - actual
+            and all(actual[k] == 1 for k in (*CORE, "serde_derive")),
+            (expected, actual),
+        )
+    hashes = {}
+    release = target / "release"
+    for name, (args, expected) in corpus.cases().items():
+        binary = release / name
+        corpus.check_output(binary, args, expected)
+        hashes[name] = digest(binary)
+    for name in CORE:
+        for ext in ("rlib", "rmeta"):
+            (file,) = (release / "deps").glob("lib" + name + "-*." + ext)
+            hashes[file.name] = digest(file)
+    target.rename(folder / "target")
+    data = dict(
+        mode=mode,
+        group=group,
+        wall_ns=wall,
+        hashes=hashes,
+        rows=rows,
+        artifacts=len(artifacts),
+        **state,
+    )
+    save(folder / "sample.json", data)
+    print(
+        group,
+        mode,
+        round(wall / 1e6, 2),
+        round(state["startup_ns"] / 1e6, 2),
+        sum(r["solves"] for r in rows),
+        sum(r["regions"] for r in rows),
+        flush=True,
+    )
+    return data
+
+
+def run(worker, root):
+    baseline.check_cargo_config(root)
+    shutil.copytree(corpus.SUITE, root / "workspace")
+    report = dict(
+        command=COMMAND,
+        cpu_pool=sorted(POOL),
+        workers={k: digest(worker / k) for k in ("server", "rustc")},
+        trials=[],
+    )
+    diag = {
+        mode: negative(worker, root, mode) for mode in (*MODES, "audit", "audit-scc")
+    }
+    check(len(set(diag.values())) == 1, diag)
+    report["invalid"] = diag
+    # Audit is separate from all wall-time comparisons.
+    expected = None
+    coverage = None
+    for group in range(-1, len(MODES)):
+        order = (
+            ("stock", "audit", "audit-scc")
+            if group < 0
+            else MODES[group:] + MODES[:group]
+        )
+        for mode in order:
+            sample = trial(worker, root, mode, group)
+            hashes = sample["hashes"]
+            if expected is None:
+                expected = hashes
+            check(
+                hashes == expected, [k for k in hashes if hashes[k] != expected.get(k)]
+            )
+            if mode != "stock":
+                count = sorted(
+                    (r["name"], r["solves"], r["regions"])
+                    for r in sample["rows"]
+                    if r["solves"]
+                )
+                if coverage is None:
+                    coverage = count
+                check(count == coverage, (mode, group, count))
+            if group >= 0:
+                report["trials"].append(sample)
+    report["summary"] = {}
+    for m in MODES:
+        items = [v for v in report["trials"] if v["mode"] == m]
+
+        def med(f):
+            return statistics.median(map(f, items)) / 1e6
+
+        report["summary"][m] = dict(
+            cargo_ms=med(lambda v: v["wall_ns"]),
+            startup_plus_cargo_ms=med(lambda v: v["wall_ns"] + v["startup_ns"]),
+            solver_sum_ms=None
+            if m == "stock"
+            else med(lambda v: sum(r["total_ns"] for r in v["rows"])),
+            derive_solver_ms=None
+            if m == "stock"
+            else med(
+                lambda v: sum(
+                    r["total_ns"] for r in v["rows"] if r["name"] == "serde_derive"
+                )
+            ),
+        )
+    check(
+        all(digest(worker / k) == v for k, v in report["workers"].items()),
+        "worker drift",
+    )
+    save(root / "results.json", report)
+    print(report["summary"], root, flush=True)
+
+
+def main():
+    os.sched_setaffinity(0, POOL)
+    check(
+        os.sched_getaffinity(0) == POOL
+        and not any(k.startswith("LIVE_") for k in os.environ),
+        "environment",
+    )
+    root = Path(tempfile.mkdtemp(dir=BASE / "runs", prefix="live-regions-"))
+    print(root, flush=True)
+    identity = control.preflight()
+    save(root / "identity.json", identity)
+    worker = root / "worker"
+    worker.mkdir()
+    build(worker)
+    run(worker, root)
+
+
+if __name__ == "__main__":
+    main()

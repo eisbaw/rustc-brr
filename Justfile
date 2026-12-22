@@ -1079,3 +1079,8 @@ lexer-source-split reference: lexer-source-graph-worker lexer-source-split-worke
 [positional-arguments]
 resident-regions stock:
     python3 -Bu candidates/resident-regions/experiment.py "$1"
+
+# Build the pinned borrow checker provider and run all five clean release programs on GX10.
+[group('benchmarks')]
+live-regions:
+    python3 -Bu candidates/live-regions/experiment.py
