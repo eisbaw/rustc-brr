@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-22T17:52:00Z'
+updated_date: '2026-12-22T17:59:00Z'
 labels:
   - wave5
   - research
@@ -68,4 +68,6 @@ bbb90963 H-b7c031ab E-a7f9d7ea and H-14bd4080 E-9ed56aa2. GX10 solved all 76879 
 a766a5aa GX10 live rustc_borrowck provider. H-13719150 E-8ed960fa, H-acbc10e2 E-4941d410, H-ed229969 E-0ed08130. The three release invocations in E-26d59ad0 each matched stock rlib/rmeta and all 3702 solutions. Five-program workspace, 9234 live solves for 251028 regions including 10 probes. CUDA modes bypassed CPU propagation, separate audits covered all results. All 19 fresh builds matched five stock binaries, three library pairs and the six invalid runs matched diagnostics. Median stock 2871.8 ms, matched CPU 2843.1, raw GPU 2980.2, GPU using existing components 2937.2 before ~200 ms startup. Component reuse reduced serde_derive provider time by 13.36%, missing the 50% criterion. CPU provider summed 9.91 ms over the workspace. Avoid this per-body CPU/GPU boundary for speed. The experimental driver retains stock HIR, constraints, validation, MIR and LLVM. AC1 remains open on the independent native path.
 
 H-a149c169 E-923f9940 GX10 9834e2de. Nine CPU self profiles with identical stock rmeta and rlib pairs. MIR type checking median 75.79% and 75.32% of mir_borrowck in itertools and serde_core. Visitor 136.218 and 191.104 ms vs 0.645 and 0.833 ms propagation. Target live MIR checks and constraint generation before region inference. AC1 remains open.
+
+H-aed46ecf E-2afbf551 supported. GX10 just mir-relations 3453e8c5 replaced 224694/260348 structural relation calls inside visit_body with CUDA consuming independently packed types. The compiler used 120196 resulting constraints. Full ordered dual audit matched and so did all 11 release artifacts and lifetime failure. H-9ffef391 E-f9ff9c87 falsified. Visitor 133 vs 117 ms itertools and 176 vs 155 ms serde_core, GPU vs matched CPU. Warm Cargo medians 2859 GPU, 2843 stock, 2763 CPU control. Remaining predicate, normalization, unsupported relation and other CPU work preclude a whole-pass claim. AC1 remains open.
 <!-- SECTION:NOTES:END -->
