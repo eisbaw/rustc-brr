@@ -628,3 +628,8 @@ lexer-loans-native:
 [group('benchmarks')]
 lexer-loans-alignment:
     python3 -Bu candidates/lexer-loans/alignment.py
+
+# Emit native generic IR and compare stock and erased specialization graphs.
+[group('benchmarks')]
+lexer-instances:
+    python3 -Bu candidates/lexer-instances/run.py

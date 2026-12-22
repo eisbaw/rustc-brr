@@ -1,9 +1,11 @@
 ---
 id: TASK-120
 title: Export the original generic lexer bodies and instance graph
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T05:22:00Z'
+updated_date: '2026-12-22T06:09:00Z'
 labels:
   - research
   - wave11
@@ -11,6 +13,7 @@ labels:
   - metadata
 dependencies:
   - TASK-116
+  - TASK-119
 priority: high
 ordinal: 123000
 ---
@@ -26,3 +29,11 @@ Use candidates/lexer-instances. Port original generic lowering and closure subst
 - [ ] #1 Trace stock local and downstream instance keys including parent and type substitutions for both unchanged consumers. Verify original reachable codegen and CTFE bodies, allocation closure and opaque captures separately. Preserve guard failures through publication. Match contents, promotion and relocation targets. Reject swapped parent substitutions even at equal counts.
 - [ ] #2 Use isolated stock imports, unseen closures and panic recovery with both boundaries. Reject missing MIR, allocation or stale source and time end-to-end including metadata. No hand-coded host MIR or stock-answer input.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+H-be62f22b. Compare explicit -Zverbose-internals mono rows, allocations, original MIR exports and substitutions. Pursue the device payload independently of the unfinished TASK-119 location mapping. Keep experimental output isolated until parity permits integration.
+
+H-be62f22b falsified by E-0a5c1a13. GX10 just lexer-instances exports 35 native templates and one scalar, three closure environments, 54 uses of 53 immutable strings, rejects five mutations, matches both native policies across 2193 threaded instructions and traces 16 concrete callbacks from both consumers. The CPU forwarders still publish only four changed bodies, missing 31 original bodies, and upstream client mono items disappear. Keep both ACs open. Remaining integration depends on TASK-119 location and place mapping. Restore original optimized MIR, allocation locations and generic publication before using this result for full coverage.
+<!-- SECTION:NOTES:END -->

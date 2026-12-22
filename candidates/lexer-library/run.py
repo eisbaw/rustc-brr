@@ -42,7 +42,7 @@ def project(d, args, policy, trailer):
     return row
 
 
-def compile_one(root, d, policy, mode, invalid=False):
+def compile_one(root, d, policy, mode, invalid=False, *, extra_kernels=()):
     obj = d / (mode+".o")
     qin = d / "input.qin"
     cmd = [root / "shared" / mode, *(["--typed"] if policy == "typed" else []), qin]
@@ -63,7 +63,7 @@ def compile_one(root, d, policy, mode, invalid=False):
         require(row["sha"] == wrapper.digest(d/"trace.o"), "changed traced object")
         head = (["mirrorSites", "loadSchema", "signatures", "inferOwners", "publishAdjustments",
                  "propagateErrors", "lowerBodies"] if policy == "resolved" else module["KERNELS"][:3])
-        names = head + module["KERNELS"][3:] + ["exportLibrary"]
+        names = head + module["KERNELS"][3:] + ["exportLibrary", *extra_kernels]
         row["trace"] = lower.check_profile(d, qin, row["terminal_bytes"], names)
     return row
 
@@ -183,7 +183,7 @@ def import_controls(d, dep):
     return ["metadata", "link", "E0597", "missing generic rejected"]
 
 
-def direct(root, dep, trailer, report):
+def direct(root, dep, trailer, report, *, compile_request=compile_one):
     args = itr.source(root/"source/lexer", "original", dep)
     args[args.index("-Cpanic=abort")] = "-Cpanic=unwind"
     args[-1] = "--crate-type=rlib"
@@ -194,7 +194,7 @@ def direct(root, dep, trailer, report):
         d = root / policy / "lexer"
         row = report[policy] = dict(projection=project(d,args,policy,trailer))
         for mode in ("cpu","gpu"):
-            row[mode] = compile_one(root,d,policy,mode)
+            row[mode] = compile_request(root,d,policy,mode)
         require(row["cpu"]["sha"] == row["gpu"]["sha"], d)
         for tag in ("metadata","link"):
             row[tag] = publish(d,args,policy,tag,mode=tag,trace=True)
