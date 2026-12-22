@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-22T18:36:00Z'
+updated_date: '2026-12-22T18:53:00Z'
 labels:
   - wave5
   - research
@@ -80,4 +80,6 @@ H-6d8bc7f4 E-adfadfd5 GX10 fede901a Nix just proof-costs. CUDA handled 58.56% of
 GX10 60c51eab just mir-goals (E-4b1a7f1a) now solves independent and dependent generic Rust MIR obligations on CUDA. 273747/353772 live prove_clause calls, 21211 installed edges, 8671 type tests, checked CPU effects and pristine executable/metadata parity. E-478f6df0 pilot warm 2816.780 ms vs stock 2829.996 ms failed replication. E-ff15fa27 balanced 36 builds stock/CPU/warm GPU/startup-inclusive GPU medians 2818.812/2808.883/2861.938/3059.631 ms. Won only 5 and 2 of 12. E-d9f2275a three audits gave 34.15% CPU proof time represented on CUDA. Of 80025 residual calls, well-formedness accounts for 51.00% of residual CPU duration and Trait for 38.52%. Nominal implementations and projection normalization remain important, with 7071 synchronous body submissions. Full body port and wall-time goal remain open.
 
 E-28a6f269 three CPU audits give 40.696% by CPU duration of well-formedness proof calls on CUDA, 28.884% for the alias subset. E-f9b59309 three pristine joint workspace profiles with 28 compiler processes each. The largest isolated schedule savings now come from serde_derive (550 ms), serde (420 ms) and derive_json (240 ms), not serde_core or itertools which overlap other work. Modeled instantaneous semantic work 2.417x versus backend 1.305x, combined 5.023x. typeck_root plus mir_borrowck 1.417x and narrower type_op_prove_predicate queries 1.016x. Next prioritize whole serde_derive/serde HIR type checking and MIR checking together and the final binary backend. Retain the joint graph as a control separate from the five individual builds.
+
+b603bc17 Nix just hir-reborrow. GX10 HIR CPU profile E-c4d9c7e6 found coerce leading in serde_derive. E-68c54edc CUDA produced 8957 checked argument adjustments including 7326 mutable serde_derive reborrows. Overlapping borrow rejected with both arguments dispatched. E-6e0d265d six blocks clean workspace stock/optimized host/HIR CUDA/combined HIR+MIR warm 2805.982/2749.878/2797.975/2763.059 ms. GPU modes each won only 2/6 vs matched host. E-93b3b602 independent pristine rustc imported the lexer, serde and proc macro, with identical caller bytes and outputs. E-679b7191 post-profile 22220 to 14506 CPU coercions, 1.709x paired local gain incl dispatch. Total type checking variable. Next target HIR trait obligation selection and method probing across roots. AC1 remains open, this mixed compiler still uses stock CPU inference, loan analysis, metadata and LLVM.
 <!-- SECTION:NOTES:END -->
