@@ -1,11 +1,11 @@
 ---
 id: TASK-144
 title: Measure original lexer exports in the frozen compiler package
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-22T08:40:00Z'
-updated_date: '2026-12-22T09:14:00Z'
+updated_date: '2026-12-22T09:25:00Z'
 labels:
   - research
   - wave15
@@ -27,9 +27,9 @@ Use candidates/lexer-original-cargo. Build a clean release of the original compi
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Exercise no-op, leaf, dependency edit, fresh import and failure recovery. Check input identity, all native requests, panic and drop behavior in stock consumers. Show all host-built crates and any host codegen.
-- [ ] #2 Compare CPU, GPU and stock under matched budgets, including cold service and hot trials. Measure the 2x and 10x thresholds, equivalent work, executable runtime, size and peak memory. Keep the five-package claim gated.
-- [ ] #3 Replay both policies in a clean GX10 checkout restored from verified bundle and pinned stage1 with one Nix Just command. Require pristine, disabled and matched CPU comparisons, zero no-op requests, consumer edit and API break/repair matching clean edited products. Apply TESTING.md screen and PRD confirmation independently.
+- [x] #1 Exercise no-op, leaf, dependency edit, fresh import and failure recovery. Check input identity, all native requests, panic and drop behavior in stock consumers. Show all host-built crates and any host codegen.
+- [x] #2 Compare CPU, GPU and stock under matched budgets, including cold service and hot trials. Measure the 2x and 10x thresholds, equivalent work, executable runtime, size and peak memory. Keep the five-package claim gated.
+- [x] #3 Replay both policies in a clean GX10 checkout restored from verified bundle and pinned stage1 with one Nix Just command. Require pristine, disabled and matched CPU comparisons, zero no-op requests, consumer edit and API break/repair matching clean edited products. Apply TESTING.md screen and PRD confirmation independently.
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -41,3 +41,9 @@ Re-use the clean pinned lexer-replay workflow with a new original metadata mode.
 
 H-e6362f71. GX10 development screen reached the first live edit then rejected the <= operator in the tokenizer closure at owner 65 block 4. GPU arithmetic opcode 6 is Le. Fixed the private interner in 436345dfd and replayed the failed input successfully under -Zvalidate-mir. Full isolated checkout trial required.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+E-99809429 falsifies H-e6362f71. GX10 clean checkout 33d1ff87fc restored fork 436345dfd and ran just lexer-original-cargo, 174 attempts, 106 native requests and six no-ops with zero dispatch. Both policies exercised dependency and leaf edits with clean references, E0603 break/repair, provider refusal, wrong object, lifetime, panic and drop, recovery. Repaired missing Le interning and isolated fresh consumer baseline after dependency rewrites. One eligible crate, other three stock plus CPU metadata and link. Resolved/typed GPU paired medians vs stock 0.697/0.654 cold and 1.386/1.380 persistent, vs CPU 0.550/0.611 cold and 0.912/1.029 persistent. Runtime 1.722/1.734 vs stock. No 2x or 10x, no quality pass. Host PSS and logical arena only. Full exact original parity remains open on TASK-067 and TASK-115.
+<!-- SECTION:FINAL_SUMMARY:END -->

@@ -762,6 +762,12 @@ lexer-original-instances run:
 lexer-original-cargo:
     bash candidates/lexer-replay/restore.sh original
 
+# Replay cold service, instance and Cargo evidence from the three captured run directories.
+[group('benchmarks')]
+[positional-arguments]
+delivery-audit source lexer package:
+    python3 -Bu candidates/delivery-audit/run.py "$1" "$2" "$3"
+
 # Check both raw-source executable schedules under CUDA memcheck and redirect a leaf call.
 [group('benchmarks')]
 executable-device-audit: whole-worker

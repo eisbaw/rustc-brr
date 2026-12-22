@@ -1,11 +1,11 @@
 ---
 id: TASK-068
 title: Compare a typed HIR entry through native borrow checking and code generation
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-22T06:17:00Z'
+updated_date: '2026-12-22T09:25:00Z'
 labels:
   - wave5
   - research
@@ -26,7 +26,7 @@ Use candidates/typed-analysis for an independent boundary. Keep host inference e
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Use the same lexer, downstream client and invalid lifetime example. Reject prebuilt local MIR and loan answers. Compare diagnostics, native execution and active definitions.
+- [x] #1 Use the same lexer, downstream client and invalid lifetime example. Reject prebuilt local MIR and loan answers. Compare diagnostics, native execution and active definitions.
 - [x] #2 Include upstream host type checking and all crossing costs. Use the same jobs and CPU controls defined in TESTING.md and record time, memory, queues, output quality and remaining coverage.
 <!-- AC:END -->
 
@@ -59,3 +59,9 @@ E-f50cdbb6 supersedes the unsupported static bound. The QIN5 and QIN4 workers bo
 
 Independent clean GX10 clone 2a7a8705bc, E-752b458f. Both upstream entry policies reached real stock callers, visibility error E0603, recovery, edited clean reference and no-op through the restricted launcher. No full coverage credit. E-0a5c1a13 shows four CPU forwarding bodies and 31 original bodies absent from the archive, E-ba4b4836 still lacks complete place and loan mapping. TASK-073 admission remains closed.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Typed entry comparison complete on the pinned module. E-f50cdbb6 covers eight invalid cases including the lifetime escape, E-d45d2ab8 covers the remaining normalized places, control and loans. E-29d97064 and E-005e1736 close original generic imports and guard host reanalysis. E-99809429 exercised real Cargo, CPU/GPU timings, memory, stock clients, visibility, editing, panic and recovery. Typed HIR includes host typeck and no prebuilt local MIR or solved loans. Explicit differences include 26 additional downstream lexer mono rows and slower generated code. Comparison only, no claim of general region inference or exact optimized codegen.
+<!-- SECTION:FINAL_SUMMARY:END -->

@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-22T06:17:00Z'
+updated_date: '2026-12-22T09:25:00Z'
 labels:
   - wave5
   - research
@@ -60,4 +60,6 @@ E-ea7f4eba, E-fe68533e, E-511213e7, E-64bfd706 and E-86063bba. All 74 owners in 
 TASK-119 E-ba4b4836 maps all 623 switch outcomes per phase. 310 loan origins and 417 calls agree by owner/span/mode, including multiplicity. Individual place identity, unpaired statements, exact generic instance parity remain open.
 
 Independent clean GX10 clone 2a7a8705bc, E-752b458f. Both upstream entry policies reached real stock callers, visibility error E0603, recovery, edited clean reference and no-op through the restricted launcher. No full coverage credit. E-0a5c1a13 shows four CPU forwarding bodies and 31 original bodies absent from the archive, E-ba4b4836 still lacks complete place and loan mapping. TASK-073 admission remains closed.
+
+E-d45d2ab8 now covers original normalized places, CFG and loan flow. E-f50cdbb6 agrees on lifetime escape. E-005e1736, E-99809429 verify the 35 original optimized owners, EOF and exact allocations, imported and executed without host body synthesis. All 34 prior missing downstream mono rows present. Still 26 extra lexer keys and 39 other extra rows, changed direct call edges. Keep AC1 open for exact monomorphization and type substitution parity.
 <!-- SECTION:NOTES:END -->

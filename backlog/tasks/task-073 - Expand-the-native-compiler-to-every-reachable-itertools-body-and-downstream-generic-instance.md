@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-21T23:33:00Z'
+updated_date: '2026-12-22T09:25:00Z'
 labels:
   - wave5
   - research
@@ -37,4 +37,6 @@ Use candidates/resident-generics. Move original inference and query dependencies
 
 <!-- SECTION:NOTES:BEGIN -->
 Deferred by the explicit TASK-069 and TASK-078 correctness branch. E-0dbf5144 neither native pre-MIR policy delivered even the smaller lexer. Require the revised approach to pass TASK-069 before attempting whole itertools.
+
+E-99809429 is a successful Cargo delivery of original lexer metadata. TASK-067 still has extra instances and TASK-115 needs complete row/ABI closure. TASK-069 remains pending upstream parity. Keep the original admission conditions.
 <!-- SECTION:NOTES:END -->

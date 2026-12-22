@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-22T06:17:00Z'
+updated_date: '2026-12-22T09:25:00Z'
 labels:
   - wave5
   - research
@@ -26,7 +26,7 @@ Use candidates/analysis-journey. Follow the documented Nix and Just setup in a c
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Build from fresh targets, run the stock client and frozen executable, make one API edit and rebuild. Verify ownership, changed outputs, fresh no-op and compiler identity.
+- [x] #1 Build from fresh targets, run the stock client and frozen executable, make one API edit and rebuild. Verify ownership, changed outputs, fresh no-op and compiler identity.
 - [x] #2 Trace one broken delivery with a swapped response or hidden CPU query. Require rejection and recovery. Report both policies and select the next one by matched correctness, time including packing and code quality. Record infeasibility if neither qualifies.
 <!-- AC:END -->
 
@@ -66,4 +66,6 @@ E-098b6365: the real Cargo workflow handles the tested tokenizer API from resolv
 E-fe68533e, E-511213e7, E-64bfd706. Both full-library Cargo entries pass in fresh targets including pristine caller, edit, visibility failure E0603, repair, fresh no-op, compiler pin, crossed reply, host typeck refusal and recovery. Cold release 0.430x/0.428x resolved/typed GPU. Warm service 1.509x/1.493x vs matched CPU 1.574x/1.507x. No GPU placement win. Neither meets the program-time gate. Leave AC1 pending the clean-checkout replay after upstream parity on TASK-067 and TASK-068. No TASK-073 admission.
 
 Independent clean GX10 clone 2a7a8705bc, E-752b458f. Both upstream entry policies reached real stock callers, visibility error E0603, recovery, edited clean reference and no-op through the restricted launcher. No full coverage credit. E-0a5c1a13 shows four CPU forwarding bodies and 31 original bodies absent from the archive, E-ba4b4836 still lacks complete place and loan mapping. TASK-073 admission remains closed.
+
+E-99809429 real clean replay of original exports passes AC1 in both policies after Le fix and isolated leaf base. E-2b7b7ca3 reconciles 174 attempts. Neither policy qualifies for default. Keep status pending TASK-067 original instance parity and TASK-115 full inventory.
 <!-- SECTION:NOTES:END -->
