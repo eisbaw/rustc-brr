@@ -50,7 +50,10 @@ def timeline(root, trace):
     row = trace["sample"]
     data = json.loads((root / row["tag"] / "timeline.json").read_text())
     kernels = data["kernels"]
-    if [k[0] for k in kernels] != trace["kernels"] or data["copies"] != trace["copies"]:
+    # Live sqlite rows are tuples. Archived JSON records are lists.
+    if [k[0] for k in kernels] != trace["kernels"] or data["copies"] != [
+        list(copy) for copy in trace["copies"]
+    ]:
         raise ValueError("timeline from a different attempt")
 
     def union(events, indices):
