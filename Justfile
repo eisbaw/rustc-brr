@@ -704,6 +704,17 @@ program-linked-worker:
 program-linked:
     bash candidates/lexer-replay/restore.sh program-linked
 
+# Build baseline and revised GPU7 register allocation, transfers and branches.
+[group('compiler')]
+program-hot-worker:
+    bash candidates/program-hot/build.sh
+
+# Profile the emitted code against both lexer archives from a clean Cargo replay.
+[group('benchmarks')]
+[positional-arguments]
+program-hot replay: program-hot-worker
+    python3 -Bu candidates/program-hot/run.py "$1"
+
 # Restore a clean GX10 checkout and check native Cargo builds and edits.
 [group('benchmarks')]
 compiler-replay:

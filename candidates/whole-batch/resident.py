@@ -65,15 +65,23 @@ class Service:
     """Start timing before Popen. Cold builds may submit during CUDA setup."""
 
     def __init__(self, path, *, slots=2, mode="live", large=False, warm=False,
-                 trace=False, poison=False, sanitizer=None, executable=check.WORKER):
+                 trace=False, poison=False, sanitizer=None, executable=check.WORKER,
+                 experiment_version=None):
         require(not (warm and mode == "deferred"), "deferred startup needs a client")
         self.path = Path(path)
         self.path.mkdir()
-        artifacts = identity()
-        self.version = artifacts["native"]
         self.executable = Path(executable).resolve()
-        self.digest = (artifacts["service"] if self.executable == check.WORKER
-                       else sha(self.executable.read_bytes()))
+        if experiment_version is None:
+            artifacts = identity()
+            self.version = artifacts["native"]
+            self.digest = (artifacts["service"] if self.executable == check.WORKER
+                           else sha(self.executable.read_bytes()))
+        else:
+            require(self.executable != check.WORKER and
+                    control.output(self.executable, "--version") == experiment_version,
+                    "wrong experimental worker")
+            self.version = experiment_version
+            self.digest = sha(self.executable.read_bytes())
         self.socket = tempfile.TemporaryDirectory(prefix="rust-gpu-", dir="/tmp")
         self.env = {"GPU_WHOLE_SOCKET": self.socket.name + "/compiler"}
         self.settings = dict(self.env)

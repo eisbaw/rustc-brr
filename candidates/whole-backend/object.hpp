@@ -1,6 +1,9 @@
 #pragma once
 #include "select.hpp"
 #include "../typed-mir/unwind.hpp"
+#ifdef GPU7_HOT
+#include "../program-hot/select.hpp"
+#endif
 
 enum Section { Null, Text, Data, Rel, Sym, Str, Names, DataRel, Frame, FrameRel, Lsda, N };
 struct Object {
@@ -218,6 +221,13 @@ __device__ void write_object_block(U id, Image x, const SectionPiece *pieces, co
             U word = f.words[j];
             // Wide SwitchInt fragments carry any number of branch fixups.
             bool wide = x.h().magic == WideMir;
+#ifdef GPU7_HOT
+            if (wide && ins.op == ::wide::Switch && (word & 0xff000000) == hot::Cond) {
+                const auto &target = code[d.first + x.block_map(d)[word & 0xffff]];
+                U delta = target.offset + target.entry - f.offset - j;
+                word = 0x54000000 | ((delta & 0x7ffff) << 5) | ((word >> 16) & 1);
+            } else
+#endif
             if (wide ? (word >> 24) == 0xfe : j >= f.n - branches) {
                 if (wide) word &= 0xffffff;
                 const auto &target = code[d.first + x.block_map(d)[word]];

@@ -1,6 +1,9 @@
 #pragma once
 #include "../typed-mir/optimize.hpp"
 #include "image.hpp"
+#ifdef GPU7_HOT
+#include "../program-hot/select.hpp"
+#endif
 
 namespace wide {
 
@@ -315,6 +318,13 @@ struct Lower : Selector {
             return;
         }
         for (U j = 0; j < n;) {
+#ifdef GPU7_HOT
+            if (n - j >= 16) {
+                hot::pair(out, to, from, j);
+                j += 16;
+                continue;
+            }
+#endif
             U w = chunk(n - j);
             access(true, 12, from, w, j);
             access(false, 12, to, w, j);
@@ -386,10 +396,14 @@ struct Lower : Selector {
         addr(d);
         if (n == 16) {
             // Scalar pairs can partially overlap. Snapshot both limbs.
+#ifdef GPU7_HOT
+            hot::pair(out, 15, 13, 0);
+#else
             access(true, 11, 13, 8);
             access(true, 12, 13, 8, 8);
             access(false, 11, 15, 8);
             access(false, 12, 15, 8, 8);
+#endif
         } else {
             copy_mem(15, 13, n);
         }
@@ -746,6 +760,10 @@ struct Lower : Selector {
             return;
         case Switch:
             get(a, 9, bytes(a));
+#ifdef GPU7_HOT
+            if (hot::select_switch(x, f, s, pc, out))
+                return;
+#endif
             for (U j = 0; j < s.width; j++) {
                 auto t = x.p + s.other + 3 * j;
                 out.constant(10, t[0], t[1]);
