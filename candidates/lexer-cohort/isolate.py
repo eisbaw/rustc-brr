@@ -59,7 +59,8 @@ def libraries(exp):
     controls = {}
     for mode in ("stock", "gpu-indexed", "gpu-slots", "gpu-grouped"):
         result = controls[mode] = []
-        with exp.worker(mode, "edited-" + mode, 8) as srv, ExitStack() as stack:
+        variant = "gpu-isolation" if mode == "gpu-grouped" else mode
+        with exp.worker(variant, "edited-" + mode, 8) as srv, ExitStack() as stack:
             items = []
             for i, (work, cfg) in enumerate(cases):
                 tag = f"edited-{mode}-{i}"
@@ -125,7 +126,7 @@ def bad_sibling(exp, cases, good):
     )
     (root / "invalid-stock.err").write_bytes(stock.stderr)
     g.require(stock.returncode and b"E0499" in stock.stderr, stock.stderr[-1200:])
-    with exp.worker("gpu-grouped", "invalid-group", 8) as srv, ExitStack() as stack:
+    with exp.worker("gpu-isolation", "invalid-group", 8) as srv, ExitStack() as stack:
         items = [
             isolation.start(
                 g,
@@ -204,7 +205,7 @@ def cancel(exp, edited):
     g, root = exp.g, exp.root
     inputs = [root / "attempts" / v["tag"] for v in edited["gpu-indexed"]]
     result = {}
-    with exp.worker("gpu-grouped", "cancel-cohort", 8, cancel=True) as srv:
+    with exp.worker("gpu-isolation", "cancel-cohort", 8, cancel=True) as srv:
         log = srv.path / "stderr"
         for group, indices in (
             ("interrupt", [0, 1, 2, 3]),

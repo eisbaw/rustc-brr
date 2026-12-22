@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-22T14:00:00Z'
-updated_date: '2026-12-22T14:03:00Z'
+updated_date: '2026-12-22T14:39:00Z'
 labels:
   - research
   - wave20
@@ -31,3 +31,9 @@ Use candidates/lexer-dataflow. inferOwners and runtimeLocals still run single la
 - [ ] #2 Profile balanced short screens on GX10. Include launch, scratch, source preparation, final metadata and host gaps. Measure whole request and fresh Cargo across 1 and 8 targets. Distinguish changes in scheduling from changes in accepted IR or generated code.
 - [ ] #3 Reject swapped, missing or duplicate edges even at constant totals. Demonstrate bounded progress on cycles, full queues, stalled siblings and cancellation before scratch reuse. No block may depend on scheduling another block to finish.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Forward-carried from TASK-176. E-9437158d measured 21.181 ms inferOwners and 8.089 ms runtimeLocals of 67.777 ms shared-stream active lexer time for eight real Cargo targets. Both stages still launch one lane per owner. Use per-slot worker with no gather wait as the matched CUDA scheduling baseline, keep all other work and pinned outputs constant. Verify actual concurrent IR processing and exclude trace allocator/synchronization effects from wall.
+<!-- SECTION:NOTES:END -->

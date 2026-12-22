@@ -55,12 +55,18 @@ class Experiment(session.Indexed):
                 + ["GPU_LEXER_COHORT", "--default-stream per-thread"],
                 build_sha256=digest(HERE / "build.sh"),
             )
+        # Fault and edited-source controls need a peer in the same grid.
+        # Pin their longer collection window independently of all timed arms.
+        grouped = pins["variants"]["gpu-grouped"]
+        pins["variants"]["gpu-isolation"] = dict(
+            grouped, settings=dict(grouped["settings"], GPU_LEXER_WAIT_US="50000")
+        )
         return pins
 
     @contextmanager
     def worker(self, mode, label, width, trace=False, cancel=False):
         diagnostic = {}
-        if mode in ("gpu-slots", "gpu-grouped") and (trace or cancel):
+        if mode in ("gpu-slots", "gpu-grouped", "gpu-isolation") and (trace or cancel):
             diagnostic["GPU_LEXER_TRACE"] = "1"
             if cancel:
                 diagnostic["GPU_LEXER_CANCEL_TEST"] = "1"

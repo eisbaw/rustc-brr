@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-22T14:00:00Z'
-updated_date: '2026-12-22T14:03:00Z'
+updated_date: '2026-12-22T14:39:00Z'
 labels:
   - research
   - wave20
@@ -37,3 +37,9 @@ Use candidates/graph-bulk. Require recorded experimental outcomes from TASK-176 
 - [ ] #3 Block scoring until five distinct recorded Hyp outcomes for TASK-176 through TASK-180 are verified, accepting documented rejections. Freeze variant choice, CPU equivalents and pressure policy before timing. Compute the critical-path ceiling by rescheduling with eligible work removed.
 - [ ] #4 Independently replay indexed b9b4747 without experimental sources or builds using a dedicated selector and isolated revision caches and output roots. Verify live identities, effective CPU sets and residency with the versioned placement probe. Retain raw launch and thread correlations, request mappings, timestamps and randomized order.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Forward-carried from TASK-176. H-a88db7e6 rejected under both single and all-worker residency. Retain gpu-slots for throughput comparison. Warm eight fastest CUDA 194.997 vs matched CPU 189.071 ms in E-9437158d. E-772a9db7 retained all workers and measured 199.749 vs 187.279. Three pairs per screen only. Code quality fails with more than 3x runtime. Preserve separate waits for same-grid isolation and timing. Versioned CPU mask audit in candidates/lexer-cohort/placement.py handles Nix wrapped Cargo.
+<!-- SECTION:NOTES:END -->
