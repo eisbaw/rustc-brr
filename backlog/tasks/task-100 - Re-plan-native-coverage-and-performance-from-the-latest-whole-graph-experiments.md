@@ -3,10 +3,11 @@ id: TASK-100
 title: >-
   Re-plan native coverage and performance from the latest whole-graph
   experiments
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T01:50:00Z'
-updated_date: '2026-12-22T01:51:00Z'
+updated_date: '2026-12-22T02:43:00Z'
 labels:
   - research
   - wave8
@@ -28,3 +29,9 @@ Planning only. Re-invoke phase2-backlog-snowball with PRD.md, TESTING.md, Hyp, w
 - [ ] #1 Update the grounding protocol. Review one testable, dependency-ordered wave including user journeys, final hardening and another self-describing planning handoff while experimental. Preserve the original real generic workload prerequisites.
 - [ ] #2 The reviewed tasks exist in Backlog with explicit dependencies and verification criteria.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Use the measured token execution and rejection boundary to ground the unchanged client, complete typed and resolved paths, device parallelism and throughput. Preserve deferred prerequisites, review the plan with independent architecture, QA and measurement/tooling critiques and update TESTING.md.
+<!-- SECTION:PLAN:END -->

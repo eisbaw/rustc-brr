@@ -518,6 +518,65 @@ reuse only. Warm Cargo timing requires a verified service across builds.
    program took 8.76 ms versus 0.98 ms stock for 2,047 copies of 40
    inputs. Report the 1.05 and 2× gates independently.
 
+## Native iterator and compiler workload
+
+The [typed delivery audit](hyp/evidence/E-edd421f3-2339-4dfd-b1a8-812831c98252.md)
+exercised a 27-definition graph through a stock client. It still missed
+the public entry in the [frozen program](benchmarks/compiler/src/main.rs).
+The [resolved graph](candidates/lexer-infer/) proves inference on a
+different set of nine definitions. Neither establishes whole-library
+coverage. Preserve those inputs and the later [MIR control](candidates/stock-whole/).
+Use the paired compilers, guards and timing rules above.
+
+1. Follow `tokenize` through the opaque return, move closure, captured
+   slice, `first_token` and both Unicode predicates. Compare against
+   fresh stock facts for owners 63 and 65 and their actual dependencies.
+   The emitted constructor must initialize independent states. Its
+   emitted closure must check exhaustion, advance by the token byte
+   length, update the captured slice and construct the next result.
+   A host ABI shim may wrap the state and decode the result. It cannot
+   implement any of those decisions. Trap both definitions separately.
+   Interleave two iterators, call next twice after exhaustion, include
+   empty input, multibyte identifiers, comments and malformed literals.
+   Compare complete token streams with timeouts. Change a closure branch
+   so a nonempty suffix ends iteration early. Require a changed output
+   and native code, then revert. Check an escaping reference and a
+   removed dependency. Preserve the three rejected lifetime mutations
+   and ordinal, archive and capacity controls in `just lexer-audit`.
+2. Keep the CPU typed data out of resolved runs. Check captures,
+   adjustments, method dispatch, pattern fields, closure substitutions
+   and output against independent stock and typed controls offline.
+   Re-run the whole-library attempt. Count callable definitions,
+   constants, opaque items, generic specializations and host code
+   separately. Report the first missing obligation and refuse its
+   artifact. Keep TASK-067 and TASK-068 open until the full checks in
+   those tasks pass.
+3. Use an unmodified, fingerprinted compiler package, lock and registry
+   inputs. Verify the normal stock consumer, expected 16, Unicode case
+   8, no-op, public BIAS change and a clean edited reference. Exercise
+   the iterator API break and recovery on a separate path copy. Require
+   physical dispatch and archive provenance. Capture actual compiler
+   work including adapter compilation and metadata. Compare empty-target
+   stock, disabled, CPU and GPU with one warmup and three shuffled groups
+   per process lifetime. Separate context setup and report cold totals.
+   Include time through link and runtime of the generated program.
+4. The audit's single-lane request kernel took 970 of 1,840 microseconds
+   on one trace. Parallelize the work, including declaration checks,
+   without host scheduling inside the region. Use the same images and
+   arena bounds for each algorithm and a byte comparison for fixed
+   layout. For concurrent variants use independently projected units
+   ready together. Include submission delay, throughput, per-unit tail,
+   memory use and actual overlap. A replay of multiple ready crates
+   is separate from the observed Cargo dependency schedule.
+5. Prioritize costs that can affect the complete build. In the audit
+   a single cold GPU build took 847 ms and the program took 19.48 ms
+   versus 356 ms and 1.72 ms stock. The previous optimistic budget
+   of 10.12 ms assumed the earlier boundary across the entire graph.
+   Recompute from fresh traces before inferring a possible 2× win.
+   Compare source-to-publication cost with and without process reuse
+   and measure generated instruction count, frame traffic and runtime
+   separately. Keep the frozen 1.05 runtime and 2× build gates intact.
+
 ## Research records
 
 Use one directory per design under `candidates/`. Log compact samples and
