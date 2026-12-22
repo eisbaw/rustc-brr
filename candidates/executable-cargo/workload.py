@@ -30,8 +30,8 @@ def source(root, name):
     return root / "project/src/bin" / (name + ".rs")
 
 
-def prepare():
-    root = ex.setup("executable-cargo", DRIVER)
+def prepare(prefix="executable-cargo", *, modes=MODES, edit=EDIT, persistent=3):
+    root = ex.setup(prefix, DRIVER)
     project = root / "project"
     (project / "src/bin").mkdir(parents=True)
     (project / "Cargo.toml").write_text("""[package]
@@ -63,12 +63,12 @@ codegen-units = 1
         dict(
             command=COMMAND,
             inputs=sizes,
-            modes=MODES,
+            modes=modes,
             slots=8,
             cold=1,
-            persistent=3,
+            persistent=persistent,
             mask=ex.MASK,
-            edit=EDIT,
+            edit=edit,
         ),
     )
     return root

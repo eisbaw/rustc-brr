@@ -725,3 +725,8 @@ executable-driver:
 [group('benchmarks')]
 executable-cargo: whole-worker source-flat-worker executable-driver
     python3 -Bu candidates/executable-cargo/run.py
+
+# Compare distributed source indexing and HIR offsets with the original CUDA schedule.
+[group('benchmarks')]
+source-scan: whole-worker source-flat-worker source-driver executable-driver
+    python3 -Bu candidates/source-scan/run.py

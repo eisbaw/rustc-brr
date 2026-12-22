@@ -49,6 +49,10 @@ def inspect(service, wall_ns):
         names = PREFIX[key]+["plan", "write_object", "publish"]
         if key == "SRC6":
             names[-3:-1] = ["plan_executable", "link_executable"]
+            if service.settings.get("GPU_SOURCE_SCAN") == "1":
+                names[names.index("seal")] = "seal_offsets"
+                i = names.index("catalog")
+                names[i:i+1] = ["mark_tiles", "catalog_tiles"]
         mask = (row["flags"] >> 3) & 31
         summary = mask & 1 and key != "GPU7"
         if summary or (mask & 22):

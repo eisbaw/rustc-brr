@@ -10,6 +10,7 @@
 #include "../source-unicode/lower.hpp"
 #include "../source-programs/constant.hpp"
 #include "../source-executable/executable.hpp"
+#include "../source-scan/scan.cuh"
 
 #define CUDA(expr)                                                                                 \
     do {                                                                                           \
@@ -101,6 +102,8 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
     source::Token *tokens = nullptr;
     source::Symbols *symbols = nullptr;
     source::Context *contexts = nullptr;
+    source_scan::Tile *tiles = nullptr;
+    U tile_count = 0;
     if (bundled) {
         if (h.ops != 32) fail("bundle namespace");
         limits = source::Limits(h);
@@ -111,6 +114,12 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
     }
     if (source_mode) {
         limits = source::Limits(h);
+        const char *scan = executable ? getenv("GPU_SOURCE_SCAN") : nullptr;
+        if (scan && !strcmp(scan, "1")) {
+            tile_count = (limits.bytes + source_scan::TileBytes - 1) / source_scan::TileBytes;
+            if (tile_count > source::Threads) fail("source scan tile limit");
+            tiles = arena.device<source_scan::Tile>(tile_count);
+        }
         if (templates) {
             program = arena.device<types::Program>(1);
             CUDA(cudaMemsetAsync(program, 0, sizeof(types::Program), stream));
@@ -234,14 +243,24 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
             CUDA(cudaGetLastError());
             types::instantiate_source<<<1, types::Max, 0, stream>>>(raw, tokens, program, upload, contexts, limits, error);
         } else {
-            source::catalog<<<1, source::Threads, 0, stream>>>(raw, tokens, symbols, upload, limits, error);
+            if (tiles) {
+                source_scan::mark_tiles<<<tile_count, source::Threads, 0, stream>>>(
+                    text, tokens, limits.bytes, tiles);
+                CUDA(cudaGetLastError());
+                source_scan::catalog_tiles<<<1, source::Threads, 0, stream>>>(
+                    raw, tokens, symbols, upload, limits, error, tiles);
+            } else
+                source::catalog<<<1, source::Threads, 0, stream>>>(raw, tokens, symbols, upload, limits, error);
             CUDA(cudaGetLastError());
             source::evaluate_constants<<<1, source::Threads, 0, stream>>>(raw, tokens, symbols, upload, contexts, limits, error);
             CUDA(cudaGetLastError());
             source::parse_bodies<<<(h.items + 63) / 64, 64, 0, stream>>>(raw, tokens, symbols, upload, contexts, limits, error);
         }
         CUDA(cudaGetLastError());
-        source::seal<<<1, 1, 0, stream>>>(upload, limits, error, num_ops);
+        if (tiles)
+            source_scan::seal_offsets<<<1, source::Threads, 0, stream>>>(upload, limits, error, num_ops);
+        else
+            source::seal<<<1, 1, 0, stream>>>(upload, limits, error, num_ops);
         CUDA(cudaGetLastError());
         if (executable) {
             program_native::resolve_entry<<<1, 1, 0, stream>>>(text, tokens, limits.bytes, symbols,

@@ -31,11 +31,18 @@ struct Symbols {
     }
 };
 
-// One block builds a source-order index. Bucket insertion order is
-// irrelevant since duplicate keys are rejected before publishing the table.
-__global__ void catalog(const U *request, const Token *tokens, Symbols *symbols, U *tree, Limits cap,
-                        Status *status) {
-    __shared__ U marks[4096], starts[4096];
+constexpr U MaxMarks = 4096;
+__device__ inline bool declaration(const char *text, const Token *tokens, U i, U bytes) {
+    U k = tokens[i].kind;
+    return k == Public || k == Fn || (k == Name && Cursor{text, tokens, i, bytes}.is("const"));
+}
+
+// Both scans supply source-order marks to the same binder. Bucket insertion
+// order is irrelevant since duplicate keys are rejected before publication.
+__device__ inline void bind_declarations(const U *request, const Token *tokens, Symbols *symbols,
+                                         U *tree, Limits cap, Status *status, const U *marks,
+                                         U total) {
+    __shared__ U starts[MaxMarks];
     const char *crate = (const char *)(request + 6);
     U len = request[3];
     const char *text = crate + len;
@@ -44,17 +51,12 @@ __global__ void catalog(const U *request, const Token *tokens, Symbols *symbols,
             reject(status, 0, 0, Syntax);
     for (U i = threadIdx.x; i < Buckets; i += blockDim.x)
         symbols->heads[i] = Missing;
-    U total = compact(cap.bytes, marks, 4096, [&](U i) {
-        U k = tokens[i].kind;
-        return k == Public || k == Fn ||
-               (k == Name && Cursor{text, tokens, i, cap.bytes}.is("const"));
-    });
-    if (!total || total > 4096) {
+    if (!total || total > MaxMarks) {
         if (!threadIdx.x)
             reject(status, 0, 0, total ? U(Limit) : U(Syntax));
         return;
     }
-    U all = compact(total, starts, 4096, [&](U i) { return tokens[marks[i]].kind != Public; });
+    U all = compact(total, starts, MaxMarks, [&](U i) { return tokens[marks[i]].kind != Public; });
     auto pub = [&](U j) { return j && tokens[marks[j-1]].kind == Public; };
     auto start = [&](U i) { U j = starts[i]; return marks[j - pub(j)]; };
     // Use the two ID ranges to stage stable positions, then fill entries.
@@ -119,5 +121,15 @@ __global__ void catalog(const U *request, const Token *tokens, Symbols *symbols,
     }
     if (!__syncthreads_or(duplicate) && !threadIdx.x)
         *reinterpret_cast<Header *>(tree) = {hir::Magic, cap.tree_words, count, 0, 0, 0};
+}
+
+__global__ void catalog(const U *request, const Token *tokens, Symbols *symbols, U *tree, Limits cap,
+                        Status *status) {
+    __shared__ U marks[MaxMarks];
+    const char *text = reinterpret_cast<const char *>(request + 6) + request[3];
+    U total = compact(cap.bytes, marks, MaxMarks, [&](U i) {
+        return declaration(text, tokens, i, cap.bytes);
+    });
+    bind_declarations(request, tokens, symbols, tree, cap, status, marks, total);
 }
 } // namespace source
