@@ -101,7 +101,7 @@ def environment(work):
     return dict(os.environ, LD_LIBRARY_PATH=os.pathsep.join(map(str, libs)))
 
 
-def build(work, instrument=None):
+def build(work, instrument=None, *, grid_flags=()):
     print(work, flush=True)
     copy = provider(work)
     if instrument is not None:
@@ -141,6 +141,7 @@ def build(work, instrument=None):
             "-arch=sm_121",
             "-O3",
             "-std=c++17",
+            *grid_flags,
             HERE / "grid.cu",
             "-o",
             work / "server",
@@ -162,6 +163,7 @@ def build(work, instrument=None):
             "-Wextra",
             "-Werror",
             "-c",
+            *grid_flags,
             HERE / "grid.cu",
             "-o",
             work / "queue.o",

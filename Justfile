@@ -1090,3 +1090,8 @@ live-regions:
 [positional-arguments]
 borrow-phases stock:
     python3 -Bu candidates/borrow-phases/profile_units.py "$1"
+
+# Run the pinned MIR visitor with batched CUDA type relations on GX10.
+[group('benchmarks')]
+mir-relations:
+    python3 -Bu candidates/mir-relations/run.py

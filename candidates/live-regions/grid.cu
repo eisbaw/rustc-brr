@@ -43,7 +43,11 @@ static Shared *attach(bool create) {
 #include <cuda/atomic>
 #include <cuda_runtime.h>
 #define HD __host__ __device__
+#ifdef LIVE_TYPES
+#include "../mir-relations/relate.cuh"
+#else
 #include "../resident-regions/propagate.cuh"
+#endif
 using Signal = cuda::atomic_ref<U, cuda::thread_scope_system>;
 #define CHECK(call)                                                                                \
     do {                                                                                           \
@@ -69,11 +73,15 @@ __global__ void serve(Shared *queue, U *wide) {
         __syncthreads();
         if (state == 2)
             return;
+#ifdef LIVE_TYPES
+        relate_batch(p, blockIdx.x % Groups, t);
+#else
         Graph g(p, p, p);
         for (U c = blockIdx.x % Groups; c < g.stride; c += Groups) {
             propagate<true>(g, c, t, wide + blockIdx.x * 131072);
             __syncthreads();
         }
+#endif
         if (!t) {
             ++m.completions;
             Signal(m.state).store(0, cuda::memory_order_release);
@@ -126,10 +134,17 @@ extern "C" void live_start() {
 }
 static std::atomic<unsigned long long> submitted{0};
 extern "C" void live_submit(U *data) {
+#ifdef LIVE_TYPES
+    U width = (data[2] + Threads - 1) / Threads;
+    size_t words = data[1];
+    size_t inputs = data[0];
+#else
     U width = (data[4] + 31) / 32;
-    U count = width < Groups ? width : Groups;
     size_t words = size_t(data[2]) * width;
-    if (data[0] + words > Capacity || !queue || !count)
+    size_t inputs = data[1];
+#endif
+    U count = width < Groups ? width : Groups;
+    if (inputs > data[0] || data[0] + words > Capacity || !queue || !count)
         abort();
     auto deadline = Clock::now() + std::chrono::seconds(10);
     U slot;
@@ -148,7 +163,7 @@ extern "C" void live_submit(U *data) {
     }
     auto first = queue->boxes + slot * Groups;
     auto p = queue->arena[slot];
-    memcpy(p, data, data[1] * sizeof(U));
+    memcpy(p, data, inputs * sizeof(U));
     for (U i = 0; i < count; i++)
         __atomic_store_n(&first[i].state, 1, __ATOMIC_RELEASE);
     for (U i = 0; i < count; i++) {
