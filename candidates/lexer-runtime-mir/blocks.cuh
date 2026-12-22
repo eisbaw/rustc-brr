@@ -112,6 +112,29 @@ struct Block {
         U op=action(q,x);
         if (s.packed) pack();
         U dst=x.op==Branch && !x.extra ? 0 : s.dst;
+#ifdef GPU_ORIGINAL_LEXER_EXPORTS
+        // Select the runtime MIR operation before publishing the final
+        // device result. Neither intrinsic can unwind into its caller.
+        if (op==Invoke && x.crate==2 && x.def==lexer_resolved::derive::Discriminant) {
+            if (x.count!=1 || s.packed || !x.next || x.other) { error=429; return; }
+            header(20,dst,e.edge(x.next));
+            application(); // keep the type arguments as a check on the dereference
+            return;
+        }
+        if (op==Invoke && x.crate==2 && x.def==lexer_resolved::derive::UnreachableFn) {
+            if (x.count || s.packed) { error=430; return; }
+            header(Impossible,0,0);
+            out.put(0);
+            return;
+        }
+        if (s.guard) {
+            header(Invoke,dst,s.block+1+U(s.packed!=0),0,e.edge(x.unwind));
+            application();
+            header(21,0,e.edge(x.next)); // Goto after the normal return
+            out.put(0);
+            return;
+        }
+#endif
         header(op,dst,e.edge(x.next),e.edge(x.other),e.edge(x.unwind));
         switch (op) {
         case Bits: out.put(x.a); out.put(x.b); break;

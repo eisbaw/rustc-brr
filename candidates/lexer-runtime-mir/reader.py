@@ -132,21 +132,31 @@ class Reader:
 
     def block(self):
         op, site, dst, normal, other, unwind = self.fields(6)
-        check(1 <= op <= 19, ("opcode", op))
+        check(1 <= op <= 21, ("opcode", op))
         imm = self.fields(
-            (0, 0, 2, 3, 1, 1, 1, 1, 1, 3, 1, 0, 3, 1, 3, 2, 0, 0, 0, 0)[op]
+            (0, 0, 2, 3, 1, 1, 1, 1, 1, 3, 1, 0, 3, 1, 3, 2, 0, 0, 0, 0, 3, 0)[op]
         )
         if op == 4:
             imm = (self.pool[imm[0]],)
-        if op == 12:
+        if op in (12, 20):
             imm = (*imm[:2], self.ty(imm[2]) if imm[2] else None)
         params = ()
-        if op in (9, 10, 12):
+        if op in (9, 10, 12, 20):
             params = tuple(
                 (k, self.ty(v) if k == 1 else v, a)
                 for k, v, a in (self.fields(3) for _ in range(self.get()))
             )
         args = tuple(self.place() for _ in range(self.get()))
+        if op == 21:
+            check(normal and not (other or unwind or dst or args), "invalid call guard")
+        if op == 20:
+            check(
+                imm[:2] == (2, 2537)
+                and len(args) == 1
+                and normal
+                and not (other or unwind),
+                "invalid discriminant",
+            )
         captures = ()
         if op == 10:
             captures = tuple(

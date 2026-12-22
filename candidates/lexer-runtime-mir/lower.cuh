@@ -18,7 +18,12 @@ enum Action : U {
 enum Access : U { Auto, ReadCopy, ReadMove, Inspect, Write, SharedCapture, MutCapture };
 
 struct Decl { U role, site, type; };
-struct Slot { U block, dst, binding, packed; };
+struct Slot {
+    U block, dst, binding, packed;
+#ifdef GPU_ORIGINAL_LEXER_EXPORTS
+    U guard;
+#endif
+};
 struct BodyMap {
     static constexpr U Limit=512, Literals=128;
     U error,site,locals,blocks,header,strings;
@@ -174,6 +179,42 @@ struct Builder : instances::Export {
                 s.dst=g.add(Temp,x.site,ty);
             }
         }
+#ifdef GPU_ORIGINAL_LEXER_EXPORTS
+        // Count incoming edges before renumbering. A call with a cleanup
+        // needs a private normal successor if its destination is shared.
+        // Packed FnMut tuples already have a single private edge to the call.
+        if (g.error || g.blocks>MaxPCs) { g.fail(431,f.item); return; }
+        unsigned char predecessors[MaxPCs+1];
+        for (U i=0;i<=g.blocks;++i) predecessors[i]=0;
+        for (U i=0;i<r.count;++i) {
+            U pc=r.pcs[i];
+            if (!slots[pc].block) continue;
+            const auto &x=w.m.code[pc];
+            if (x.op==Call && x.crate==2 && x.def==lexer_resolved::derive::UnreachableFn) continue;
+            U targets[]={edge(x.next),edge(x.other)};
+            for (U target:targets) {
+                if (target>g.blocks) { g.fail(431,x.site); return; }
+                if (target && predecessors[target]<2) ++predecessors[target];
+            }
+        }
+        for (U i=0;i<r.count;++i) {
+            U pc=r.pcs[i];
+            const auto &x=w.m.code[pc];
+            if (x.op!=Call || !slots[pc].block || !x.unwind) continue;
+            if (x.crate==2 && (x.def==lexer_resolved::derive::Discriminant ||
+                              x.def==lexer_resolved::derive::UnreachableFn)) continue;
+            slots[pc].guard=predecessors[edge(x.next)]>1;
+        }
+        U extra=0;
+        for (U i=0;i<r.count;++i) {
+            auto &s=slots[r.pcs[i]];
+            if (!s.block) continue;
+            s.block+=extra;
+            extra+=s.guard;
+        }
+        g.blocks+=extra;
+        if (g.blocks>MaxPCs) { g.fail(431,f.item); return; }
+#endif
         row.entry=edge(w.m.fn[b].entry);
         if (!row.entry || row.entry>g.blocks) g.fail(410,f.item);
         Buffer header{nullptr,0,0};

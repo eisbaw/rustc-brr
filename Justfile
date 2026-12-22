@@ -746,6 +746,17 @@ cold-executable: whole-worker source-flat-worker executable-driver
 lexer-intern:
     python3 -Bu candidates/lexer-intern/run.py
 
+# Publish GPU lexer bodies and exercise their original generic callbacks with stock Rust.
+[group('benchmarks')]
+lexer-exports:
+    python3 -Bu candidates/lexer-exports/run.py
+
+# Trace concrete call paths and stock instance keys from a completed lexer-exports run.
+[group('benchmarks')]
+[positional-arguments]
+lexer-original-instances run:
+    python3 -Bu candidates/lexer-instances/original.py "$1"
+
 # Check both raw-source executable schedules under CUDA memcheck and redirect a leaf call.
 [group('benchmarks')]
 executable-device-audit: whole-worker

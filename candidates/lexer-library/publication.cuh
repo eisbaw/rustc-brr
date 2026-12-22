@@ -2,6 +2,9 @@
 #include "../lexer-resolved/profile.cuh"
 #include "abi.cuh"
 #include "traits.cuh"
+#ifdef GPU_ORIGINAL_LEXER_EXPORTS
+#include "../lexer-exports/helpers.cuh"
+#endif
 
 namespace lexer_library {
 // Keep private calls direct. Only symbols from the pinned sysroot and
@@ -164,7 +167,11 @@ struct Export {
             U start=pos;
             current=symbols++;
             t.symbol[current]={0,0x12,0,1,4*pos,0};
-            if (!handwritten(*this,def) && !derived(*this,def)) {
+            bool exported=handwritten(*this,def) || derived(*this,def);
+#ifdef GPU_ORIGINAL_LEXER_EXPORTS
+            exported=exported || helper(abi::Rust<Export>{*this},def);
+#endif
+            if (!exported) {
                 if (pos!=start || symbols!=current+1) return false;
                 --symbols;
                 continue;
@@ -178,7 +185,11 @@ struct Export {
             p[2]=def==24 || def==31 ? 2 : def==28 || def==33 ? 3 : 1;
             ++entries;
         }
+#ifdef GPU_ORIGINAL_LEXER_EXPORTS
+        return entries==40 && finish();
+#else
         return entries==37 && finish();
+#endif
     }
 };
 

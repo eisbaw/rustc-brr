@@ -94,12 +94,12 @@ def stock_reader(root, report):
     )
 
 
-def main():
+def main(candidate=HERE):
     before = os.sched_getaffinity(0)
     kernels = lib["module"]["KERNELS"]
     kernels.insert(kernels.index("sizeBodies"), "optimizeIterator")
     root, dep = lib["resolved"]["derive"]["setup"](
-        HERE, panic="unwind", worker_subdir="shared"
+        candidate, panic="unwind", worker_subdir="shared"
     )
     trailer, report = lib["resolved"]["declarations"](root)
     for case in ("original", "edited", "mutable"):
@@ -124,9 +124,10 @@ def main():
     os.sched_setaffinity(0, before)
     stock_reader(root, report)
     write(root / "measurements.json", report)
-    import parity
+    if candidate == HERE:
+        import parity
 
-    parity.main(root)
+        parity.main(root)
     return root
 
 
