@@ -1183,3 +1183,8 @@ hir-sized:
 [group('benchmarks')]
 hir-bounds:
     python3 -Bu candidates/hir-bounds/run_bounds.py
+
+# Compare crate-wide GPU method forwarding with both CPU controls.
+[group('benchmarks')]
+hir-bodies:
+    python3 -Bu candidates/hir-bodies/run_bodies.py

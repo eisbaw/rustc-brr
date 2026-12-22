@@ -43,7 +43,9 @@ static Shared *attach(bool create) {
 #include <cuda/atomic>
 #include <cuda_runtime.h>
 #define HD __host__ __device__
-#ifdef LIVE_PROOFS
+#ifdef LIVE_BODIES
+#include "../hir-bodies/check.cuh"
+#elif defined(LIVE_PROOFS)
 #include "../crate-proofs/prove.cuh"
 #ifdef LIVE_GOALS
 #include "../mir-goals/goals.cuh"
@@ -81,7 +83,9 @@ __global__ void serve(Shared *queue, U *wide) {
         __syncthreads();
         if (state == 2)
             return;
-#ifdef LIVE_PROOFS
+#ifdef LIVE_BODIES
+        body_batch(p, blockIdx.x % Groups, t);
+#elif defined(LIVE_PROOFS)
 #ifdef LIVE_GOALS
 #ifdef LIVE_HIR
         if (p[1] == 2 * p[2] && p[3] == 0xfffffffeu)
@@ -144,7 +148,11 @@ int main() {
         abort();
 }
 #else
-#ifdef LIVE_SELECTION
+#ifdef LIVE_BODIES
+#define HD inline
+#include "../hir-bodies/check.cuh"
+#undef HD
+#elif defined(LIVE_SELECTION)
 #define HD inline
 #include "../crate-proofs/prove.cuh"
 #undef HD
@@ -163,7 +171,7 @@ extern "C" void live_start() {
 }
 static std::atomic<unsigned long long> submitted{0};
 extern "C" void live_submit(U *data) {
-#if defined(LIVE_TYPES) || defined(LIVE_PROOFS)
+#if defined(LIVE_TYPES) || defined(LIVE_PROOFS) || defined(LIVE_BODIES)
     U width = (data[2] + Threads - 1) / Threads;
     size_t words = data[1];
     size_t inputs = data[0];
@@ -193,7 +201,7 @@ extern "C" void live_submit(U *data) {
     auto first = queue->boxes + slot * Groups;
     auto p = queue->arena[slot];
     memcpy(p, data, inputs * sizeof(U));
-#if defined(LIVE_PROOFS) || defined(LIVE_TYPES)
+#if defined(LIVE_PROOFS) || defined(LIVE_TYPES) || defined(LIVE_BODIES)
     // An unwritten verdict must never look like a rejection or an old success.
     memset(p + inputs, 0xff, words * sizeof(U));
 #endif
