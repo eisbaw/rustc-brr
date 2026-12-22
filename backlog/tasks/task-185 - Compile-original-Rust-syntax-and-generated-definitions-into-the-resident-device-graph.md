@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - codex
 created_date: '2026-12-22T15:57:00Z'
-updated_date: '2026-12-22T21:34:00Z'
+updated_date: '2026-12-22T21:40:00Z'
 labels:
   - research
   - wave21
@@ -58,4 +58,6 @@ H-ddc1de7a / E-ac1a8905 and H-47725e57 / E-96d855ee. Raw source now reaches 55 o
 9b8cc7a5 H-55debebe E-2afe3ad9. 60/74 emitted after porting unescape::scan_escape, its captured error and unescape_char_or_byte. Independent inventories for both source versions match all 74 owner paths/kinds/spans and 46 declarations. 358 exact comparisons of scalar or error and tail per valid case. Both source edits reach native output, signed calls and linked code verified. Warm GPU 1681.689 us vs CPU 518.112 us. First missing owner unescape::unescape_char. 14 missing overall, plus general semantics and ABI. Keep AC1 open.
 
 3d34f9ac H-10653d32 E-05110bb9. 65/74 owners with public character and byte results. Linked 26 flow symbols and checked 74 public comparisons per version, including error offsets on original and distinct edits. Warm CPU 513.785 us, GPU 1866.209 us. Remaining nine owners cover generic callbacks, cooked and raw strings and whitespace skipping. Still missing broader IR, ABI and generated-definition parity. AC1 open.
+
+72dcdb04 H-07d89a07 E-5ce22a73. Device-wide name index and parallel enum layout preserve all measured results including original E-05110bb9 response. 1867.745 to 1705.769 us paired GPU medians, 8.62% median paired savings. Below 10%, CPU scan 518.080 us. GPU body pass 618 us, dependency and object offsets 128 us. Coverage unchanged.
 <!-- SECTION:NOTES:END -->
