@@ -3,7 +3,7 @@
 from pathlib import Path
 import runpy
 
-from inputs import STOCK, invoke, require
+from inputs import STOCK, invoke, require, write
 from validate import imported
 
 BASE = Path(__file__).resolve().parents[1]
@@ -19,6 +19,27 @@ NAMES = {
     "unescape::unescape_byte_str::{closure#0}": 30,
     "unescape::unescape_raw_byte_str::{closure#0}": 35,
 }
+
+
+def outputs(files):
+    return {p.name: instances["sha"](p) for p in files}
+
+
+def collect(folder, tag, command, *files):
+    """Bind the mono and IR bytes immediately after rustc exits successfully."""
+    invoke(folder, tag, command)
+    path = folder / (tag + ".json")
+    row = instances["read"](path)
+    row["outputs_sha256"] = outputs(files)
+    write(path, row)
+    return verify_outputs(path, *files)
+
+
+def verify_outputs(manifest, *files):
+    expected = instances["read"](manifest)["outputs_sha256"]
+    if expected != outputs(files):
+        raise ValueError(f"stale diagnostic output for {manifest}")
+    return expected
 
 
 def compare_allocations(original, emitted):
@@ -50,8 +71,10 @@ def concrete(root, d, case):
         "-o",
         d / (case + ".ll"),
     ]
-    invoke(d, case + "-verbose", cmd)
-    keys = instances["mono"](d / (case + "-verbose.out"))
+    mono = d / (case + "-verbose.out")
+    ll = d / (case + ".ll")
+    digests = collect(d, case + "-verbose", cmd, mono, ll)
+    keys = instances["mono"](mono)
     parents = instances["parent_keys"](case, keys)
     edges = instances["specialize"](case, parents, NAMES, GENERIC)
     for edge in edges:
@@ -59,18 +82,20 @@ def concrete(root, d, case):
             edge["caller"] in keys and edge["stock_nodes"].keys() <= keys,
             ("generic identity", edge),
         )
-    graph = instances["LLVM"](d / (case + ".ll"))
+    graph = instances["LLVM"](ll)
     require(not graph.pointers(GENERIC.values()), "erased callback forwarder")
-    return keys, parents, graph.stock_edges()
+    return keys, parents, graph.stock_edges(), digests
 
 
 def verify(root, stock, d, case):
-    keys, parents, edges = concrete(root, d, case)
-    ref, expected, control = stock
+    keys, parents, edges, digests = concrete(root, d, case)
+    ref, expected, control, reference = stock
     require(parents == expected, ("parent substitutions", d))
+
     # Host inlining decisions change the number of intermediate calls.
     # Preserve exact raw keys and edges even when the public output agrees.
-    lexer = lambda s: s.startswith(("rustc_lexer::", "<rustc_lexer::"))
+    def lexer(s):
+        return s.startswith(("rustc_lexer::", "<rustc_lexer::"))
 
     require(
         not (ref - keys), ("missing original specializations", sorted(ref - keys)[:2])
@@ -84,6 +109,7 @@ def verify(root, stock, d, case):
         return [[a, b, n] for (a, b), n in sorted(c.items()) if lexer(a) or lexer(b)]
 
     return dict(
+        outputs_sha256=dict(stock=reference, actual=digests),
         missing=sorted(ref - keys),
         added=sorted(keys - ref),
         parents=parents,

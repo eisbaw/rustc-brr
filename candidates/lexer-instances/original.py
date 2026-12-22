@@ -15,9 +15,10 @@ sys.path[:0] = [
     str(BASE / p) for p in ("lexer-runtime-mir", "lexer-exports", "borrowed-aggregates")
 ]
 from reader import Reader
-from inputs import STOCK, invoke, write
+from inputs import STOCK, write
 from validate import imported
-from consumers import GENERIC, NAMES
+from consumers import GENERIC, NAMES, collect, verify_outputs as verify_diagnostics
+from occurrences import compare_sites
 
 
 def local(folder, out):
@@ -51,7 +52,12 @@ def local(folder, out):
     ]
     inst.manifest(folder / "stock-thir.json", [*map(str, cmd), "-Zunpretty=thir-tree"])
     out.mkdir()
-    invoke(out, "local", [*cmd, inst.MONO, inst.VERBOSE, "--out-dir", out])
+    digests = collect(
+        out,
+        "local",
+        [*cmd, inst.MONO, inst.VERBOSE, "--out-dir", out],
+        out / "local.out",
+    )
     direct, external = {}, []
     for key in sorted(inst.mono(out / "local.out")):
         path = key.replace("<impl cursor::Cursor<'{erased}>>::", "{impl#1}::")
@@ -77,7 +83,11 @@ def local(folder, out):
             external.append(key)
     check(len(set(direct.values())) == len(direct) == 28, "local codegen owners")
     return typed, dict(
-        owners=paths, direct=direct, external=external, diagnostic=str(out)
+        owners=paths,
+        direct=direct,
+        external=external,
+        diagnostic=str(out),
+        outputs_sha256=digests,
     )
 
 
@@ -191,6 +201,7 @@ def publication(folder, d, q, inventory, measurement):
     check(set(captures) == {30, 35, 65}, "closure environments")
     return dict(
         native=sorted(native),
+        occurrences=compare_sites(reader, q, folder.parent, d / "link", control),
         local_symbols=local_symbols,
         imports={i: b[-1] for i, b in bodies.items()},
         captures=captures,
@@ -308,11 +319,31 @@ def diagnostic(root, d, case, client):
         "-o",
         ll,
     ]
-    inst.manifest(d / (case + "-verbose.json"), list(map(str, cmd)))
-    keys = inst.mono(d / (case + "-verbose.out"))
+    manifest = d / (case + "-verbose.json")
+    inst.manifest(manifest, list(map(str, cmd)))
+    mono = d / (case + "-verbose.out")
+    digests = verify_diagnostics(manifest, mono, ll)
+    keys = inst.mono(mono)
     graph = inst.LLVM(ll)
     check(not graph.pointers(GENERIC.values()), "erased callback")
-    return keys, graph.stock_edges()
+    return keys, graph.stock_edges(), digests
+
+
+def stale_controls(stock, device, case):
+    """Substitute one actual stock artifact while keeping the candidate invocation."""
+    manifest = device / (case + "-verbose.json")
+    files = [device / (case + suffix) for suffix in ("-verbose.out", ".ll")]
+    rejected = []
+    for i, file in enumerate(files):
+        swapped = files.copy()
+        swapped[i] = stock / file.name
+        try:
+            verify_diagnostics(manifest, *swapped)
+        except ValueError as error:
+            check(str(error).startswith("stale diagnostic output"), str(error))
+            rejected.append(file.name)
+    check(len(rejected) == 2, ("accepted stale diagnostic", case))
+    return rejected
 
 
 def downstream(case, stock, device, names):
@@ -419,7 +450,15 @@ def run(root):
                     "different client output",
                 )
                 graph = diagnostic(root, d / "link", tag, clients)
-                proof = info[tag] = downstream(tag, stock[tag], graph, info["imports"])
+                digests = dict(stock=stock[tag][2], actual=graph[2])
+                check(
+                    digests == clients[tag]["specializations"]["outputs_sha256"],
+                    "changed diagnostic invocation",
+                )
+                proof = info[tag] = downstream(
+                    tag, stock[tag][:2], graph[:2], info["imports"]
+                )
+                proof["stale_rejected"] = stale_controls(folder, d / "link", tag)
                 print(
                     case,
                     policy,

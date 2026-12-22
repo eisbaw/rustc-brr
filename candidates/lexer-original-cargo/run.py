@@ -82,15 +82,22 @@ def product(target):
 
 
 def leaf(root, cfg, shared, report):
-    # Reuse the repaired target after the previous no-op. Changing only the
-    # consumer must leave the published library untouched.
+    # The dependency trials rewrote lib.rs after the earlier no-op. Prime
+    # separate targets at its current timestamp before touching the client.
     path = root / "path"
     libpath = path / "rustc_lexer/src/lib.rs"
     project = path / "workspace"
     source = project / "compiler/src/main.rs"
     original = source.read_bytes()
     config = dict(cfg, lib=libpath, project=project)
-    targets = {mode: root / "targets" / ("path-" + mode) for mode in modes}
+    targets = {mode: root / "targets" / ("leaf-base-" + mode) for mode in modes}
+    bases = report["leaf_base"] = {}
+    for mode, target in targets.items():
+        require(not target.exists(), target)
+        base = bases[mode] = journey.build(
+            root, cargo, config, mode, target.name, shared=shared, target=target
+        )
+        require(base["binary"] == report["edits"]["noop"][mode]["binary"], mode)
     before = {mode: product(t) for mode, t in targets.items()}
     rows = report["leaf"] = {}
     bias = cargo.corpus.edit(project, "compiler", "leaf")
