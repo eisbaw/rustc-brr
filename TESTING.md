@@ -1054,7 +1054,8 @@ library or unwind obligations.
 
 The resolved CUDA replay in E-c323c5c8 took 194.1 ms warm. A tenth of
 the paired stock median is 36.9 ms. Cargo did not dispatch the first two
-units until roughly 50 ms into the build. The CPU implementation of the
+units until 49–53 ms after starting the wrapper path. That includes more
+than the toolchain probes. The CPU implementation of the
 same compiler took 189.0 ms. Measure where the wall goes before attributing
 any change to CUDA.
 
@@ -1069,6 +1070,11 @@ any change to CUDA.
   first request pays for every populated cache. Reuse only toolchain facts
   on clean trials. Never persist application code, IR, tables, identities
   derived from an earlier build or Cargo products between clean targets.
+  The historical PIE control used a preliminary stock build to identify
+  Unicode. Report that setup separately in discovery comparisons and keep
+  that control labeled as prepared. Derive new graph identities from actual
+  compiler outputs during the timed build. Admit independent dependencies
+  concurrently and verify neither was forwarded to stock rustc.
 * Require a real response for each selected crate. Follow the actual
   unicode-xid symbol and bench-input constant from source into a stock
   client and the final program. Change each input separately. Check exact
@@ -1077,7 +1083,9 @@ any change to CUDA.
   dependency is a separate diagnostic graph.
 * Count concurrency from intersecting kernel execution intervals for
   different units in one context. A queue of pending jobs proves no
-  overlap. Report latency per fresh target and whole-batch makespan
+  overlap. For one kernel serving several targets, require per-target
+  work records and report batching separately. Divide eight Cargo jobs
+  across the whole batch. Report latency per fresh target and batch makespan
   separately. Check each target against its own stock result and reject
   stale, swapped and cross-target publications. Verify cleanup on unwind
   and executable quality independently.

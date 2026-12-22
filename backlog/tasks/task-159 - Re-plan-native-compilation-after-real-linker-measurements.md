@@ -1,9 +1,11 @@
 ---
 id: TASK-159
 title: Re-plan native compilation after real linker measurements
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T10:10:00Z'
+updated_date: '2026-12-22T11:07:00Z'
 labels:
   - research
   - wave17
@@ -24,3 +26,9 @@ Planning only. Re-invoke phase2-backlog-snowball from PRD.md, TESTING.md, Hyp an
 <!-- AC:BEGIN -->
 - [ ] #1 Update TESTING.md. File the next measured wave with hardening and a planning handoff while experimental. Record reviewer feedback and user checkpoint. Preserve existing blockers and 10x target.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Architecture, QA and tooling reviews tightened the legacy Unicode prebuild and discovery ablation, current-target identity and rehydration, constant propagation evidence, concurrent host admission, eight-job split, fused-kernel evidence, metadata payload comparisons and independent single-target replay. TASK-160 through TASK-167 preserve the 10x target and open coverage blockers.
+<!-- SECTION:NOTES:END -->
