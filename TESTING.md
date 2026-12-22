@@ -1049,3 +1049,41 @@ library or unwind obligations.
   wherever the ABI permits. Hold linker, runtime, inputs and flags fixed.
   Use three randomized groups after warmup for screening. Report any missing
   combinations. A runtime claim still requires the PRD confidence bound.
+
+### The four-unit build graph
+
+The resolved CUDA replay in E-c323c5c8 took 194.1 ms warm. A tenth of
+the paired stock median is 36.9 ms. Cargo did not dispatch the first two
+units until roughly 50 ms into the build. The CPU implementation of the
+same compiler took 189.0 ms. Measure where the wall goes before attributing
+any change to CUDA.
+
+* Use the original release package and pinned offline Cargo with eight
+  jobs. Capture elapsed time to first compile, readiness and actual work
+  per dependency, publication, consumer and final link. Include overlapping
+  intervals once. Record host preparation, metadata, dispatch and all
+  transfers. Separate isolated traces from timed samples.
+* Verify source-free discovery hits against fresh compiler responses. Run
+  the same discovery policy with the pristine compiler and matched CPU
+  workers. Keep ordinary stock builds as the external denominator. The
+  first request pays for every populated cache. Reuse only toolchain facts
+  on clean trials. Never persist application code, IR, tables, identities
+  derived from an earlier build or Cargo products between clean targets.
+* Require a real response for each selected crate. Follow the actual
+  unicode-xid symbol and bench-input constant from source into a stock
+  client and the final program. Change each input separately. Check exact
+  rebuilt units and output, fresh no-op, invalid input and repair without
+  restarting services. Keep registry files untouched. An editable local
+  dependency is a separate diagnostic graph.
+* Count concurrency from intersecting kernel execution intervals for
+  different units in one context. A queue of pending jobs proves no
+  overlap. Report latency per fresh target and whole-batch makespan
+  separately. Check each target against its own stock result and reject
+  stale, swapped and cross-target publications. Verify cleanup on unwind
+  and executable quality independently.
+* Compare prior native placement, serial and concurrent CUDA and matched
+  CPU workers on GX10. Use three randomized groups after warmup for the
+  exploratory screen. Charge service startup through Cargo exit for cold
+  trials. Preserve the unmodified five-package suite and confidence gates.
+  A faster dispatcher, changed runtime or quicker host compiler buys wall
+  time but does not demonstrate a GPU execution advantage.
