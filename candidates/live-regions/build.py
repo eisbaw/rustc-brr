@@ -101,7 +101,7 @@ def environment(work):
     return dict(os.environ, LD_LIBRARY_PATH=os.pathsep.join(map(str, libs)))
 
 
-def build(work, instrument=None, *, grid_flags=(), driver_flags=()):
+def build(work, instrument=None, *, grid_flags=(), driver_flags=(), hir=None):
     print(work, flush=True)
     copy = provider(work)
     if instrument is not None:
@@ -170,9 +170,13 @@ def build(work, instrument=None, *, grid_flags=(), driver_flags=()):
         ],
         check=True,
     )
+    extra = []
+    if hir is not None:
+        extra = hir(work, args, env)
     subprocess.run(
         [
             *args,
+            *extra,
             "--crate-type=rlib",
             "--crate-name=live_borrowck",
             "-Zcrate-attr=feature(rustc_private)",
@@ -189,6 +193,7 @@ def build(work, instrument=None, *, grid_flags=(), driver_flags=()):
             *args,
             "--extern",
             "live_borrowck=" + str(lib),
+            *extra,
             *driver_flags,
             HERE / "driver.rs",
             "-L",

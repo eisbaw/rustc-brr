@@ -47,6 +47,9 @@ static Shared *attach(bool create) {
 #include "../crate-proofs/prove.cuh"
 #ifdef LIVE_GOALS
 #include "../mir-goals/goals.cuh"
+#ifdef LIVE_HIR
+#include "../hir-reborrow/adjust.cuh"
+#endif
 #endif
 #elif defined(LIVE_TYPES)
 #include "../mir-relations/relate.cuh"
@@ -80,6 +83,11 @@ __global__ void serve(Shared *queue, U *wide) {
             return;
 #ifdef LIVE_PROOFS
 #ifdef LIVE_GOALS
+#ifdef LIVE_HIR
+        if (p[1] == 2 * p[2] && p[3] == 0xfffffffeu)
+            adjust_batch(p, blockIdx.x % Groups, t);
+        else
+#endif
         if (p[1] != p[2])
             solve_batch(p, blockIdx.x % Groups, t);
         else

@@ -1116,3 +1116,8 @@ proof-costs:
 [group('benchmarks')]
 mir-goals:
     python3 -Bu candidates/mir-goals/run_goals.py
+
+# Batch call-site HIR reborrows and compare with native MIR proof execution.
+[group('benchmarks')]
+hir-reborrow:
+    python3 -Bu candidates/hir-reborrow/run_hir.py

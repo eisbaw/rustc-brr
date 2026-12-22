@@ -1,5 +1,7 @@
 #![feature(rustc_private)]
 extern crate live_borrowck;
+#[cfg(live_hir)]
+extern crate live_hir;
 extern crate rustc_driver;
 extern crate rustc_interface;
 #[cfg(live_proofs)]
@@ -25,6 +27,8 @@ impl rustc_driver::Callbacks for Live {
         assert!(config.override_queries.is_none());
         config.override_queries = Some(|_, providers| {
             live_borrowck::provide(&mut providers.queries);
+            #[cfg(live_hir)]
+            live_hir::provide(&mut providers.queries);
         });
     }
 }
@@ -50,6 +54,8 @@ fn main() -> std::process::ExitCode {
     let mut log = std::fs::File::create_new(path).unwrap();
     let start = Instant::now();
     live_borrowck::begin(&mode);
+    #[cfg(live_hir)]
+    live_hir::adjust::begin(&mode);
     let name = args
         .windows(2)
         .find(|a| a[0] == "--crate-name")
