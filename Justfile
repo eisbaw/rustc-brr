@@ -1161,3 +1161,15 @@ hir-outlives:
 [group('benchmarks')]
 hir-declarations:
     python3 -Bu candidates/hir-declarations/run_declarations.py
+
+# Build raw control flow compilers on GX10.
+[group('benchmarks')]
+lexer-flow-worker:
+    mkdir -p runs/lexer-flow
+    g++ -x c++ -std=c++17 -O3 -Wall -Wextra -Werror candidates/lexer-flow/worker.cu -o runs/lexer-flow/cpu
+    PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-flow/worker.cu -o runs/lexer-flow/gpu
+
+# Compare native cursor methods with a stock Rust caller on GX10.
+[group('benchmarks')]
+lexer-flow: lexer-flow-worker
+    python3 -Bu candidates/lexer-flow/experiment.py

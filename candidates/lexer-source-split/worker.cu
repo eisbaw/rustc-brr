@@ -1,7 +1,16 @@
 #define GRAPH_LIBRARY
 #include "../lexer-source-graph/worker.cu"
 
+#ifdef LEXER_CONTROL_FLOW
+#include "../lexer-flow/flow.cuh"
+#endif
+
 namespace split {
+#ifdef LEXER_CONTROL_FLOW
+using Backend = flow::FlowCode;
+#else
+using Backend = graph::ViewCode;
+#endif
 using namespace graph;
 // All offsets are token or expression indices. Fragment IDs are private,
 // so allocation order cannot affect either the expression tree or the ELF.
@@ -296,8 +305,16 @@ struct Split : graph::Pipeline {
             joinBlocks<<<MaxBodies, Tile>>>(src, a, g, r, p);
             obligations<<<1, MaxBodies>>>(src, a, g);
             lower<<<MaxBodies, 1>>>(src, a, g);
+#ifdef LEXER_CONTROL_FLOW
+            flow::resolveCalls<<<MaxBodies, 64>>>(src, a, g, r);
+            flow::bodies<<<MaxBodies, 1>>>(src, a, g, r);
+#endif
             offsets<<<1, Tile>>>(a, g, &r->object);
+#ifdef LEXER_CONTROL_FLOW
+            flow::artifact<<<MaxBodies, 32>>>(src, a, g, &r->object);
+#else
             artifact<<<MaxBodies, 32>>>(src, a, g, &r->object);
+#endif
             check(cudaGetLastError());
             check(cudaMemcpy(&result, r, sizeof(Response), cudaMemcpyDeviceToHost));
             if (diagnostic && result.object.inventory.error == ~Wide(0) && !result.object.error)
@@ -333,11 +350,17 @@ struct Split : graph::Pipeline {
                         validate(q, *g, b);
                     for (U b = 1; b <= a->out.bodies; b++)
                         lowerGraph(q, *g, b);
+#ifdef LEXER_CONTROL_FLOW
+                    for (U b = 1; b <= a->out.bodies; b++) {
+                        flow::resolve(q, *g, result, b, 0, 1);
+                        flow::lower(q, *g, result, b);
+                    }
+#endif
                 }
             }
             layout(*a, *g, result.object);
             for (U b = 1; b <= a->out.bodies; b++)
-                publish<ViewCode>(q, *g, result.object, b, 0, 1);
+                publish<Backend>(q, *g, result.object, b, 0, 1);
         });
     }
 #endif

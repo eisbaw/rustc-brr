@@ -1,0 +1,536 @@
+#pragma once
+#include "code.cuh"
+
+namespace flow {
+constexpr U Procedure = 33;
+DEVICE U term(const Contract &s, U i) { return i < s.count ? s.types[i].code & 65535 : 0; }
+DEVICE bool cursor(const Contract &s, U origin) {
+    return !s.error && !s.bound && (term(s, 0) == SharedRef || term(s, 0) == UniqueRef) &&
+           term(s, 1) == RowType && s.types[1].origin == origin && term(s, 2) == ErasedLife;
+}
+DEVICE bool candidate(Resolve q, Module &g, const Response &r, U b) {
+    if (q.a.out.error != ~Wide(0) || b > q.a.out.bodies || g.names.count > MaxBodies ||
+        g.scope.count > MaxBodies || q.a.out.body[b].kind != Method || q.a.out.body[b].file != 0)
+        return false;
+    auto &j = g.jobs[b];
+    auto &s = r.signatures[b];
+    return j.reason == Signature && j.t.root && j.t.count <= 160 && s.arity == 1 && term(s, 0) == UniqueRef &&
+           cursor(s, s.types[1].origin);
+}
+
+// Overload lookup runs per expression on immutable declarations. No dependence
+// on the scheduling order or the success of the other bodies in this grid.
+DEVICE void resolve(Resolve q, Module &g, const Response &r, U b, U lane, U stride) {
+    if (!candidate(q, g, r, b))
+        return;
+    auto &j = g.jobs[b];
+    for (U i = 1 + lane; i <= j.t.count; i += stride) {
+        auto x = j.t.nodes[i];
+        j.cont[i] = j.entry[i] = j.dest[i] = j.tail[i] = j.order[i] = 0;
+        j.facts[i] = {};
+        for (U k = x.child; k; k = j.t.nodes[k].next) {
+            j.parent[k] = i;
+            j.tail[i] = k;
+        }
+        bool method = x.op == MethodCall;
+        if (!method && x.op != CallExpr)
+            continue;
+        U name = method ? x.token : j.t.nodes[x.child].token;
+        U hit = 0;
+        for (U k = 1; k <= q.a.out.bodies; k++) {
+            const auto &f = q.a.out.body[k];
+            if (f.kind != (method ? Method : Function) || !q.equal(name, f.symbol))
+                continue;
+            if (method ? !cursor(r.signatures[k], r.signatures[b].types[1].origin) : f.file != 0)
+                continue;
+            if (hit) {
+                hit = 0;
+                break;
+            }
+            hit = k;
+        }
+        j.order[i] = hit;
+    }
+}
+
+struct Builder {
+    Resolve q;
+    Module &g;
+    Response &r;
+    U owner;
+    Job &j;
+    const Contract &s;
+    U result = 0;
+    bool overflow = false;
+    DEVICE Expr node(U i) const { return j.t.nodes[i]; }
+    DEVICE U next(U i) const { return node(i).next; }
+    DEVICE U type(U i) const { return j.facts[i].type; }
+    DEVICE U emit(U op, U d = 0, U a = 0, U b = 0, U target = 0) {
+        if (j.nir >= MaxIR) {
+            overflow = true;
+            return 0;
+        }
+        U k = j.nir++;
+        j.ir[k] = {op, d, a, b, target, k + 1};
+        return k;
+    }
+    DEVICE void defer(U i, U op = Jump, U arg = 0) { j.cont[i] = emit(op, 0, arg, 0, j.cont[i]); }
+    DEVICE void patch(U i) {
+        while (j.cont[i]) {
+            auto &target = j.ir[j.cont[i]].target;
+            j.cont[i] = target;
+            target = j.nir;
+        }
+    }
+    DEVICE U width(U t) { return t >= EnumBase || t == OptionalChar ? 2 : 1; }
+    DEVICE void move(U d, U a) {
+        if (type(a) != Unit && type(a) != Never)
+            emit(CopyValue, d, a, width(type(a)));
+    }
+    DEVICE bool signature() {
+        auto &body = q.a.out.body[owner];
+        Views v{q, g, r, owner, j, s, body};
+        if (!v.fields(s.types[1].origin))
+            return false;
+        U t = term(s, 3);
+        if (t == SumType && s.count == 4) {
+            for (U k = 0; k < g.scope.count; k++) {
+                const auto &shape = g.types[k];
+                if (shape.error || q.at(shape.name) != s.types[3].origin)
+                    continue;
+                for (U h = 0; h < g.names.count; h++) {
+                    U t = g.names.items[h];
+                    if (q.file(t) == body.file && q.word(t, "use") && q.word(t + 1, "self") &&
+                        q.kind(t + 2) == Path && q.equal(t + 3, shape.name) && q.kind(t + 4) == Path &&
+                        q.kind(t + 5) == '*' && q.kind(t + 6) == ';')
+                        result = EnumBase + shape.name;
+                }
+            }
+        } else if ((s.count == 4 && (t == Unit || t == Bool)) ||
+                   (s.count == 6 && t == ResultType && term(s, 4) == Unit && term(s, 5) == Unit))
+            result = t;
+        return result != 0;
+    }
+    DEVICE U variant(U i, U field = 0) {
+        if (result < EnumBase)
+            return 0;
+        const auto *shape = get(g, result - EnumBase);
+        if (!shape || shape->error)
+            return 0;
+        for (U k = 0; k < shape->variants; k++) {
+            auto v = shape->arm[k];
+            if (!q.equal(node(i).token, v.name) || v.end - v.begin != U(bool(field)))
+                continue;
+            if (field) {
+                auto f = shape->field[v.begin];
+                if (f.type != Bool || type(field) != Bool || !q.equal(f.name, node(field).token))
+                    return 0;
+                j.facts[field].def = q.at(f.name);
+            }
+            j.facts[i].def = q.at(v.name);
+            emit(Pack, i, k, field);
+            return result;
+        }
+        return 0;
+    }
+    DEVICE bool constant(U token, U &value) {
+        for (U k = 1; k <= q.a.out.bodies; k++) {
+            auto &f = q.a.out.body[k];
+            if (f.kind == Constant && f.file == 1 && q.equal(token, f.symbol) && q.kind(f.value + 1) == ';' &&
+                term(r.signatures[k], 0) == Char && front::literal(q, f.value, value) == Char) {
+                for (U h = 0; h < g.names.count; h++) {
+                    U t = g.names.items[h];
+                    if (q.word(t + 3, "cursor") &&
+                        Read{q, g.names, q.a.out.body[owner], r.signatures[owner], 0}.exported(t, token))
+                        return true;
+                }
+            }
+        }
+        return false;
+    }
+    // A pattern installed by while-let is visible only in its body.
+    DEVICE U binding(U i) {
+        U name = node(i).token;
+        for (U k = i; j.parent[k]; k = j.parent[k]) {
+            U p = j.parent[k];
+            auto x = node(p);
+            if (x.op != BlockExpr && x.op != WhileExpr)
+                continue;
+            U hit = 0;
+            for (U h = x.child; h && h != k; h = next(h)) {
+                if (node(h).op != LetExpr)
+                    continue;
+                U pat = node(h).child;
+                U t = node(pat).token + (x.op == WhileExpr ? 2 : 1);
+                if (q.equal(t, name))
+                    hit = pat;
+            }
+            if (hit)
+                return hit;
+        }
+        return 0;
+    }
+    DEVICE U path(U i) {
+        auto x = node(i);
+        if (x.first != x.last)
+            return 0;
+        U p = j.parent[i];
+        if (node(p).op == MethodCall && node(p).child == i && q.word(x.token, "self")) {
+            j.facts[i].def = s.binding[0];
+            return CursorView;
+        }
+        if (node(p).op == CallExpr && node(p).child == i) {
+            if (binding(i))
+                return 0;
+            return Procedure;
+        }
+        U local = binding(i);
+        if (!local)
+            return variant(i);
+        j.facts[i].def = j.facts[local].def;
+        j.dest[i] = local;
+        move(i, local);
+        return type(local);
+    }
+    DEVICE U call(U i) {
+        auto x = node(i);
+        U a = x.child, b = next(a), k = j.order[i];
+        if (next(b))
+            return 0;
+        if (!k) {
+            U t = node(a).token;
+            if (x.op != CallExpr || type(a) != Procedure || type(b) != Unit ||
+                (!q.word(t, "Ok") && !q.word(t, "Err")))
+                return 0;
+            emit(ConstantValue, i, q.word(t, "Err"));
+            return ResultType;
+        }
+        const Contract &c = r.signatures[k];
+        if (c.error || c.bound || k == owner)
+            return 0;
+        U t = 0;
+        if (x.op == MethodCall) {
+            if (type(a) != CursorView || c.arity != 1 + U(bool(b)) ||
+                (b && (type(b) != MachineSize || term(c, 3) != MachineSize)))
+                return 0;
+            U idx = 3 + U(bool(b));
+            t = term(c, idx++);
+            if (t == MaybeType && term(c, idx++) == Char)
+                t = OptionalChar;
+            if (idx != c.count ||
+                (t != Bool && t != Char && t != OptionalChar && t != MachineSize && t != Unit))
+                return 0;
+        } else {
+            if (type(a) != Procedure || type(b) != Char || c.arity != 1 || c.count != 2 ||
+                term(c, 0) != Char || term(c, 1) != Bool)
+                return 0;
+            t = Bool;
+        }
+        j.facts[x.op == MethodCall ? i : a].def = q.at(q.a.out.body[k].symbol);
+        emit(Dispatch, i, b, x.op == CallExpr, k);
+        return t;
+    }
+    DEVICE U pattern(U i) {
+        U arm = j.parent[i], parent = j.parent[arm], test = node(parent).child;
+        auto x = node(i);
+        if (type(test) != Char)
+            return 0;
+        if (x.op == Wildcard)
+            return i == node(arm).child && q.kind(x.last + 1) == MatchArrow ? Char : Unknown;
+        if (!next(arm))
+            return 0;
+        U start = j.entry[arm];
+        for (U t = x.first; t <= x.last;) {
+            U lo = 0, hi = 0;
+            if (front::literal(q, t, lo) != Char && !constant(t, lo))
+                return 0;
+            hi = lo;
+            if (++t <= x.last && q.word(t, "..=")) {
+                if (++t > x.last || front::literal(q, t++, hi) != Char || hi < lo)
+                    return 0;
+            }
+            emit(Within, test, lo, hi);
+            if (t <= x.last && (q.kind(t++) != '|' || t > x.last))
+                return 0;
+        }
+        if (q.kind(x.last + 1) == '|')
+            return Char;
+        defer(arm);
+        for (U k = start; k + 1 < j.nir; k++)
+            j.ir[k].target = j.nir;
+        return Char;
+    }
+    DEVICE U literal(U i) {
+        auto &f = j.facts[i];
+        U t = node(i).token;
+        U ty = front::literal(q, t, f.value);
+        if (ty == Numeric)
+            ty = MachineSize;
+        if (!ty && q.kind(t) == Number) {
+            auto tok = q.a.tokens[t];
+            auto str = q.src.bytes + tok.at;
+            if (tok.len <= 5)
+                return 0;
+            U len = tok.len - 5;
+            for (U k = 0; k < 5; k++)
+                if (str[len + k] != "usize"[k])
+                    return 0;
+            if (!number(str, len, 10, f.value))
+                return 0;
+            ty = MachineSize;
+        }
+        emit(ConstantValue, i, f.value);
+        return ty;
+    }
+    DEVICE U init(U i, U a, U b) {
+        auto pat = node(a);
+        if (pat.op != PatternExpr || next(b) || !b)
+            return 0;
+        if (node(j.parent[i]).op == WhileExpr) {
+            if (type(b) != OptionalChar || !q.word(pat.token, "Some") || pat.last != pat.token + 3 ||
+                q.kind(pat.token + 1) != '(' || q.kind(pat.token + 2) != Name || q.kind(pat.last) != ')')
+                return 0;
+            j.facts[a] = {Char, 0, q.at(pat.token + 2)};
+            emit(CopyValue, i, b, 1);
+            // The payload is visible only after a successful test.
+            return Bool;
+        }
+        if (!q.word(pat.token, "mut") || pat.last != pat.token + 1 || q.kind(pat.last) != Name ||
+            (type(b) != MachineSize && type(b) != Bool))
+            return 0;
+        j.facts[a] = {type(b), 0, q.at(pat.last)};
+        move(a, b);
+        return Unit;
+    }
+
+    DEVICE U end(U i) {
+        auto x = node(i);
+        U p = j.parent[i], a = x.child, b = next(a), c = next(b), t = x.token, last = j.tail[i];
+        if (node(p).op == ArmExpr && next(i) && !q.word(t, "if"))
+            return pattern(i);
+        switch (x.op) {
+        case Lit:
+            return literal(i);
+        case PathExpr:
+            return path(i);
+        case MethodCall:
+        case CallExpr:
+            return call(i);
+        case PatternExpr:
+            if (node(p).op == LetExpr)
+                return Unit;
+            if (node(p).op != ArmExpr || !q.word(t, "if") || !next(p) || type(a) != Bool || b)
+                return 0;
+            defer(p, IfZero, a);
+            return Bool;
+        case LetExpr:
+            return init(i, a, b);
+        case AssignExpr: {
+            U slot = j.dest[a];
+            if (!slot || node(a).op != PathExpr || !q.word(node(slot).token, "mut") || !b || c)
+                return 0;
+            if (type(a) != type(b)) {
+                j.reason = TypeMismatch;
+                j.at = q.at(node(b).first);
+                return 0;
+            }
+            if (q.kind(t) == '=')
+                move(slot, b);
+            else if (type(a) == MachineSize && (q.word(t, "+=") || q.word(t, "-=")))
+                emit(q.word(t, "+=") ? Add : Sub, slot, slot, b);
+            else
+                return 0;
+            return Unit;
+        }
+        case Unary:
+            if (q.kind(t) != '!' || type(a) != Bool || b)
+                return 0;
+            emit(Invert, i, a);
+            return Bool;
+        case Binary:
+            if (c || !b || type(a) != type(b))
+                return 0;
+            if (q.kind(t) == Both || q.kind(t) == Either) {
+                if (type(a) != Bool)
+                    return 0;
+                move(i, b);
+                patch(i);
+                return Bool;
+            }
+            if (q.kind(t) != Equality || (type(a) != Bool && type(a) != Char && type(a) != MachineSize))
+                return 0;
+            emit(q.word(t, "==") ? Eq : Ne, i, a, b);
+            return Bool;
+        case TupleExpr:
+            return a ? Unknown : Unit;
+        case FieldExpr:
+            if (!a || b || node(p).op != StructExpr || q.kind(t + 1) != ':')
+                return 0;
+            move(i, a);
+            return type(a);
+        case StructExpr:
+            return a && !b && node(a).op == FieldExpr ? variant(i, a) : 0;
+        case BlockExpr:
+            if (!last)
+                return Unit;
+            if (type(last) == Never)
+                return Never;
+            if (q.kind(node(last).last + 1) == ';')
+                return Unit;
+            move(i, last);
+            return type(last);
+        case MacroExpr:
+            if (!q.word(t, "debug_assert") || type(a) != Bool || b)
+                return 0;
+            // Checked, then erased for release.
+            j.nir = j.entry[i];
+            return Unit;
+        case ReturnExpr:
+            if (b || (a ? type(a) : U(Unit)) != result)
+                return 0;
+            emit(Complete, 0, result == Unit ? 0 : a, width(result));
+            return Never;
+        case BreakExpr: {
+            if (a)
+                return 0;
+            while (p && node(p).op != LoopExpr && node(p).op != WhileExpr)
+                p = j.parent[p];
+            if (!p)
+                return 0;
+            defer(p);
+            return Never;
+        }
+        case LoopExpr:
+        case WhileExpr: {
+            bool cond = x.op == WhileExpr;
+            if (!a || cond != bool(b) || c || (type(last) != Unit && type(last) != Never))
+                return 0;
+            bool diverges = !j.cont[i];
+            emit(Jump, 0, 0, 0, j.entry[i]);
+            patch(i);
+            return diverges ? Never : Unit;
+        }
+        case ArmExpr:
+            if (!b || (type(last) != Never && type(last) != Unit))
+                return 0;
+            if (next(i))
+                defer(p);
+            patch(i);
+            return Unit;
+        case MatchExpr:
+            if (!b || type(a) != Char || node(node(last).child).op != Wildcard)
+                return 0;
+            patch(i);
+            return Unit;
+        case IfExpr:
+            if (!b || next(c) || type(a) != Bool)
+                return 0;
+            if (!c && type(b) != Unit && type(b) != Never)
+                return 0;
+            if (c && type(b) != type(c))
+                return 0;
+            if (c)
+                move(i, c);
+            patch(i);
+            return c ? type(c) : U(Unit);
+        }
+        return 0;
+    }
+    // Run before evaluating a sibling, including before a guard or a
+    // short-circuited operand. Fixups are linked through branch targets.
+    DEVICE bool between(U p, U i) {
+        auto x = node(p);
+        if (x.op == IfExpr || x.op == WhileExpr) {
+            if (i == x.child) {
+                if (type(i) != Bool)
+                    return false;
+                defer(p, IfZero, i);
+                if (x.op == WhileExpr && node(i).op == LetExpr) {
+                    U pat = node(i).child;
+                    emit(UnwrapChar, pat, next(pat));
+                }
+            } else {
+                move(p, i);
+                U skip = emit(Jump);
+                patch(p);
+                j.cont[p] = skip;
+            }
+        }
+        if (x.op == Binary && (q.kind(x.token) == Both || q.kind(x.token) == Either)) {
+            move(p, i);
+            defer(p, q.kind(x.token) == Both ? U(IfZero) : U(BranchTrue), i);
+        }
+        return true;
+    }
+    DEVICE bool run() {
+        if (!signature())
+            return false;
+        j.reason = Unsupported;
+        j.nir = 0;
+        emit(BeginFlow);
+        U i = j.t.root;
+        j.parent[i] = 0;
+        while (i) {
+            j.entry[i] = j.nir;
+            if (node(i).child) {
+                i = node(i).child;
+                continue;
+            }
+            while (i) {
+                U t = end(i);
+                if (!t || overflow) {
+                    if (overflow)
+                        j.reason = Capacity;
+                    if (j.reason != TypeMismatch)
+                        j.at = q.at(node(i).token);
+                    return false;
+                }
+                j.facts[i].type = t;
+                U p = j.parent[i];
+                if (!next(i)) {
+                    i = p;
+                    continue;
+                }
+                if (!between(p, i))
+                    return false;
+                i = next(i);
+                break;
+            }
+        }
+        U root = j.t.root;
+        if (type(root) != result && type(root) != Never)
+            return false;
+        emit(Complete, 0, result == Unit || type(root) == Never ? 0 : root,
+             type(root) == Never ? 1 : width(result));
+        if (overflow)
+            return false;
+        j.sig = {0, CursorView, result, 0};
+        return true;
+    }
+};
+
+DEVICE void lower(Resolve q, Module &g, Response &r, U b) {
+    if (!candidate(q, g, r, b))
+        return;
+    Job &j = g.jobs[b];
+    if (!Builder{q, g, r, b, j, r.signatures[b]}.run()) {
+        j.nir = 0;
+        for (U i = 1; i <= j.t.count; i++)
+            j.facts[i] = {};
+        return;
+    }
+    j.reason = j.at = 0;
+    FlowCode{j, nullptr, 0, 0}.run();
+}
+#ifdef __CUDACC__
+__global__ void resolveCalls(const Source *s, Arena *a, Module *g, Response *r) {
+    resolve(Resolve{{{*s, *a}}}, *g, *r, blockIdx.x + 1, threadIdx.x, blockDim.x);
+}
+__global__ void bodies(const Source *s, Arena *a, Module *g, Response *r) {
+    lower(Resolve{{{*s, *a}}}, *g, *r, blockIdx.x + 1);
+}
+__global__ void artifact(const Source *s, Arena *a, Module *g, Reply *r) {
+    publish<FlowCode>(Resolve{{{*s, *a}}}, *g, *r, blockIdx.x + 1, threadIdx.x, blockDim.x);
+}
+#endif
+} // namespace flow
