@@ -53,7 +53,11 @@ template<class Backend> __global__ void encode(Context w) {
 }
 #endif
 
-template<class Backend> struct Pipeline {
+struct KeepFragments {
+    static void run(Context) {}
+};
+
+template<class Backend,class PostSelection=KeepFragments> struct Pipeline {
     Delivery delivery=readDelivery();
     Arena<parallel::Index> index;
     Arena<parallel::Uses> uses;
@@ -73,6 +77,7 @@ template<class Backend> struct Pipeline {
         collect<<<bodies,parallel::Warp>>>(w);
         requests<Backend><<<1,1>>>(w,all,missing,delivery);
         select<Backend><<<(w.m.slots+127)/128,128>>>(w);
+        PostSelection::run(w);
         parallel::sizeBodies<<<bodies,parallel::Threads>>>(work);
         linkObject<Backend><<<1,1>>>(w,delivery);
         encode<Backend><<<bodies,Lanes>>>(w);
@@ -82,6 +87,7 @@ template<class Backend> struct Pipeline {
         Backend::discover(w,all,missing,delivery);
         if (w.out->error) return;
         for (U pc=1; pc<w.m.slots; ++pc) selectInstruction<Backend>(w,pc);
+        PostSelection::run(w);
         for (U b=0; b<bodies; ++b) if (w.plan->live[b]) parallel::sizeBodies(work,b);
         Backend::link(w,delivery);
         if (!w.out->error)

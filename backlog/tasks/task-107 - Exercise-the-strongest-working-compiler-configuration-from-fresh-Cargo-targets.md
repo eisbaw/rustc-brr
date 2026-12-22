@@ -4,7 +4,7 @@ title: Exercise the strongest working compiler configuration from fresh Cargo ta
 status: To Do
 assignee: []
 created_date: '2026-12-22T02:45:00Z'
-updated_date: '2026-12-22T02:47:00Z'
+updated_date: '2026-12-22T03:18:00Z'
 labels:
   - research
   - wave9
@@ -32,3 +32,9 @@ Compare compatible measured policies from the previous tasks in the actual froze
 - [ ] #2 Compare stock and the matching CPU algorithm to CUDA using the grounded rules. Report both thresholds independently and whether any claim merits the frozen suite. State the unresolved full-library and generic prerequisites.
 - [ ] #3 Repeat the closure edit and revert in an isolated Cargo path copy. Require fresh dispatch, changed executed result, changed native text beyond nonce and clean stock equivalence. Compare the independent concurrency measurements with the actual TASK-102 dependency schedule. A replay alone cannot demonstrate Cargo overlap.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Use TASK-106 E-4274878b optimized iterator as strongest generated program (still 1.865× stock). TASK-105 resident setup, compare to prior graph. Keep code/runtime and latency independent. Do not infer a GPU-specific win from clean Cargo against stock.
+<!-- SECTION:NOTES:END -->

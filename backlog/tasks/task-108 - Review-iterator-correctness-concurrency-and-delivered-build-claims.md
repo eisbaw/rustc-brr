@@ -4,7 +4,7 @@ title: Review iterator correctness, concurrency and delivered build claims
 status: To Do
 assignee: []
 created_date: '2026-12-22T02:45:00Z'
-updated_date: '2026-12-22T03:11:00Z'
+updated_date: '2026-12-22T03:18:00Z'
 labels:
   - research
   - wave9
@@ -34,4 +34,6 @@ Consolidate deferred findings. Review device lifetime and ABI boundaries, schedu
 E-9447bb7c includes restored execution, source hashes and identical object replay with sanitizers right after just lexer-iterator. Preserve the reversal when consolidating Cargo journey gates. Recheck --all after unknown impl guard now rejects owner 129.
 
 TASK-105 review requests preserving real compiler diagnostics on Cargo failures in resident service. Exercise injected failure in helper with E-4b23f784 providers/providers105.py, which already proves actual compiler refusal and identical projection. Maintain timing attribution to wrapper, rustc helpers and tmpfs as a group.
+
+TASK-106 reviewer follow-up. Guard stack-address forms, escaping widths and local branch spans assumed by candidates/iterator-quality/optimize.cuh before expanding the selector. Replay the optimized original and edit with compute-sanitizer. Validate current CPU-host failure diagnostics survive the iterator driver service.
 <!-- SECTION:NOTES:END -->

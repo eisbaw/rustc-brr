@@ -531,3 +531,8 @@ iterator-cargo:
 [group('benchmarks')]
 iterator-driver:
     python3 -Bu candidates/iterator-driver/run.py
+
+# Compare device register placement against the previous iterator and stock Cargo.
+[group('benchmarks')]
+iterator-quality:
+    python3 -Bu candidates/iterator-quality/run.py
