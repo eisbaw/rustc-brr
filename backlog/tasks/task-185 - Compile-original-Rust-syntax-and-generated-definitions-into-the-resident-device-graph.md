@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - codex
 created_date: '2026-12-22T15:57:00Z'
-updated_date: '2026-12-22T16:10:00Z'
+updated_date: '2026-12-22T16:23:00Z'
 labels:
   - research
   - wave21
@@ -42,4 +42,6 @@ Use a separate lexer-source-graph candidate to parse nominal types, resolve nest
 
 <!-- SECTION:NOTES:BEGIN -->
 H-e2d7aadc E-e92ef450 supports generated-body subset. See first failed oracle E-d8a5707d. GX10 Nix just lexer-source-graph at 646a0f9. Reached 30/74 original bodies from bytes including all 21 generated definitions, 36/80 on a new payload enum. Six invalid sources matched primary locations. All native and candidate hashes verified. CPU indexed 0.402 ms vs GPU 1.218 ms. Device expansion 0.564 ms. E-4c7817c5 full projected lexer path has different work including 16.99 ms projection and 9.62 ms encoding on host. No speedup claim. Private packed caller handles validated active enum payloads, with trusted buffer sizes. Only direct local reference escape tested. Keep AC1 open. 43 unsupported signatures beginning Token::new at lib.rs 1502 plus byte_from_char. All original bodies have trees but this is not structural HIR parity for blocked functions. Require independent unmodified macros, guards, canonical desugaring, captures, complete substitutions, loans, original ABI and metadata. No closure of TASK-171 or TASK-178.
+
+H-74e76782 E-b9127b53 2800720c9 passes 46 explicit original declarations and 31/74 bodies. Fresh constructor, callback and invalid edits. Native packed Token construction with 284 original comparisons to a public stock literal. Warm CPU 0.406 ms GPU 1.254 ms. 62.7% of traced kernel time uses one thread per block including expansion 0.556 ms. AC1 remains open. Feed resolved types to executable lowering for 42 bodies starting at strip_shebang and handle byte_from_char, closures, macro and borrow parity.
 <!-- SECTION:NOTES:END -->
