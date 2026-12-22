@@ -1051,3 +1051,9 @@ executable-device-audit: whole-worker
 [positional-arguments]
 executable-audit cargo scan discovery:
     python3 -B candidates/executable-audit/replay.py "$1" "$2" "$3"
+
+# Batch untyped lexer, itertools and serde_core graphs from a GX10 stock profile.
+[group('benchmarks')]
+[positional-arguments]
+resident-generics stock:
+    python3 -Bu candidates/resident-generics/run.py "$1"
