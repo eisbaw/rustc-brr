@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-22T17:44:00Z'
+updated_date: '2026-12-22T17:52:00Z'
 labels:
   - wave5
   - research
@@ -66,4 +66,6 @@ E-d45d2ab8 now covers original normalized places, CFG and loan flow. E-f50cdbb6 
 bbb90963 H-b7c031ab E-a7f9d7ea and H-14bd4080 E-9ed56aa2. GX10 solved all 76879 NLL regions in 3702 stock-dumped bodies. 434.328 us 8-thread indexed CPU, CUDA 331.584 us full or 228.088 us compact. Sharing heavy rows saved 13.24%, below 20%. Stock still supplies liveness, constraints and placeholder lowering. Nested obligations need enclosing scopes. The independent graph solver does not replace the original rustc query or close the source and artifact requirements.
 
 a766a5aa GX10 live rustc_borrowck provider. H-13719150 E-8ed960fa, H-acbc10e2 E-4941d410, H-ed229969 E-0ed08130. The three release invocations in E-26d59ad0 each matched stock rlib/rmeta and all 3702 solutions. Five-program workspace, 9234 live solves for 251028 regions including 10 probes. CUDA modes bypassed CPU propagation, separate audits covered all results. All 19 fresh builds matched five stock binaries, three library pairs and the six invalid runs matched diagnostics. Median stock 2871.8 ms, matched CPU 2843.1, raw GPU 2980.2, GPU using existing components 2937.2 before ~200 ms startup. Component reuse reduced serde_derive provider time by 13.36%, missing the 50% criterion. CPU provider summed 9.91 ms over the workspace. Avoid this per-body CPU/GPU boundary for speed. The experimental driver retains stock HIR, constraints, validation, MIR and LLVM. AC1 remains open on the independent native path.
+
+H-a149c169 E-923f9940 GX10 9834e2de. Nine CPU self profiles with identical stock rmeta and rlib pairs. MIR type checking median 75.79% and 75.32% of mir_borrowck in itertools and serde_core. Visitor 136.218 and 191.104 ms vs 0.645 and 0.833 ms propagation. Target live MIR checks and constraint generation before region inference. AC1 remains open.
 <!-- SECTION:NOTES:END -->
