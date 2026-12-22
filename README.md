@@ -41,6 +41,14 @@ reject the full lexer before producing a Rust library. The
 [Cargo edit experiment](candidates/analysis-journey/README.md) records
 the failed builds and verifies the absence of partial artifacts.
 
+The [single-session projection](candidates/typed-declarations/README.md)
+combines typed syntax, declarations and indexed closure captures.
+On the frozen lexer, [GX10 host preparation](hyp/evidence/E-9cc47a47-3249-4eec-aa97-e353f8ec5049.md)
+took 30.1 ms in a 57.3 ms process. Two separate exports took 39.0 ms
+of preparation in 90.4 ms combined. These measurements end before
+device execution. Stock THIR independently confirmed the eight captures
+and 2,159 expression types with corresponding scopes.
+
 The [borrowed aggregate candidate](candidates/borrowed-aggregates/README.md)
 compiles all seven methods and the constant in the unchanged release
 `cursor.rs` module. [GX10 execution](hyp/evidence/E-23be38d7-9511-4598-b641-e8623df7249c.md)

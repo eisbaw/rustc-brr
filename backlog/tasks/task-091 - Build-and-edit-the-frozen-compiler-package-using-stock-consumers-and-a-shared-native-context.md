@@ -3,10 +3,11 @@ id: TASK-091
 title: >-
   Build and edit the frozen compiler package using stock consumers and a shared
   native context
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T01:05:00Z'
-updated_date: '2026-12-22T01:06:00Z'
+updated_date: '2026-12-22T01:19:00Z'
 labels:
   - research
   - wave7
@@ -30,3 +31,9 @@ Use candidates/stock-graph. Run normal frozen Cargo with a scoped wrapper select
 - [ ] #1 Time clean unmodified Cargo builds. On a primed graph change bench-input BIAS and verify a valid caller and zero GPU requests. Separately break the selected library signature on a path copy, require the unchanged caller to fail and repaired client to pass. Check no-op, nonces, worker identity, dirty submissions, actual archived bytes and executable. Reject stale or missing delivery.
 - [ ] #2 Apply TESTING.md timing protocol for a short screen. Include matching policy LLVM, disabled, pristine and same-algorithm controls where available. Report runtime quality, cold and persistent latency, actual queue widths and how much is due to the hardware.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+H-908ed101. Use the paired releases with a scoped wrapper and stock consumers, compare cold and warm services with serialized, one-shot, same algorithm CPU and LLVM. Validate physical nonce bindings and archive contents on fresh, BIAS and path-copy API edits.
+<!-- SECTION:PLAN:END -->

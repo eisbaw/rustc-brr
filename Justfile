@@ -466,3 +466,8 @@ parallel-capacity:
 [group('benchmarks')]
 stock-whole: whole-worker
     python3 -Bu candidates/stock-whole/run.py
+
+# Compare single-session typed syntax with paired projections and stock HIR and THIR.
+[group('benchmarks')]
+typed-declarations:
+    python3 -Bu candidates/typed-declarations/run.py

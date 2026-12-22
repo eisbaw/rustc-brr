@@ -3,10 +3,11 @@ id: TASK-089
 title: >-
   Port typed expression and pattern lowering through control flow across all
   lexer owners
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T01:05:00Z'
-updated_date: '2026-12-22T01:11:00Z'
+updated_date: '2026-12-22T01:22:00Z'
 labels:
   - research
   - wave7
@@ -29,6 +30,12 @@ Use candidates/lexer-mir. Adapt the pinned rustc_mir_build THIR mirroring, match
 - [ ] #1 Require the TESTING.md whole-module lowering comparison across all 74 owners. Compare stock call, branch, move, drop and cleanup behavior, not just syntax counts. Require both a redirected call and an altered branch to fail. Distinguish 124 HIR owners, 74 bodies, 67 roots and observed provider counts. Map built MIR separately from drop-elaborated MIR per body and justify missing records per TESTING.md.
 - [ ] #2 Measure one upload through completed lowered records on GX10. Show simultaneous activity across bodies and within a large root. Identify remaining divergences with exact owner, provider and position. Never substitute host MIR.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+H-c4cf5e30. Port typed expression, place, pattern and control flow using the QIN5 graph with one CUDA input, parallel blocks per body and parallel site operations. Compare per-body MIR effects on stock independently with -Zmir-include-spans=yes, retain and scope all divergences. Include matched CPU and negative controls. First execution priority is unescape_char including scan_escape.
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
