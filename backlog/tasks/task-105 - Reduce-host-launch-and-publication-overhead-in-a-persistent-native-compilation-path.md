@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-22T02:45:00Z'
-updated_date: '2026-12-22T02:47:00Z'
+updated_date: '2026-12-22T03:03:00Z'
 labels:
   - research
   - wave9
@@ -36,4 +36,6 @@ In candidates/iterator-driver move repeated process setup and file handoffs out 
 
 <!-- SECTION:NOTES:BEGIN -->
 If the iterator blocks, use TASK-099 first_token for independent preliminary measurements by recording the blocker and changing the dependency through the CLI. Keep iterator acceptance open.
+
+E-837e1995 persistent worker 1.404 ms inside service 3.119 ms while wrapper worker command 29.16, host export 77.44 and encoding 69.07, CUDA Cargo total 482.15 ms. Check fresh driver sessions using the same stage0/rustc_private setup as lexer-infer/infer_check.py. E-6e791c70 whole selected unit removal ceiling 1.87x.
 <!-- SECTION:NOTES:END -->

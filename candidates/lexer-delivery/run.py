@@ -55,20 +55,20 @@ def build_env(target):
     return dict(env, RUSTC=str(STOCK))
 
 
-def pin(root):
+def pin(root, *, build=BUILD, lib=None):
     # A distinct control build fixes the dependency identity before we accept
     # any worker request. It cannot provide local lexer answers to the worker.
     d = root / "pin/lexer"
     d.mkdir(parents=True)
     target = root / "pin/target"
-    proc = subprocess.run(BUILD, cwd=root / "project", env=build_env(target),
+    proc = subprocess.run(build, cwd=root / "project", env=build_env(target),
                           capture_output=True, timeout=90)
     (d / "build.out").write_bytes(proc.stdout)
     (d / "build.err").write_bytes(proc.stderr)
     require(not proc.returncode, proc.stderr[-1500:])
     dep, = (target / "release/deps").glob("libunicode_xid-*.rmeta")
-    flags = [root / "project/rustc_lexer/src/lib.rs", "--crate-name=rustc_lexer",
-             "--edition=2018", "-Cpanic=abort", "-Copt-level=3",
+    flags = [lib or root / "project/rustc_lexer/src/lib.rs", "--crate-name=rustc_lexer",
+             "--edition=2018", "-Cpanic=unwind" if lib else "-Cpanic=abort", "-Copt-level=3",
              "--extern", f"unicode_xid={dep}", "--crate-type=lib"]
     tokens.native.lowering.projection.project(d, FORK, flags, "dep", "QIN4")
     im = Image(d / "dep.qin")
@@ -77,9 +77,9 @@ def pin(root):
     return dict(xid=[c[1], c[2], im.text(c[4])], hash=sha(dep.read_bytes()), file=dep.name)
 
 
-def build_workers(root):
+def build_workers(root, single=TOKEN / "worker.cu", shared=HERE / "resident.cu"):
     workers = {}
-    for folder, source in [("single", TOKEN / "worker.cu"), ("shared", HERE / "resident.cu")]:
+    for folder, source in [("single", single), ("shared", shared)]:
         d = root / folder
         d.mkdir()
         workers[folder] = tokens.native.lowering.compile_workers(d, source)
@@ -164,11 +164,11 @@ def execute(d, exe, entry, measure):
     return row
 
 
-def verify_object(d, deps):
+def verify_object(d, deps, *, bodies=tokens.BODIES, iterator=False):
     receipt = json.loads((d / "receipt.json").read_text())
     obj = (d / "output.o").read_bytes()
     worker = json.loads((d / "worker.out").read_text())
-    require(worker["error"] == 0 and sorted(worker["bodies"]) == tokens.BODIES and
+    require(worker["error"] == 0 and sorted(worker["bodies"]) == bodies and
             worker["upload_bytes"] == (d / "input.qin").stat().st_size and
             worker["output_bytes"] == len(obj) and len(worker["samples_us"]) == 1, worker)
     archive, = deps.glob("librustc_lexer-*.rlib")
@@ -187,12 +187,17 @@ def verify_object(d, deps):
     symbols = (d / "symbols.out").read_text().splitlines()
     defs = {l.split()[-1] for l in symbols if " T " in l}
     entry = receipt["entry"]
-    require(len(defs) == 27 and entry in defs and
-            entry == "gpu_first_token_" + receipt["nonce"] and
+    require(len(defs) == len(bodies) and entry in defs and
+            entry == ("gpu_tokenize_" if iterator else "gpu_first_token_") + receipt["nonce"] and
             {l.split()[-1] for l in symbols if " U " in l} == tokens.IMPORTS, symbols)
     require(obj.count(entry.encode()) == 1, entry)
     # Normalize only the nonce in the symbol spelling for independent builds.
     canonical = obj.replace(entry.encode(), b'X' * len(entry))
+    if iterator:
+        callback = receipt["callback"]
+        require(callback == "gpu_iterator_next_" + receipt["nonce"] and callback in defs
+                and obj.count(callback.encode()) == 1, callback)
+        canonical = canonical.replace(callback.encode(), b'X' * len(callback))
     return dict(receipt=receipt, worker=worker, normalized=sha(canonical), archive=sha(archive.read_bytes()),
                 image=sha((d / "input.qin").read_bytes()), members=names)
 

@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-22T02:42:00Z'
+updated_date: '2026-12-22T03:03:00Z'
 labels:
   - wave5
   - research
@@ -58,4 +58,6 @@ TASK-084 provides a separate reduced success control for the delivery boundary. 
 E-8a5980c4 and E-e0c7fb3a recheck, A-5ae5287e still falsified. Driver, metadata layout and early HIR coverage barriers remain. The GPU7 86-definition archive runs under the fork client but pristine rejects E0514. Canonical lexer-only pack median 5.987 ms leaves 4.134 ms across the entire graph even in the optimistic E-6b46fdf7 replay, so also address startup and host work.
 
 E-70bbf7f3 proves real edits and stock linking with the reduced first_token interface. The unchanged compiler benchmark needs tokenize, including its opaque iterator and closure. E-730ca6e9 stock imports at the concrete MIR entry provide a later control only. Keep AC1 open.
+
+E-837e1995 unchanged compiler package now executes GPU-generated tokenize under the typed path with a host adapter and restricted metadata. Does not satisfy full-library dual path. Six fresh schedule replays E-6e791c70 show 1.87x even with the whole lexer compile free.
 <!-- SECTION:NOTES:END -->

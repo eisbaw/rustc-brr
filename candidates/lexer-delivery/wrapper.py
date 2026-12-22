@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RUSTC_WRAPPER for the one locked, trusted first_token Cargo experiment."""
+"""RUSTC_WRAPPER for the two locked, trusted typed lexer experiments."""
 import hashlib
 import json
 import os
@@ -27,13 +27,19 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def adapter_source(source, entry):
+def adapter_source(source, entry, callback=None):
     declarations = source[source.index("pub struct Token {"):source.index("impl Token {")]
     require(sha(declarations.encode()) == DECLARATIONS, "unexpected Rust token declarations")
-    visibility, = re.findall(r"^(pub(?:\(crate\))?) fn first_token\(input: &str\) -> Token \{$",
-                             source, re.MULTILINE)
-    template = Path(__file__).with_name("adapter.rs").read_text()
-    return declarations + template.replace("GPU_ENTRY", entry).replace("VISIBILITY", visibility)
+    home = Path(__file__).resolve().parent
+    if callback:
+        signature = "fn tokenize(mut input: &str) -> impl Iterator<Item = Token> + '_ {"
+        template = (home.parent / "iterator-cargo/adapter.rs").read_text().replace("GPU_NEXT", callback)
+    else:
+        signature = "fn first_token(input: &str) -> Token {"
+        template = (home / "adapter.rs").read_text()
+    visibility, = re.findall(r"^(pub(?:\(crate\))?) " + re.escape(signature) + "$", source, re.MULTILINE)
+    return (declarations + (home / "decode.rs").read_text()
+            + template.replace("GPU_ENTRY", entry).replace("VISIBILITY", visibility))
 
 
 def command(folder, receipt, tag, argv, extra=None):
@@ -45,7 +51,10 @@ def command(folder, receipt, tag, argv, extra=None):
     begin = CLOCK()
     proc = subprocess.run(cmd, env={**os.environ, **(extra or {})}, capture_output=True,
                           close_fds=False, timeout=60)
-    receipt[tag + "_ns"] = CLOCK() - begin
+    end = CLOCK()
+    receipt[tag + "_ns"] = end - begin
+    if tag == "worker":
+        receipt.update(worker_begin_ns=begin, worker_end_ns=end)
     (folder / (tag + ".err")).write_bytes(proc.stderr)
     (folder / (tag + ".out")).write_bytes(proc.stdout)
     if proc.returncode:
@@ -84,7 +93,10 @@ def project(folder, config, args, receipt):
 def compile_native(folder, config, qin, receipt):
     low, high, svh = config["xid"]
     nonce = secrets.token_hex(16)
-    entry = "gpu_first_token_" + nonce
+    entry = ("gpu_tokenize_" if config.get("iterator") else "gpu_first_token_") + nonce
+    if config.get("iterator"):
+        receipt["callback"] = "gpu_iterator_next_" + nonce
+    count = 29 if config.get("iterator") else 27
     obj = folder / "output.o"
     receipt.update(nonce=nonce, entry=entry, member=obj.name)
     proc = command(folder, receipt, "worker", [config["worker"], qin, obj, 1],
@@ -93,13 +105,14 @@ def compile_native(folder, config, qin, receipt):
     result = json.loads(proc.stdout)
     require(result["error"] == 0 and result["upload_bytes"] == qin.stat().st_size
             and result["output_bytes"] == obj.stat().st_size and len(result["samples_us"]) == 1
-            and len(set(result["bodies"])) == 27, result)
+            and len(set(result["bodies"])) == count, result)
     native = obj.read_bytes()
     require(native.startswith(b"\x7fELF\x02\x01") and native[16:20] == b"\x01\0\xb7\0",
             "expected AArch64 relocatable ELF")
     symbols = command(folder, receipt, "worker-symbols", ["nm", "-g", obj]).stdout.decode().splitlines()
     exports = [line.split()[-1] for line in symbols if " T " in line]
-    require(entry in exports and len(set(exports)) == len(exports) == 27, symbols)
+    require(entry in exports and receipt.get("callback", entry) in exports
+            and len(set(exports)) == len(exports) == count, symbols)
     receipt["native_sha256"] = sha(native)
     return obj, native
 
@@ -109,6 +122,8 @@ def bind_archive(folder, config, receipt, obj, native, rlib, rmeta):
     metadata = rmeta.read_bytes()
     receipt["metadata_sha256"] = sha(metadata)
     require(receipt["entry"].encode() in metadata, "missing native entry in Rust metadata")
+    if "callback" in receipt:
+        require(receipt["callback"].encode() in metadata, "missing iterator callback in Rust metadata")
     if config.get("fault") == "stale-native":
         obj = Path(config["stale"]) / obj.name
     if config.get("fault") == "stale-metadata":
@@ -149,7 +164,7 @@ def deliver(folder, config, args, receipt):
     qin = project(folder, config, args, receipt)
     obj, native = compile_native(folder, config, qin, receipt)
     adapter = folder / "adapter.rs"
-    adapter.write_text(adapter_source(original[lib].decode(), receipt["entry"]))
+    adapter.write_text(adapter_source(original[lib].decode(), receipt["entry"], receipt.get("callback")))
     stage = folder / "stage"
     stage.mkdir()
     flags = list(args)
@@ -185,7 +200,7 @@ def main(stock, *args):
         os.execv(stock, [stock, *args])
     name = args[args.index("--crate-name") + 1]
     with (folder / f"{name}.dispatch").open("x") as log:
-        json.dump(dict(cwd=os.getcwd(), command=[stock, *args]), log)
+        json.dump(dict(cwd=os.getcwd(), command=[stock, *args], begin_ns=begin), log)
     if name != "rustc_lexer":
         os.execv(stock, [stock, *args])
     receipt = dict(commands={}, env={}, published=False)

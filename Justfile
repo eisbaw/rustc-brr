@@ -521,3 +521,8 @@ lexer-audit:
 [group('benchmarks')]
 lexer-iterator:
     python3 -Bu candidates/lexer-iterator/run.py
+
+# Build the frozen compiler package using the native iterator backend.
+[group('benchmarks')]
+iterator-cargo:
+    python3 -Bu candidates/iterator-cargo/run.py
