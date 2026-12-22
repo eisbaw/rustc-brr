@@ -461,3 +461,8 @@ borrowed-aggregates:
 [group('benchmarks')]
 parallel-capacity:
     python3 -Bu candidates/parallel-object/capacity.py
+
+# Import whole GPU6 and GPU7 libraries from pristine Rust on GX10.
+[group('benchmarks')]
+stock-whole: whole-worker
+    python3 -Bu candidates/stock-whole/run.py

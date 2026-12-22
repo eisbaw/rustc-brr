@@ -11,6 +11,14 @@ The rustc fork can produce native AArch64 code on the GX10 GPU. These paths keep
 
 A [shared worker](candidates/whole-batch/README.md) runs independent requests in a single CUDA context. The measured lexer depends on unicode-xid. The worker must respect that dependency.
 
+On the pinned release pair, a [pristine Rust caller](candidates/stock-whole/README.md)
+can import both GPU-built libraries with an explicit ABI selection.
+[GX10 trap probes](hyp/evidence/E-730ca6e9-1748-4afb-b324-50124dbc2159.md)
+confirmed execution of three GPU-generated functions and a separate
+client-side specialization of `unescape_str`. Building both libraries
+and linking the client in three sequential compiler invocations took
+901 ms with two fresh GPU workers versus 339 ms for stock rustc.
+
 On eight independent generated libraries, [GX10 kernel traces](hyp/evidence/E-5b9e298b-b55e-47ab-8e36-9d314792790b.md)
 showed work from eight crates running concurrently at peak on the first
 build and three on each of two subsequent builds. Serial execution peaked
