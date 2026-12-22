@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-22T14:00:00Z'
-updated_date: '2026-12-22T15:16:00Z'
+updated_date: '2026-12-22T15:33:00Z'
 labels:
   - research
   - wave20
@@ -46,4 +46,6 @@ Forward-carried from TASK-176. H-a88db7e6 rejected under both single and all-wor
 TASK-177 H-2e4f6f9f E-8f960813 supported on four pairs. Include gpu-dataflow in candidate selection alongside gpu-slots, with a matching CPU release bb62a74db. Warm one/eight CUDA 143.937/194.466 vs CPU 139.327/187.870 ms. Single and eight service unions only 6.92% and 19.03% of CUDA path wall. Measure provider and Cargo time separately. Record 3.26x runtime cost versus stock. Preserve 56b056924 release in GX10 runs/pinned-56b0569.
 
 TASK-178 H-0c87868c rejected in E-cb605b18, coverage 11/74 in a private scalar object. Keep lexer-front outside Cargo scoring, retain its rejection evidence and use the projected path for complete comparison. The raw path's host-built adapter is not equivalent to original Rust metadata.
+
+TASK-180 H-5c7d5908 E-05c21fc9 supports a narrower surplus reduction. The isolated specialization path still fails quality at 4.087 to 4.235 times stock on its separate repeated caller, retains 31 excess keys and 14 attribute discrepancies. Exclude it from Cargo scoring. Keep the integrated session and gpu-dataflow controls and check the scheduling ceiling using target dependency paths, not the sum of overlapping kernel or worker times.
 <!-- SECTION:NOTES:END -->

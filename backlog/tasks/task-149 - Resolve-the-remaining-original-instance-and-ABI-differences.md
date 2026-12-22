@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-22T09:27:00Z'
-updated_date: '2026-12-22T12:31:00Z'
+updated_date: '2026-12-22T15:33:00Z'
 labels:
   - research
   - wave16
@@ -44,4 +44,6 @@ Rechecked E-e38d1fa5 encoder traces against library/export.rs. All eight origina
 E-75e5c435 restores inventory via opt-in device attribute analysis in TASK-164, but 14 of 66 values still differ across both inputs. Validate post-inlining MIR uses, moves, reference escapes, ABI and trimming including potentially stronger annotations before enabling any new attributes. Direct cleanup retains all 43 extra specializations and differing calls. Kept cleanup has 19 instance keys without matched direct callers. Preserve TASK-067 and TASK-115.
 
 TASK-166 hardening. E-75e5c435 direct call deltas refer to distinct caller-callee pairs (multi 13/105, novel 6/58). Record multiplicities too, 19/147 and 10/98 calls respectively. Do not equate observed direct callees with all specializations.
+
+TASK-180 E-05c21fc9 reduced 43 excess key occurrences to 31 with complete direct-caller matches. Mode predicates, Base comparisons, chars, slicing, UTF8, reference equality and Result adapters persist. Stock optimized parameter moves in owners 42,61,83,233,271 conflict with explicit zero device fields. Do not promote these attributes. Retain original type, loan, CFG and CTFE gates in TASK-067 and TASK-115. No runtime win.
 <!-- SECTION:NOTES:END -->
