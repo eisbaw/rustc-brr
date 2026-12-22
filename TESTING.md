@@ -1135,3 +1135,42 @@ targets sharing the same job budget. Check scaled executable runtime
 against the release control. Before a build or runtime verdict, freeze
 the selection and run at least ten balanced randomized pairs on separate
 fresh trials. Bootstrap paired ratios as specified in the PRD.
+
+### Separating host placement from CUDA compilation
+
+The two clean screens E-23cbae3c and E-5405a85e disagree on a small
+one-target advantage. In the latter, CUDA took an extra 9.2–9.6 ms
+inside the worker on every measured pair. The apparent gain came from
+less elapsed time outside the worker. Use these controls for the next
+native compiler experiments.
+
+* Keep ordinary stock as the external reference. For attribution also
+  run stock, matched CPU and CUDA on the same eight CPUs at both widths.
+  Record allowed CPUs, capacity and clock limits, and sample actual
+  compiler child placement during an excluded warmup. On GX10 the
+  higher-capacity set in E-6217bc10 was 5–8 and 15–18. Recheck the
+  hardware before reusing those numbers. Keep the executable runtime
+  measurement on a common core and outside the build interval.
+* Record available memory, swap, system load and Linux memory pressure
+  totals before and after each trial. E-cb5a81bc saw sustained stalls
+  with multiple resident variants. Preserve all samples and repeat the
+  same comparison with only the required workers resident. Do not mix
+  pressure regimes or infer a GPU gain from one stressed control.
+* Charge startup through Cargo exit for each cold group, including the
+  first toolchain queries. Exclude one preparation group then run three
+  paired, shuffled groups for each screen. Report through-close time
+  separately. At eight targets compare through the last Cargo exit and
+  report individual target latencies. Subtract the union of request
+  intervals once. Outside-worker time includes host scheduling and waits.
+* In E-5405a85e, four threads placed all 200 lexer kernels on one stream.
+  Count independent simultaneous work from intersecting kernel execution
+  intervals and identities. For grouped grids verify each block range
+  and its actual request independently. Track per-slot scratch ownership
+  through producer completion, consumer visibility, cancellation and
+  reuse. Reject a duplicated nonce even when total work counts agree.
+* Separate raw source, resolved inputs, metadata publication and original
+  MIR parity. The raw candidate in E-78e7a5e1 found all 74 owners and
+  typed zero. Preserve the first rejection and the number of dependent
+  owners, and keep successful variants independently runnable. Verify
+  claims of removed host work with provider and session counts. Retain
+  the original import, cleanup, source edit and quality gates.
