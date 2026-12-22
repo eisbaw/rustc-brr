@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import ExitStack, contextmanager
+from itertools import count
 import os
 from pathlib import Path
 import random
@@ -116,7 +117,7 @@ def sample(exp, mode, label, width, srv, cold, audit=False):
                 )
         if audit:
             g.require(
-                seen and seen.keys() <= ids and set.union(*seen.values()) <= POOL,
+                seen and seen.keys() == ids and set.union(*seen.values()) <= POOL,
                 (label, seen),
             )
             data["child_cores"] = {k: sorted(v) for k, v in seen.items()}
@@ -293,6 +294,26 @@ def controls(exp):
                     g.require(
                         (item.folder / "native.o").exists() == (name == "corrupt"), name
                     )
+        # Malform the private lexer copy only. Its unchanged dependencies
+        # can finish, but no lexer or consumer may reach publication.
+        work, cfg, private = edits.project(g, root, r, g.LEX, prefix="invalid-")
+        with (private / "src/lib.rs").open("a") as source:
+            source.write("\nfn invalid( {\n")
+        with ExitStack() as stack:
+            bad = isolation.start(
+                g, root, cfg, stack, srv, 880, "malformed-lexer", work, 1
+            )
+            rejected["syntax"] = isolation.finish(g, srv, bad, "native encode failed")
+            g.require(
+                "unclosed delimiter" in (bad.folder / "encode.err").read_text()
+                and not (bad.folder / "input.qin").exists()
+                and not (bad.folder / "rustc_lexer.json").exists()
+                and not list((bad.target / "release/deps").glob("*rustc_lexer*")),
+                bad.tag,
+            )
+        r["lexer_publication"] = isolation.publication(
+            g, root, r, srv, count(810), lexer=True
+        )
         r["recovered"] = g.build(root, r, srv, "after-session-faults", graph_id=890)
         g.parity([r["recovered"], first["gpu-session"]["targets"][0]])
     with worker(g, root, r, "session-edits", "gpu") as srv:
@@ -334,7 +355,7 @@ def main():
     )
     args = cli.parse_args()
     os.sched_setaffinity(0, POOL)
-    exp = Indexed(args.workspace, False, args.pilot)
+    exp = Indexed(args.workspace, False, args.pilot, modes=MODES)
     g, r, root = exp.g, exp.report, exp.root
     g.require(os.sched_getaffinity(0) == POOL, "CPU set")
     r.update(

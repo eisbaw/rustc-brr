@@ -13,6 +13,18 @@ variants = replay["variants"]
 
 
 class Indexed(replay["Replay"]):
+    def __init__(self, *args, modes=("stock", "cpu-indexed", "gpu-indexed")):
+        self.active_modes = modes
+        super().__init__(*args)
+        # Replay writes its own default plan during construction. These
+        # independent screens have their own modes, fixed before timing.
+        self.report["modes"] = self.active_modes
+        self.report["coverage"]["replaced"] = [
+            "Indexed uses five children. Session arms, when selected, combine lexer projection and metadata into one of four children."
+        ]
+        self.g.write(self.root / "indexed-plan.json", self.report)
+        (self.root / "indexed-plan.json").replace(self.root / "plan.json")
+
     def tools(self):
         return variants.pins(
             self.g, self.d, ("cpu-indexed", "gpu-indexed"), self.report["native_tools"]

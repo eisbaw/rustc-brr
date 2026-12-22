@@ -43,7 +43,7 @@ def start(
         from graph_control import close_graph, inherit_graph
 
         _, parent, inherited = reuse
-        inherit_graph(srv, ident, parent, 3)  # Keep the lexer and Unicode.
+        inherit_graph(srv, ident, parent, mask(g, inherited))
         stack.callback(close_graph, srv, ident)
         control["inherit"] = inherited
     else:
@@ -179,14 +179,25 @@ def cancel(g, item, *, publishing=False):
     return dict(client=pid, session=child, phase="before publication")
 
 
-def publication(g, root, report, srv, ids):
+def mask(g, keep):
+    return sum(1 << i for i, n in enumerate((g.LEX, g.XID, g.BIAS)) if n in keep)
+
+
+def publication(g, root, report, srv, ids, *, lexer=False):
     """Interrupt a real edit, then retry with exactly the same Cargo target."""
     import edits
     import native
     from graph_control import close_graph, inherit_graph
 
-    work = shutil.copytree(root / "project", root / "publication-project")
-    tag = "publication-prime"
+    if lexer:
+        prefix, unit, case = "lexer-publication-", g.LEX, g.LEX
+        work, report, private = edits.project(g, root, report, case, prefix=prefix)
+    else:
+        prefix, unit, case = "publication-", g.BIAS, "public"
+        work = shutil.copytree(root / "project", root / (prefix + "project"))
+        private = None
+    tag = prefix + "prime"
+    receipt = unit + ".json"
     target = root / "targets" / tag
     origin = root / "attempts" / tag
     parent = next(ids)
@@ -199,14 +210,14 @@ def publication(g, root, report, srv, ids):
             n: dict(tag=tag, parent=parent, sha256=digest(origin / (n + ".json")))
             for n in (g.XID, g.LEX, g.BIAS)
         }
-        keep = {n: receipts[n] for n in (g.XID, g.LEX)}
-        previous = g.load(origin / "bench_input.json")
+        keep = {n: receipts[n] for n in receipts if n != unit}
+        previous = g.load(origin / receipt)
         lib = Path(previous["path"])
         meta = lib.with_suffix(".rmeta")
         (dep,) = [Path(p) for p in previous["artifacts"] if p.endswith(".d")]
         stamp = lib.with_name("." + lib.name + ".native-generation")
-        g.require(stamp.read_text() == receipts[g.BIAS]["sha256"], stamp)
-        delta = g.g.corpus.edit(work, g.BIN, "public")
+        g.require(stamp.read_text() == receipts[unit]["sha256"], stamp)
+        delta = edits.mutate(g, work, case, private)
         with ExitStack() as stack:
             interrupted = start(
                 g,
@@ -215,15 +226,15 @@ def publication(g, root, report, srv, ids):
                 stack,
                 srv,
                 next(ids),
-                "publication-stop",
+                prefix + "stop",
                 work,
                 1 + delta,
                 reuse=(tag, parent, keep),
-                NATIVE_INTERRUPT=g.BIAS,
+                NATIVE_INTERRUPT=unit,
             )
             folder = interrupted.folder
             wait_for(interrupted, "publishing")
-            stage = folder / "bench_input.stage"
+            stage = folder / (unit + ".stage")
             g.require(
                 dep.is_file()
                 and not (stage / dep.name).exists()
@@ -239,7 +250,7 @@ def publication(g, root, report, srv, ids):
             g.require(
                 stop["code"]
                 and "SIGKILL" in err
-                and not (folder / "bench_input.json").exists()
+                and not (folder / receipt).exists()
                 and not (folder / "compiler.json").exists()
                 and not (folder / "program.err").exists()
                 and not lib.exists()
@@ -255,7 +266,7 @@ def publication(g, root, report, srv, ids):
 
         # Replay the previous compiler invocation against the old, authentic
         # receipts. Fail at the generation check before entering rustc_driver.
-        probe = root / "attempts/publication-probe"
+        probe = root / "attempts" / (prefix + "probe")
         probe.mkdir()
         child = next(ids)
         inherit_graph(srv, child, parent, 7)
@@ -285,7 +296,7 @@ def publication(g, root, report, srv, ids):
             close_graph(srv, child)
 
         child = next(ids)
-        inherit_graph(srv, child, parent, 3)
+        inherit_graph(srv, child, parent, mask(g, keep))
         try:
             row, folder, base = edits.cargo(
                 g,
@@ -294,16 +305,16 @@ def publication(g, root, report, srv, ids):
                 srv,
                 work,
                 target,
-                "publication-retry",
+                prefix + "retry",
                 child,
                 keep,
-                {g.BIAS, g.BIN},
+                {unit, g.BIN},
             )
             g.verify(row, srv, folder, target, base, 1 + delta, inherit=keep)
-            current = g.load(folder / "bench_input.json")
+            current = g.load(folder / receipt)
             g.require(
                 Path(current["path"]) == lib
-                and stamp.read_text() == digest(folder / "bench_input.json")
+                and stamp.read_text() == digest(folder / receipt)
                 and current["metadata"] != previous["metadata"]
                 and current["source_sha256"] != previous["source_sha256"]
                 and row["binary"] != prime["binary"]
@@ -311,7 +322,7 @@ def publication(g, root, report, srv, ids):
                 folder,
             )
             g.g.outputs(exe, delta)
-            row["import"] = edits.stock_client(g, target, folder, "public")
+            row["import"] = edits.stock_client(g, target, folder, case)
         finally:
             close_graph(srv, child)
     return dict(target=str(target), prime=prime, interruption=stop, retry=row)

@@ -16,13 +16,13 @@ def replace(g, path, old, new):
     path.write_text(text.replace(old, new))
 
 
-def project(g, root, report, case):
-    work = shutil.copytree(root / "project", root / ("edit-" + case))
+def project(g, root, report, case, *, prefix=""):
+    work = shutil.copytree(root / "project", root / (prefix + "edit-" + case))
     if case not in (g.XID, g.LEX):
         return work, report, None
     package, version = ("unicode-xid", "0.2.6") if case == g.XID else (g.LEX, "0.1.0")
     src = g.g.check.unicode_source(package, version)
-    path = shutil.copytree(src.parents[1], root / ("private-" + package))
+    path = shutil.copytree(src.parents[1], root / (prefix + "private-" + package))
     with (work / "Cargo.toml").open("a") as file:
         file.write(f'\n[patch.crates-io]\n{package} = {{ path = "../{path.name}" }}\n')
     proc = subprocess.run(
