@@ -745,6 +745,14 @@ graph-native *args: whole-worker graph-resident-worker
     bash candidates/program-discovery/build.sh
     python3 -Bu candidates/graph-native/run.py "$@"
 
+# Profile raw lexer source through owner and binding discovery on GX10.
+[group('benchmarks')]
+lexer-source:
+    mkdir -p runs/lexer-source
+    g++ -x c++ -std=c++17 -O3 -Wall -Wextra -Werror candidates/lexer-source/worker.cu -o runs/lexer-source/cpu
+    PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-source/worker.cu -o runs/lexer-source/gpu
+    python3 -Bu candidates/lexer-source/run.py
+
 # Build the GPU7 and PIE1 compiler workers for GX10.
 [group('compiler')]
 program-linked-worker:
