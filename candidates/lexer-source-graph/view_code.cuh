@@ -59,9 +59,16 @@ struct ViewCode : Native {
         put(0x17ffffe8);
         put(0xd2800023);
     }
+#ifdef LEXER_REGISTER_ABI
+#include "../lexer-runtime/registers.cuh"
+#endif
     DEVICE void run() {
         if (j.ir[0].op != ViewBegin)
             return Native::run();
+#ifdef LEXER_REGISTER_ABI
+        if (leaf())
+            return;
+#endif
         U frame = ((j.t.count + 1) * 24 + 15) & ~15u;
         put(0xa9bf7bfd);
         put(0xd10003ff | (frame << 10));

@@ -1347,3 +1347,19 @@ graph-source-worker:
 [group('benchmarks')]
 graph-source: graph-source-worker
     timeout 600s python3 -Bu candidates/graph-source/experiment.py
+
+# Measure native output from E-84ab5ddc against archived E-4c7817c5 programs.
+[group('benchmarks')]
+lexer-runtime-profile:
+    timeout 120s python3 -Bu candidates/lexer-runtime/profile.py
+
+# Build the register and aggregate code generator for the four-crate graph.
+[group('benchmarks')]
+lexer-runtime-worker:
+    mkdir -p runs/lexer-runtime
+    make -j2 -f candidates/lexer-runtime/Makefile
+
+# Validate all graph edits and measure the generated programs on one GX10 core.
+[group('benchmarks')]
+lexer-runtime: lexer-runtime-worker
+    timeout 600s python3 -Bu candidates/lexer-runtime/experiment.py

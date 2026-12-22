@@ -359,6 +359,7 @@ def run(
             cold = done - start
     return dict(
         hashes=output,
+        lexer_words=next(r[9] for r in rows if r[:2] == [0, 0]),
         rounds=intervals,
         cold_ns=cold,
         warm_ns=median(r["wall_ns"] for r in intervals[1:]),
@@ -371,7 +372,8 @@ def run(
 
 def execute(exe, args):
     start = clock()
-    r = subprocess.run([exe, *args], capture_output=True, timeout=10)
+    # The outer recipe bounds execution. Do not charge timed waitpid polling.
+    r = subprocess.run([exe, *args], capture_output=True)
     elapsed = clock() - start
     require(
         r.returncode == 0 and re.fullmatch(rb"\d+\n", r.stdout) and not r.stderr,
@@ -507,7 +509,7 @@ def validate(root, stock, expected):
 def main():
     os.sched_setaffinity(0, POOL)
     require(os.sched_getaffinity(0) == POOL, "affinity")
-    root = Path(tempfile.mkdtemp(prefix="graph-source-", dir=OUT.parent))
+    root = Path(tempfile.mkdtemp(prefix=OUT.name + "-", dir=OUT.parent))
     print(root)
     identity = raw.control.preflight()
     workers = {mode: sha((OUT / mode).read_bytes()) for mode in DEVICES}
@@ -577,6 +579,7 @@ def main():
     )
     write(root / "results.json", report)
     print(root / "results.json")
+    return root
 
 
 if __name__ == "__main__":

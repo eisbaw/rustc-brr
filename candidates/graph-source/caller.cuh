@@ -143,17 +143,29 @@ struct Emit {
         put(0x14000000 | ((len - pc) & 0x3ffffff));
         branch(end, pc);
         put(0xa90013e3);
+#ifndef LEXER_REGISTER_ABI
         put(0xf9003bff);
+#endif
         put(0x910003e0);
         put(0xd2800001);
         put(0x910043e2);
         put(0x94000000 | ((factory / 4 - pc) & 0x3ffffff));
+#ifdef LEXER_REGISTER_ABI
+        // The syscall entry owns x19 and x20. The closure mutates only
+        // the first two capture words, so its function address is invariant.
+        put(0xaa1f03f3); // mov x19,xzr
+        put(0xf94013f4); // ldr x20,[sp,#32]
+#endif
         Word next = pc;
         put(0x910043e0);
         put(0xd2800001);
         put(0x9100c3e2);
+#ifdef LEXER_REGISTER_ABI
+        put(0xd63f0280); // blr x20
+#else
         put(0xf94013e9);
         put(0xd63f0120); // iterator.next(&mut state)
+#endif
         put(0xf94037e4);
         Word none = pc;
         put(0xb4000004);
@@ -165,12 +177,20 @@ struct Emit {
         put(0xd1000484);
         put(0x9100c3e5);
         put(0xf86478a4); // Token.len is last active word
+#ifdef LEXER_REGISTER_ABI
+        put(0x8b040273); // add x19,x19,x4
+#else
         put(0xf9403be5);
         put(0x8b0400a5);
         put(0xf9003be5);
+#endif
         put(0x14000000 | ((next - pc) & 0x3ffffff));
         branch(none, pc);
+#ifdef LEXER_REGISTER_ABI
+        put(0xaa1303e0);
+#else
         put(0xf9403be0);
+#endif
         put(0x52800001 | ((bias & 65535) << 5));
         put(0x72a00001 | ((bias >> 16) << 5));
         put(0x8b010000);

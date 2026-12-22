@@ -69,6 +69,9 @@ DEVICE void prologue() {
     save(1, 0, 1);
     save(2, 0, 2);
 }
+#ifdef LEXER_REGISTER_ABI
+#include "../lexer-runtime/aggregate.cuh"
+#endif
 DEVICE void instruction(U i) {
     U frame = (j.t.count + 1) * 64;
     auto x = j.ir[i];
@@ -201,6 +204,13 @@ DEVICE void instruction(U i) {
         save(0, d);
         break;
     case CopyValue:
+#ifdef LEXER_REGISTER_ABI
+        if (b == 8 && !x.target) {
+            record(a, false);
+            record(d, true);
+            break;
+        }
+#endif
         for (U k = 0; k < b; k++) {
             read(0, a, k + x.target);
             save(0, d, k);
@@ -237,6 +247,13 @@ DEVICE void instruction(U i) {
     case Miss:
     case MissRange:
         read(0, d, x.next);
+#ifdef LEXER_REGISTER_ABI
+        if (x.op == Miss && a < 4096) {
+            put(0x7100001f | (a << 10));
+            cond(0x54000001, x.target); // b.ne
+            break;
+        }
+#endif
         literal(1, a);
         if (x.op == MissRange) {
             put(0x4b010000);
@@ -249,11 +266,21 @@ DEVICE void instruction(U i) {
     case IfZero:
     case BranchTrue:
         read(0, a);
+#ifdef LEXER_REGISTER_ABI
+        cond(x.op == IfZero ? 0x34000000 : 0x35000000, x.target);
+#else
         put(x.op == IfZero ? 0x35000040 : 0x34000040);
         jump(x.target);
+#endif
         break;
     case Complete:
         read(3, 0, 2);
+#ifdef LEXER_REGISTER_ABI
+        if (a && b == 8) {
+            record(a, false);
+            record(0, true, 3);
+        } else
+#endif
         for (U k = 0; k < 3 || k < b; k++) {
             if (a && k < b)
                 read(0, a, k);
