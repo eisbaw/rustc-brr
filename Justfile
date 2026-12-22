@@ -431,3 +431,8 @@ early-context: worker batch flat whole-worker source-flat-worker
 [group('benchmarks')]
 parallel-object:
     python3 -Bu candidates/parallel-object/run.py
+
+# Compare resolved declarations and operands against pristine HIR before host inference.
+[group('benchmarks')]
+resolved-declarations:
+    python3 -Bu candidates/resolved-declarations/run.py

@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-22T00:11:00Z'
-updated_date: '2026-12-22T00:22:00Z'
+updated_date: '2026-12-22T00:31:00Z'
 labels:
   - research
   - wave6
@@ -36,4 +36,6 @@ Consolidate review in this task. Audit deferred findings, GPU synchronization, b
 
 <!-- SECTION:NOTES:BEGIN -->
 TASK-080 architecture review suggested a boundary exercise with 256 indexed bodies and repeated imports across several bodies, and a shared capacity constant for layout and reader. Validate rejection beyond the bound. Further hardware wins must compare against parallel CPU as well as serial CPU (H-e1479a3b).
+
+E-e9b4269b external candidate scope covers the observed typed choices, not general method search. F-51cd94ce independent candidate-site and operand mutations are in replay.py. Module lookup for debug paths is a potential CPU cost. visible_parent_map took 4825 µs including 386 module_children queries (3605 µs nested). Check canonical def paths without user-visible reexport lookup while retaining names and definition identities.
 <!-- SECTION:NOTES:END -->
