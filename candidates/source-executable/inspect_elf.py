@@ -15,7 +15,7 @@ def branch_target(address, word):
     return address + (((word & 0x3FFFFFF) ^ 0x2000000) - 0x2000000) * 4
 
 
-def inspect(raw, source, crate):
+def inspect(raw, source, crate, *, offsets=None):
     (
         ident,
         kind,
@@ -117,6 +117,8 @@ def inspect(raw, source, crate):
     for start, (name, size) in sorted(functions.items()):
         require(prior == start, ("code boundary", name, prior, start))
         prior = start + size
+        if offsets is not None:
+            offsets[name] = (start - base, size)
         children = []
         for at in range(start, prior, 4):
             w = instruction(at)
@@ -145,7 +147,19 @@ def inspect(raw, source, crate):
                 Counter(edges[n]) == Counter(children),
                 ("call tree", n, edges[n], children),
             )
-        require(reached == names, "inactive models")
+    if main == "shop":
+        expected = {
+            "shop": ["audit"],
+            "audit": ["requested", "minimum", "minimum"],
+            "minimum": [],
+            "requested": [],
+        }
+        require(
+            {n: Counter(es) for n, es in edges.items()}
+            == {n: Counter(es) for n, es in expected.items()},
+            "inventory calls",
+        )
+    require(reached == names, "unreachable functions")
     return dict(
         entry=entry,
         entry_call=entry_call - base,

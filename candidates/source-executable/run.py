@@ -92,6 +92,25 @@ def build(folder, src, mode, srv, *, bad=False):
 def wrong_target(folder, src, meta):
     exe = folder / src.stem
     raw = bytearray(exe.read_bytes())
+    # Redirect the first body call back to shop. A valid function address
+    # alone is insufficient to validate the original inventory graph.
+    start = meta["target"]
+    for at in range(start, len(raw), 4):
+        word = struct.unpack_from("<I", raw, at)[0]
+        if word >> 26 == 0b100101:
+            struct.pack_into(
+                "<I", raw, at, 0x94000000 | ((start - at) // 4 & 0x3FFFFFF)
+            )
+            try:
+                inspect_elf.inspect(raw, src.read_text(), src.stem)
+            except ValueError as exc:
+                require(str(exc) == "inventory calls", exc)
+            else:
+                raise AssertionError("recursive call mutation undetected")
+            struct.pack_into("<I", raw, at, word)
+            break
+    else:
+        raise AssertionError("missing inventory call")
     # Replace BL to the root by a breakpoint. Require both independent checks.
     struct.pack_into("<I", raw, meta["entry_call"], 0xD4200000)
     try:

@@ -715,3 +715,13 @@ source-driver:
 [group('benchmarks')]
 source-executable: whole-worker source-flat-worker source-driver
     python3 -Bu candidates/source-executable/run.py
+
+# Build the opt-in Cargo driver for dependency-free native executables.
+[group('compiler')]
+executable-driver:
+    bash candidates/executable-cargo/build.sh
+
+# Measure eight concurrent source-to-executable builds under real Cargo.
+[group('benchmarks')]
+executable-cargo: whole-worker source-flat-worker executable-driver
+    python3 -Bu candidates/executable-cargo/run.py
