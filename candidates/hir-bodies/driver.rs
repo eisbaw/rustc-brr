@@ -31,7 +31,6 @@ type Root = for<'tcx> fn(TyCtxt<'tcx>, LocalDefId) -> &'tcx TypeckResults<'tcx>;
 static BASE: OnceLock<Root> = OnceLock::new();
 static CACHE: OnceLock<BTreeMap<u32, [u32; 16]>> = OnceLock::new();
 static MODE: OnceLock<String> = OnceLock::new();
-static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static STATS: [AtomicU64; 13] = [const { AtomicU64::new(0) }; 13];
 fn add(k: usize, n: u64) {
     STATS[k].fetch_add(n, Relaxed);
@@ -501,16 +500,6 @@ fn fingerprint<'tcx>(tcx: TyCtxt<'tcx>, r: &TypeckResults<'tcx>) -> rustc_hashes
 fn query<'tcx>(tcx: TyCtxt<'tcx>, id: LocalDefId) -> &'tcx TypeckResults<'tcx> {
     add(3, 1);
     let orig = BASE.get().unwrap();
-    // Wait for body queries. Eagerly enumerating HIR during expansion
-    // charged the entire HIR lowering phase to the batch. During collection
-    // nested queries take the original provider and never wait on themselves.
-    if CACHE.get().is_none()
-        && tcx.def_kind(id) == DefKind::AssocFn
-        && syntax(tcx, id).is_some()
-        && !STARTED.swap(true, Relaxed)
-    {
-        collect(tcx);
-    }
     let Some(out) = CACHE
         .get()
         .and_then(|c| c.get(&id.local_def_index.as_u32()))
@@ -548,6 +537,30 @@ impl rustc_driver::Callbacks for Live {
             BASE.set(p.queries.typeck_root).unwrap();
             p.queries.typeck_root = query;
         });
+    }
+
+    fn after_expansion<'tcx>(
+        &mut self,
+        _: &rustc_interface::interface::Compiler,
+        tcx: TyCtxt<'tcx>,
+    ) -> rustc_driver::Compilation {
+        // Publish the immutable table before rustc dispatches body queries.
+        // A lazy first-query initializer races other type-checking threads.
+        collect(tcx);
+        rustc_driver::Compilation::Continue
+    }
+    fn after_analysis<'tcx>(
+        &mut self,
+        _: &rustc_interface::interface::Compiler,
+        _: TyCtxt<'tcx>,
+    ) -> rustc_driver::Compilation {
+        let n = CACHE.get().unwrap().len() as u64;
+        assert_eq!(STATS[4].load(Relaxed), n, "incomplete body substitution");
+        assert_eq!(
+            STATS[5].load(Relaxed),
+            if mode() == "audit" { n } else { 0 }
+        );
+        rustc_driver::Compilation::Continue
     }
 }
 fn collect(tcx: TyCtxt<'_>) {
