@@ -65,16 +65,16 @@ def build(g, d, root, report, mode, srv, tag, ident, cold, first):
     """Charge the graph lease open before Cargo and expose the close separately."""
     discovery = None
     cache_start = None
-    if mode in DISCOVERY:
+    if mode == "stock-pass" or mode.endswith("-cache"):
         cache = root / ("cache-" + (tag if cold else mode))
-        if mode in CACHED and first:
+        if mode.endswith("-cache") and first:
             cache_start = g.clock()
             cache.mkdir(mode=0o700)
         discovery = dict(
             RUSTC_WRAPPER=str(d.DRIVER),
             DISCOVERY_TARGET=d.HOST,
             DISCOVERY_SYSROOT=str(g.c.SYSROOT),
-            DISCOVERY_CACHE=str(cache) if mode in CACHED else "",
+            DISCOVERY_CACHE=str(cache) if mode.endswith("-cache") else "",
         )
     row = g.build(
         root,
@@ -101,7 +101,7 @@ def build(g, d, root, report, mode, srv, tag, ident, cold, first):
     if discovery:
         # graph-resident uses per-crate JSON receipts instead of .dispatch records.
         d.trace(g.p, folder, row, mode, first)
-        if mode in CACHED:
+        if mode.endswith("-cache"):
             g.require({f.name for f in cache.iterdir()} == {"target", "version"}, cache)
     if srv:
         if mode.startswith("cpu"):
@@ -183,7 +183,7 @@ def summary(groups, names):
             m["vs_matched_cpu"] = mid(
                 lambda r, g: g[mode.replace("gpu", "cpu")]["total_ns"] / r["total_ns"]
             )
-        if mode in CACHED:
+        if mode.endswith("-cache"):
             m["vs_cached_stock"] = mid(
                 lambda r, g: g["stock-cache"]["total_ns"] / r["total_ns"]
             )

@@ -738,6 +738,13 @@ graph-journey:
 graph-tables *args: whole-worker graph-resident-worker
     python3 -Bu candidates/graph-tables/run.py "$@"
 
+# Compare forked rustc_driver sessions with per-crate dispatch on fresh Cargo targets.
+[group('benchmarks')]
+[positional-arguments]
+graph-native *args: whole-worker graph-resident-worker
+    bash candidates/program-discovery/build.sh
+    python3 -Bu candidates/graph-native/run.py "$@"
+
 # Build the GPU7 and PIE1 compiler workers for GX10.
 [group('compiler')]
 program-linked-worker:

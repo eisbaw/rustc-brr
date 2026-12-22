@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-22T12:32:00Z'
-updated_date: '2026-12-22T12:46:00Z'
+updated_date: '2026-12-22T12:59:00Z'
 labels:
   - research
   - wave19
@@ -35,4 +35,5 @@ Use candidates/graph-replay. Repeat graph-journey in a clean checkout across the
 - [ ] #4 Pin per-variant flags and source digests including Rust driver files, executable hashes and worker PID. Reject swapped variants even with a shared native hash. Account for all changed kernel sequences and explicitly identify removed host stages.
 - [ ] #5 Require fresh source and artifact digests for every target. Replay crossed-receipt and failure-isolation controls on concurrent clients. Keep the prior baseline independently runnable on candidate rejection.
 - [ ] #6 Bind each CPU and CUDA indexed-table marker to a unique request nonce during concurrent runs. Reject duplicated or missing markers even when the aggregate count equals the width. Retain the independent per-request trace check.
+- [ ] #7 Harden the native wrapper at publication. Interrupt between artifact renames, verify that an incomplete publication cannot be consumed, and exercise recovery in the same target directory with a previous successful build. Distinguish cancellation before publication from interruption during publication.
 <!-- AC:END -->

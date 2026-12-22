@@ -145,6 +145,7 @@ def environment(report, srv, folder, target, policy, pie, graph_id, **control):
         RUSTC_GPU_LIBRARY=policy,
         **p.wrapper.export_env(cfg),
     )
+    env.update(getattr(srv, "native_env", {}))
     return env
 
 
@@ -243,6 +244,8 @@ def verify(row, srv, folder, target, base, bias, *, inherit=None):
     for name in LEX, XID, BIAS:
         path = Path(units[name]["path"])
         sizes[name] = path.stat().st_size
+        if "native" in units[BIN]:
+            path = folder / "compiler.stage" / path.name
         expected.append(
             (
                 "member" if resident else "archive",
@@ -467,10 +470,13 @@ def parity(rows):
         )
 
 
-def profile(root, report, pie):
+def profile(root, report, pie, *, controller=None):
     """One trace per protocol. Include transfers for the pinned runtime DSOs."""
     label = f"trace-pie{pie}"
-    with service(root, report, label, "gpu", trace=True) as srv:
+    manager = service(root, report, label, "gpu", trace=True)
+    if controller:
+        manager = controller(manager, label)
+    with manager as srv:
         row = build(root, report, srv, label, pie=pie)
     with sqlite3.connect(f"file:{srv.path}/device.sqlite?mode=ro", uri=True) as db:
         ops = db.execute("""SELECT value,gridX,blockX,k.start,k.end,k.contextId,k.streamId,k.globalPid

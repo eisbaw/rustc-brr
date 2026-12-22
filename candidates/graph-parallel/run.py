@@ -37,7 +37,7 @@ def worker(root, config, label, mode, trace=False):
         slots=1 if mode == "serial" else 4,
         executable=graph.c.ROOT
         / ("runs/graph-streams" if mode == "streams" else "runs/graph-resident")
-        / ("cpu" if mode in ("cpu", "cpu-indexed") else "gpu"),
+        / ("cpu" if mode in ("cpu", "cpu-indexed", "cpu-native") else "gpu"),
         warm=True,
         trace=trace,
         experiment_version=graph.c.worker_sources() if config["development"] else None,
@@ -50,6 +50,10 @@ def worker(root, config, label, mode, trace=False):
     if mode in ("indexed", "cpu-indexed"):
         srv.settings["GPU_PARALLEL_TABLES"] = "1"
     srv.pie = True
+    if mode in ("native", "cpu-native"):
+        import native
+
+        return native.service(graph, root, config, label, mode, base=srv)
     return srv
 
 
@@ -562,6 +566,9 @@ def run_width(root, report, ids, width, modes, smoke):
         sample["charged_ns"] = sample["total_ns"] + (
             srv.stats["startup_ns"] + srv.stats["shutdown_ns"] if srv else 0
         )
+        if srv and "compiler" in srv.stats:
+            compiler = srv.stats["compiler"]
+            sample["charged_ns"] += compiler["startup_ns"] + compiler["shutdown_ns"]
         result["cold"][mode] = sample
     graph.parity(native)
     if smoke:
@@ -597,7 +604,7 @@ def run_width(root, report, ids, width, modes, smoke):
     result["traces"] = {
         m: profile(root, report, ids, width, m, native[0])
         for m in modes
-        if m in ("serial", "live", "grouped", "streams", "indexed")
+        if m in ("serial", "live", "grouped", "streams", "indexed", "native")
     }
     result["controls"] = controls(root, report, ids, width, modes)
     return result
