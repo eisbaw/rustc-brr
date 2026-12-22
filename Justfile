@@ -795,6 +795,12 @@ lexer-original-cargo:
 delivery-audit source lexer package:
     python3 -Bu candidates/delivery-audit/run.py "$1" "$2" "$3"
 
+# Reconcile multicrate traces, original Cargo artifacts and MIR exports offline.
+[group('benchmarks')]
+[positional-arguments]
+throughput-audit small medium large package artifacts inline:
+    python3 -Bu candidates/throughput-audit/run.py "$1" "$2" "$3" "$4" "$5" "$6"
+
 # Check both raw-source executable schedules under CUDA memcheck and redirect a leaf call.
 [group('benchmarks')]
 executable-device-audit: whole-worker
