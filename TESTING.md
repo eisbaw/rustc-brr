@@ -1095,3 +1095,43 @@ any change to CUDA.
   trials. Preserve the unmodified five-package suite and confidence gates.
   A faster dispatcher, changed runtime or quicker host compiler buys wall
   time but does not demonstrate a GPU execution advantage.
+
+### Measuring GPU parallelism and time between requests
+
+Use the four-unit replay at 94bce4b as a control. E-6ab7012f measured
+420.244 ms warm for resident CUDA, with 19.732 ms in the worker and
+131.002 ms before its first request. The matched CPU took 346.391 ms.
+An independent trace recorded 52 kernel launches with no overlap.
+Keep three questions separate in the next experiments.
+
+1. **Can the GPU process the original source faster?** Keep the full
+   684 and 800 Unicode ranges. E-ff32725a changed the number of tokens
+   and output bytes even though the upload stayed fixed. Use shortened
+   inputs only to diagnose scaling. Compare serial and parallel GPU
+   implementations and the same algorithm on CPU. Verify unchanged
+   source bytes, picked files, emitted data, library calls and rejected
+   inputs. Time the entire resident request including scratch preparation.
+2. **What delays the next GPU request?** Reconcile unprofiled monotonic
+   timestamps from process start through Cargo exit. Count concurrent
+   intervals once. Record host projections, metadata publication,
+   process launches, queuing and waits separately where observable.
+   Cold trials include service startup and discovery misses. Steady trials
+   start in fresh target directories. Check a fresh worker and two live
+   clients, with stale receipts, a failed dependency, recovery and edits.
+   Reuse of immutable compiled products is confined to edit experiments.
+3. **Which compiler work runs on the GPU?** For raw-source experiments,
+   log the complete input inventory and trace any CPU syntax, typing,
+   MIR or code generation. Check edited source and diagnostics against an
+   independent stock build. Report the first unsupported construct and
+   count its dependents. Keep host-projected builds as separate controls.
+
+For each timing screen, run three shuffled paired groups after warmup.
+Compare unwrapped stock, equal discovery rules, matched CPU and CUDA.
+Use a separate Nsight trace to report kernel time, overlap, launch
+dimensions and transfer direction. E-f9fbe50d gives launch limits only.
+Report mapped accesses separately from explicit copies, including the
+scope of startup transfers. Repeat Cargo-capable paths with eight fresh
+targets sharing the same job budget. Check scaled executable runtime
+against the release control. Before a build or runtime verdict, freeze
+the selection and run at least ten balanced randomized pairs on separate
+fresh trials. Bootstrap paired ratios as specified in the PRD.
