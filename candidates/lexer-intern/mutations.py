@@ -26,6 +26,8 @@ class Located(Reader):
             self.parents[values[0]] = positions[1]
         elif values[0] == 12 and 0 < values[-1] < 128:
             self.cleanups.append(positions[-1])
+        elif values[0] == 22 and values[-1] == 0:
+            self.cleanups.append(positions[-1])
         return tuple(values)
 
 
@@ -53,6 +55,7 @@ def mutations(raw):
     start = raw.index(literal + b"\0", len(r.elf), r.end)
     changed = reseal(raw, {start: literal[0] ^ 1})
     check(Reader(changed).pool != r.pool, "missing literal mutation")
-    cleanup = reseal(raw, {r.cleanups[0]: 0})
+    pos = r.cleanups[0]
+    cleanup = reseal(raw, {pos: int(raw[pos] == 0)})
     check(Reader(cleanup).bodies != r.bodies, "missing cleanup mutation")
     return {"parent": parent, "literal": changed, "cleanup": cleanup}

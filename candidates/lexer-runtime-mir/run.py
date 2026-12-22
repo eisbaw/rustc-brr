@@ -94,7 +94,7 @@ def stock_reader(root, report):
     )
 
 
-def main(candidate=HERE):
+def main(candidate=HERE, *, extra_kernels=KERNELS):
     before = os.sched_getaffinity(0)
     kernels = lib["module"]["KERNELS"]
     kernels.insert(kernels.index("sizeBodies"), "optimizeIterator")
@@ -111,7 +111,7 @@ def main(candidate=HERE):
             runs = row[policy]
             for m in ("cpu", "gpu"):
                 r = runs[m] = lib["compile_one"](
-                    root, d, policy, m, invalid=bool(row["code"]), extra_kernels=KERNELS
+                    root, d, policy, m, invalid=bool(row["code"]), extra_kernels=extra_kernels
                 )
                 require(r["error"] == row["code"], (case, policy, m, r))
                 print(case, policy, m, r.get("warm_us"), r["output_bytes"], flush=True)

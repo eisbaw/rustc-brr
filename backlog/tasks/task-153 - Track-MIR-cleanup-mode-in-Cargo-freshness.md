@@ -1,0 +1,27 @@
+---
+id: TASK-153
+title: Track MIR cleanup mode in Cargo freshness
+status: To Do
+assignee: []
+created_date: '2026-12-22T10:02:00Z'
+labels:
+  - research
+  - wave16
+  - hardening
+  - metadata
+dependencies:
+  - TASK-148
+priority: high
+ordinal: 156000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+RUSTC_GPU_INLINE_MIR selects a different accepted LRM1 opcode set. It is currently used only by the standalone publication screen. Before Cargo adoption, bind it to the same tracked environment and driver identity as export and intern modes.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Changing mode under a shared Cargo target invalidates the correct work. Unchanged mode remains fresh. Old and new worker packets are never silently crossed.
+<!-- AC:END -->

@@ -773,6 +773,11 @@ lexer-intern:
 lexer-exports:
     python3 -Bu candidates/lexer-exports/run.py
 
+# Test resident MIR unwind simplification and compare downstream mono items on GX10.
+[group('benchmarks')]
+lexer-inline:
+    python3 -Bu candidates/lexer-inline/run.py
+
 # Trace concrete call paths and stock instance keys from a completed lexer-exports run.
 [group('benchmarks')]
 [positional-arguments]

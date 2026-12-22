@@ -13,6 +13,13 @@ struct Block {
     U error;
 
     MIR_HD void header(U op,U dst,U next,U other=0,U unwind=0) {
+#ifdef GPU_INLINE_MIR
+        if (op==Invoke) {
+            // The input Resume still exists, but its block must be gone.
+            if (unwind) error=433;
+            op=InvokeContinue;
+        }
+#endif
         out.put(op); out.put(x.site); out.put(dst);
         out.put(next); out.put(other); out.put(unwind);
         if (dst>=g.locals || next>g.blocks || other>g.blocks || unwind>g.blocks)

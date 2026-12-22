@@ -55,6 +55,9 @@ struct Runtime : Builder {
 
 #ifdef __CUDACC__
 __global__ void runtimeLocals(Runtime e) { e.declare(blockIdx.x); }
+#ifdef GPU_INLINE_MIR
+__global__ void runtimeInline(Runtime e) { e.inlineCleanup(blockIdx.x,threadIdx.x,blockDim.x); }
+#endif
 __global__ void runtimeBlocks(Runtime e) { e.blocks(blockIdx.x,threadIdx.x,blockDim.x); }
 __global__ void runtimeLayout(Runtime e) {
     __shared__ Scratch temp;
@@ -79,12 +82,18 @@ struct Schedule : instances::Base {
         U n=w.q.l.bodies;
 #ifdef __CUDACC__
         runtimeLocals<<<n,1>>>(e);
+#ifdef GPU_INLINE_MIR
+        runtimeInline<<<n,128>>>(e);
+#endif
         runtimeBlocks<<<n,128>>>(e);
         runtimeLayout<<<1,LayoutLanes>>>(e);
         runtimeEncode<<<n,128>>>(e);
         runtimeSeal<<<1,32>>>(e);
 #else
         for (U b=0;b<n;++b) e.declare(b);
+#ifdef GPU_INLINE_MIR
+        for (U b=0;b<n;++b) e.inlineCleanup(b,0,1);
+#endif
         for (U b=0;b<n;++b) e.blocks(b,0,1);
         Scratch temp;
         LayoutPass{e,temp,0,1}.run();

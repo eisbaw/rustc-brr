@@ -16,6 +16,9 @@ enum Action : U {
     RetValue, ContinueUnwind, Impossible, MakeUnit
 };
 enum Access : U { Auto, ReadCopy, ReadMove, Inspect, Write, SharedCapture, MutCapture };
+#ifdef GPU_INLINE_MIR
+constexpr U InvokeContinue=22;
+#endif
 
 struct Decl { U role, site, type; };
 struct Slot {
@@ -221,6 +224,61 @@ struct Builder : instances::Export {
         g.prefix(header);
         g.header=header.size;
     }
+
+#ifdef GPU_INLINE_MIR
+    // LIR reserves one terminal cleanup PC per owner. Only a bare Resume
+    // reached exclusively from unwind edges can become UnwindAction::Continue.
+    // Keep the input graph immutable for operand resolution in runtimeBlocks.
+    MIR_HD void inlineCleanup(U b,U lane,U stride) const {
+        auto &g=bodies[b];
+        auto &row=rows[b];
+        if (w.out->error || g.error || !row.kind || row.kind==instances::Scalar) return;
+        const auto &r=w.reach[b];
+        const auto &fn=w.m.fn[b];
+        U pc=w.m.resume(b);
+        const auto &resume=w.m.code[pc];
+        U removed=slots[pc].block;
+        bool bad=pc!=fn.cleanup || resume.op!=Resume || resume.body!=fn.def ||
+            resume.site!=w.q.body(b).value || resume.next || resume.other || resume.unwind ||
+            resume.dst || resume.type || resume.a || resume.b || resume.extra ||
+            resume.crate || resume.def || resume.flags || resume.first || resume.count ||
+            removed>g.blocks || removed==row.entry;
+        bool called=false;
+        for (U i=lane;i<r.count;i+=stride) {
+            U source=r.pcs[i];
+            const auto &x=w.m.code[source];
+            bad|=x.body!=fn.def || x.next==pc || x.other==pc ||
+                 (x.op==Resume && source!=pc);
+            if (x.op==Call) {
+                bad|=x.unwind!=pc;
+                called=true;
+            } else bad|=x.unwind!=0;
+        }
+#ifdef __CUDA_ARCH__
+        called=__syncthreads_or(called);
+        bad=__syncthreads_or(bad);
+#endif
+        if (bad || called!=(removed!=0)) {
+            if (!lane) g.fail(432,resume.site);
+            return;
+        }
+        if (!removed) return;
+        // All lanes have read the old block number before any slot changes.
+        // Packed tuples and guarded returns keep their relative offsets.
+        for (U i=lane;i<r.count;i+=stride) {
+            U &block=slots[r.pcs[i]].block;
+            if (block==removed) block=0;
+            else if (block>removed) --block;
+        }
+        if (!lane) {
+            --g.blocks;
+            if (row.entry>removed) --row.entry;
+            Buffer header{nullptr,0,0};
+            g.prefix(header);
+            g.header=header.size;
+        }
+    }
+#endif
 };
 
 // The projection stack is built inward and serialized outward. Downcasts
