@@ -61,7 +61,7 @@ template<class Profile> int runWithReport(int argc,char **argv, FILE *report) {
 #else
         output=*result.ptr;
 #endif
-#ifdef GPU_GRAPH_XID
+#if defined(GPU_GRAPH_XID) && !defined(GPU_LIBRARY_ONLY)
         if (!output.error && output.size && output.size<=TextBytes)
             retainGraphLexer(result.ptr->object,output.object,output.size);
 #endif

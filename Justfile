@@ -1042,6 +1042,16 @@ lexer-publish:
 lexer-warp-publish:
     timeout 1200s python3 -Bu candidates/lexer-warp-publish/run.py
 
+# Charge projection, worker, host encoding and archive output in a single rustc session.
+[group('benchmarks')]
+lexer-fused-publish:
+    timeout 600s python3 -Bu candidates/lexer-fused-publish/run.py
+
+# Replay the pinned GX10 publication workers, rotating source order under load.
+[group('benchmarks')]
+lexer-interleaved:
+    timeout 240s python3 -Bu candidates/lexer-warp-publish/interleave.py
+
 # Test atomic publication and recovery for a completed lexer-publish run.
 [group('benchmarks')]
 [positional-arguments]

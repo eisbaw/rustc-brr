@@ -118,7 +118,7 @@ template<class Schedule, bool ReportBytes=false> int runWithReport(int argc, cha
         schedule.execute(w,all,missing);
         output=*result.ptr;
 #endif
-#ifdef GPU_GRAPH_XID
+#if defined(GPU_GRAPH_XID) && !defined(GPU_LIBRARY_ONLY)
         if (!output.error && output.size && output.size<=TextBytes)
             retainGraphLexer(result.ptr->object,output.object,output.size);
 #endif
