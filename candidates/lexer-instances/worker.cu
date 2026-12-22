@@ -233,5 +233,7 @@ struct Schedule : Base {
     }
 };
 }
+#ifndef LEXER_INSTANCES_LIBRARY
 struct Entry : lexer_resolved::Profile { using Backend=instances::Schedule; };
 #include "../lexer-library/main.cuh"
+#endif

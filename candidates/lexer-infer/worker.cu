@@ -1,7 +1,12 @@
 #include "pipeline.cuh"
+#include <type_traits>
 
 namespace infer {
 static void facts(Work w, Header h, U words, size_t bytes, Info *info);
+
+template<class B, class = void> struct ReportsArena : std::false_type {};
+template<class B> struct ReportsArena<B, std::void_t<decltype(B::extraBytes(Layout{}))>>
+    : std::true_type {};
 
 template<class Profile> int runWithReport(int argc,char **argv, FILE *report) {
     check(argc>=3 && argc<=5,"worker input.qin output.o [repeats] [--all|--missing|--facts]");
@@ -62,7 +67,15 @@ template<class Profile> int runWithReport(int argc,char **argv, FILE *report) {
         out.close();
         check(bool(out),"output write");
     }
-    fprintf(report,"{\"setup_us\":%.3f,\"upload_bytes\":%zu,\"output_bytes\":%u,\"terminal_bytes\":%zu,"
+    fputc('{',report);
+    if constexpr (ReportsArena<typename Profile::Backend>::value) {
+        size_t arena=sizeof(U)*words+bytes+sizeof(Reach)*l.bodies+
+            (sizeof(U)+sizeof(Fragment))*h.slots+sizeof(Plan)+sizeof(Output)+
+            (sizeof(Info)+SiteAdjustments*sizeof(Adjustment))*l.nodes+
+            sizeof(State)+sizeof(Tick)*l.bodies+Profile::Backend::extraBytes(l);
+        fprintf(report,"\"arena_bytes\":%zu,",arena);
+    }
+    fprintf(report,"\"setup_us\":%.3f,\"upload_bytes\":%zu,\"output_bytes\":%u,\"terminal_bytes\":%zu,"
            "\"error\":%u,\"at\":%u,\"owner\":%u,\"words\":%u,\"bodies\":[",
            setup,size_t(n),output.size,sizeof(output),output.error,output.at,output.owner,output.words);
     for (U j=0; j<output.count; ++j) fprintf(report,"%s%u",j ? "," : "",output.bodies[j]);

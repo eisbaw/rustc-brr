@@ -10,6 +10,11 @@ The [research aim](RESEARCH.md) defines the targets. [Backlog](backlog/tasks) ow
 
 ## What counts as a win
 
+Aim for **10× lower wall time** on the full clean release build. Apply the same
+suite, pairing, confidence, runtime and coverage rules at 10× as at the first
+2× milestone below. Report the speedup over the matched CPU implementation
+separately so improvements from changing compiler algorithms remain visible.
+
 | Measure | Acceptance rule for the first suite claim |
 | --- | --- |
 | Correctness | All designated workloads build and pass their tests. Zero unexplained differential mismatches or silent fallback. |

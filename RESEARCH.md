@@ -2,7 +2,7 @@
 
 Can we shorten Rust builds by running the compiler natively on the GPU, from source analysis through object emission? Start with clean release builds on GX10. Then find the smallest edit and crate graph where the same approach still pays.
 
-Our first target is **2× faster clean release builds** across a fixed real-world suite. Pursue **5× across the suite and 10× on large individual builds**. The [synthetic scaling measurements](candidates/flat-cpu/README.md#independent-exports) cover a subset of Rust. A clean release speedup across the real suite remains unproven. A win must preserve correctness, usable incremental builds and the performance of the programs developers ship. See the [PRD](PRD.md) for the comparison rules.
+The research target is **10× lower end-to-end wall time** than pristine CPU rustc on GX10. Count Cargo launch through the completed native link, including cold worker startup. Keep **2× across the fixed suite** as the first milestone. Also compare the same algorithms on CPU to isolate the benefit of GPU execution. The [synthetic scaling measurements](candidates/flat-cpu/README.md#independent-exports) cover a subset of Rust. A clean release speedup across the real suite remains unproven. A win must preserve correctness, usable incremental builds and the performance of the programs developers ship. See the [PRD](PRD.md) for the comparison rules.
 
 ## What could make it work
 

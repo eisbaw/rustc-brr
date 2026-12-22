@@ -695,3 +695,13 @@ compiler-parallel programs:
 [group('benchmarks')]
 compiler-workspace: whole-worker program-worker
     python3 -Bu candidates/compiler-workspace/run.py
+
+# Reconcile the 10x end-to-end budget with the measured GX10 Cargo schedules.
+[group('benchmarks')]
+compiler-budget:
+    python3 -B candidates/compiler-budget/run.py
+
+# Construct and check original lexer runtime MIR with both GPU boundaries.
+[group('benchmarks')]
+lexer-runtime-mir:
+    python3 -Bu candidates/lexer-runtime-mir/run.py

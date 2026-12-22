@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-22T05:22:00Z'
-updated_date: '2026-12-22T07:32:00Z'
+updated_date: '2026-12-22T07:57:00Z'
 labels:
   - research
   - wave11
@@ -41,4 +41,6 @@ H-be62f22b falsified by E-0a5c1a13. GX10 just lexer-instances exports 35 native 
 E-0a5c1a13 control has no standalone optimized bodies, 35 in combined rlib. Require decoded original bodies, parents and specialization graph on separate isolated stock roundtrips. Exchange a compatible wrong parent or upstream metadata with identical .text.
 
 After E-d45d2ab8 and E-bdf4cc47, use TASK-130 for the actual device MIR before integration. Distinguish the 35 optimized exports from EOF. Original generic execution and metadata verification remain prerequisites for original coverage.
+
+TASK-130 produced a checked private LRM1 payload E-562dd346 from both policies. It is not yet a rustc_middle::mir::Body. Require a mechanical decoder, native metadata integration and original execution through isolated stock import. Retain the original gates including full mono, specialization, CTFE and wrong-parent rejection.
 <!-- SECTION:NOTES:END -->

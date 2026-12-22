@@ -33,15 +33,18 @@ CASES = {
 }
 
 
-def fixture(root, dep, trailer, case):
+def fixture(root, dep, trailer, case, *, source_edit=None):
     folder = root / case
     args = itr.source(folder/"original", "original", dep)
     args[args.index("-Cpanic=abort")] = "-Cpanic=unwind"
     args[-1] = "--crate-type=rlib"
     args[0] = shutil.copytree(args[0].parent, folder/"src") / "lib.rs"
     src = args[0].with_name("unescape.rs")
-    edit, code = CASES[case]
-    if case == "bound":
+    edit, code = CASES[case] if source_edit is None else ("", 0)
+    if source_edit is not None:
+        src = args[0]
+        itr.tokens.replace(src, *source_edit)
+    elif case == "bound":
         src = args[0]
         itr.tokens.replace(src, *itr.BOUND)
     elif edit:
