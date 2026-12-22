@@ -72,7 +72,8 @@ def verify_actions(actions, rows, expected, root, target, output, invalid, srv, 
 
 
 def build(
-    root, mode, phase, srv=None, *, driver=DRIVER, reuse=None, expected=BINS, cold=False
+    root, mode, phase, srv=None, *, driver=DRIVER, reuse=None, expected=BINS, cold=False,
+    charge_launch=False,
 ):
     tag = phase + "-" + mode
     directory = root / "attempts" / tag
@@ -188,6 +189,9 @@ def build(
                 tail_us=end / 1000 - latest,
             )
     record["total_ns"] = record["wall_ns"] + record["startup_ns"]
+    if charge_launch:
+        require(srv and not cold and srv.start <= start and before == 0, tag)
+        record.update(launch_ns=srv.start, total_ns=end - srv.start)
     ex.write(directory / "result.json", record)
     print(
         tag, round(record["total_ns"] / 1e6, 3), "ms", len(changed), "built", flush=True

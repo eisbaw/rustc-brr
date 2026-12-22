@@ -57,6 +57,8 @@ def inspect(service, wall_ns):
         summary = mask & 1 and key != "GPU7"
         if summary or (mask & 22):
             names[-4:-4] = (["summaries"] if summary else []) + ["transform"]
+        if key == "SRC6" and service.settings.get("GPU_COLD_PACK") == "1":
+            names.insert(names.index("lower_memory"), "pack_offsets")
         if key == "SRC5":
             names = ["lex_lines", "export_literal"]
         group = launches[row["tid"]][:len(names)]

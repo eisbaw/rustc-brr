@@ -11,6 +11,7 @@
 #include "../source-programs/constant.hpp"
 #include "../source-executable/executable.hpp"
 #include "../source-scan/scan.cuh"
+#include "../cold-executable/pack.cuh"
 
 #define CUDA(expr)                                                                                 \
     do {                                                                                           \
@@ -61,6 +62,9 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
     Header h;
     memcpy(&h,words.data(),sizeof(h));
     if (h.words != words.size()) fail("wrong word count");
+    U packing_limit = cold::packing_limit();
+    if (packing_limit && (!arena.base || h.magic != program_native::Magic))
+        fail("compact scratch requires a resident SRC6 request");
     auto stream = arena.stream;
     arena.cursor = 0;
     size_t bytes = words.size() * 4;
@@ -172,11 +176,16 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
     bool observe = policy || (flags & ipc::Probe);
     if (observe && ((h.magic != Typed && !wide_mir) || (flags & (ipc::NoOpt|ipc::Stack))))
         fail("SSA requires typed or wide optimization and register allocation");
-    auto *live = regalloc && !wide_mir ? arena.device<alloc::Block>(h.ops) : nullptr;
+    // Reserve by source length. A denser crate must pass the device scan
+    // before either scratch array is accessed. No host count round trip.
+    U scratch_ops = h.ops;
+    if (packing_limit)
+        scratch_ops = std::min(h.ops, std::min(limits.bytes / 6 + 512u, packing_limit));
+    auto *live = regalloc && !wide_mir ? arena.device<alloc::Block>(scratch_ops) : nullptr;
     auto *pieces = arena.device<SectionPiece>(h.items);
     bool memory = memory_mode(h.magic), typed = h.magic == Typed || wide_mir;
     auto *code =
-        arena.device<unsigned char>(h.ops * (memory ? sizeof(MemoryFragment) : sizeof(Fragment)));
+        arena.device<unsigned char>(scratch_ops * (memory ? sizeof(MemoryFragment) : sizeof(Fragment)));
     auto *output = reinterpret_cast<Object *>(arena.device<unsigned char>(capacity));
     Image image{input, error, &output->fragment_overflow};
     image.policy = policy;
@@ -295,6 +304,10 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
         CUDA(cudaGetLastError());
     }
     CUDA(cudaEventRecord(ev[2], stream));
+    if (packing_limit) {
+        cold::pack_offsets<<<1, source::Threads, 0, stream>>>(input, h.items, scratch_ops, error);
+        CUDA(cudaGetLastError());
+    }
     if (wide_mir)
         wide::lower_wide<<<h.items, 128, 0, stream>>>(image, reinterpret_cast<MemoryFragment *>(code), pieces, regalloc);
     else if (memory)
@@ -329,7 +342,7 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
     if (from_hir) {
         float check_ms;
         CUDA(cudaEventElapsedTime(&check_ms, ev[1], lowered));
-        U reserved = h.ops;
+        U reserved = scratch_ops;
         memcpy(&h.ops, reply + capacity + sizeof(Counts), sizeof(U));
         if (source_mode) {
             U *sizes = reinterpret_cast<U *>(reply + capacity + sizeof(Counts));

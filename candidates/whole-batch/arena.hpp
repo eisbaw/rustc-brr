@@ -1,5 +1,6 @@
 #pragma once
 #include "ipc.hpp"
+#include "../cold-executable/memory.hpp"
 
 // Nonblocking stream per slot. Never resize while the service is live.
 // A direct one-off invocation instead owns exact-sized allocations.
@@ -10,13 +11,19 @@ struct Arena {
     U *staging = nullptr;
     size_t cursor = 0, limit = 0;
     std::vector<void *> owned;
+    bool pageable = false;
 
-    explicit Arena(size_t bytes = 0) : limit(bytes) {
+    explicit Arena(size_t bytes = 0, const cold::Storage *storage = nullptr) : limit(bytes) {
         CUDA(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking));
         for (auto &e : ev)
             CUDA(cudaEventCreate(&e));
         if (bytes) {
-            CUDA(cudaMalloc(&base, bytes));
+            if (storage) {
+                base = storage->reserve(bytes);
+                pageable = storage->pageable();
+            } else {
+                CUDA(cudaMalloc(&base, bytes));
+            }
             CUDA(cudaMallocHost(&staging, ipc::Limit));
             map(ipc::Limit + 256);
         }
@@ -39,6 +46,8 @@ struct Arena {
         CUDA(cudaHostGetDevicePointer(&mapped, reply, 0));
     }
     template <class T> T *device(size_t count) {
+        if (count > SIZE_MAX / sizeof(T))
+            fail("whole arena size overflow");
         size_t bytes = count * sizeof(T);
         if (!base) {
             T *p;
@@ -55,7 +64,9 @@ struct Arena {
     ~Arena() {
         for (auto p : owned)
             CUDA(cudaFree(p));
-        if (base)
+        if (pageable)
+            std::free(base);
+        else if (base)
             CUDA(cudaFree(base));
         if (staging)
             CUDA(cudaFreeHost(staging));

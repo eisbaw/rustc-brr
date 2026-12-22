@@ -124,6 +124,13 @@ template<class Compiler> int serve(const char *slots, const char *mode, Compiler
         fail("--serve 1..8 live|serial|deferred");
     int n = *slots - '0';
     size_t bytes = getenv("GPU_WHOLE_LARGE") ? 640ull << 20 : 16ull << 20;
+#ifdef __CUDACC__
+    if (cold::packing_limit() && getenv("GPU_WHOLE_LARGE"))
+        bytes = 192ull << 20;
+#else
+    if (getenv("GPU_COLD_PACK") || getenv("GPU_COLD_OP_LIMIT"))
+        fail("compact scratch requires CUDA");
+#endif
     umask(0077);
     auto addr = ipc::address();
     Service<Compiler> s{compiler};
@@ -152,12 +159,22 @@ template<class Compiler> int serve(const char *slots, const char *mode, Compiler
     auto init = ipc::now();
     std::vector<std::unique_ptr<Arena>> arenas;
     std::vector<std::thread> pool;
+#ifdef __CUDACC__
+    cold::Storage storage;
+#endif
     for (int i = 0; i < n; ++i) {
+#ifdef __CUDACC__
+        arenas.emplace_back(new Arena(bytes, &storage));
+#else
         arenas.emplace_back(new Arena(bytes));
+#endif
         if (getenv("GPU_WHOLE_POISON")) {
             arenas.back()->poison();
         }
     }
+#ifdef __CUDACC__
+    storage.ready();
+#endif
     printf("startup begin_us=%lld ready_us=%lld\n", (long long)init, (long long)ipc::now());
     Arena::ready(n, mode, bytes);
     fflush(stdout);
@@ -165,6 +182,9 @@ template<class Compiler> int serve(const char *slots, const char *mode, Compiler
         pool.emplace_back([&, i] { s.worker(*arenas[i], i); });
     for (auto &t : pool)
         t.join();
+#ifdef __CUDACC__
+    storage.drained();
+#endif
     cleanup();
     return 0;
 }

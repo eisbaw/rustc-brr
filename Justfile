@@ -736,6 +736,11 @@ source-scan: whole-worker source-flat-worker source-driver executable-driver
 target-discovery: whole-worker source-flat-worker executable-driver
     python3 -Bu candidates/target-discovery/run.py
 
+# Charge CUDA startup once while Cargo discovers and builds eight independent executables.
+[group('benchmarks')]
+cold-executable: whole-worker source-flat-worker executable-driver
+    python3 -Bu candidates/cold-executable/run.py
+
 # Validate device-defined runtime MIR inside the pinned compiler session on GX10.
 [group('benchmarks')]
 lexer-intern:
