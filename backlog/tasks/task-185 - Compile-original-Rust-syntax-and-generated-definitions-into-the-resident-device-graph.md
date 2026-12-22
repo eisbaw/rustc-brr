@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - codex
 created_date: '2026-12-22T15:57:00Z'
-updated_date: '2026-12-22T21:53:00Z'
+updated_date: '2026-12-22T22:06:00Z'
 labels:
   - research
   - wave21
@@ -64,4 +64,6 @@ H-ddc1de7a / E-ac1a8905 and H-47725e57 / E-96d855ee. Raw source now reaches 55 o
 ec3ba855 H-e0883d74 E-46c7dde4. Warp dependency masks cut graph offsets from 127.520 to 7.520 us, paired warm raw GPU source compilation 1705.904 to 1597.697 us, median paired savings 6.42%. CPU 520.896 us. Same 65 original, 65 edited and 58 broken owners. Remaining nine in raw and cooked string callbacks.
 
 59cdb4d4 H-6392a734 E-e6b43313. 74/74 emitted and linked including callbacks for all string APIs. 562 original and 580 edited callback events agreed with stock, exact 57096/57224 linked bytes after two Unicode relocations. Negative digit case retains 67. CUDA 1449.377 us vs 528.840 CPU. AC1 remains open for all expression, closure, loan and substitution checks, new owner, public type and callback-specific rejection.
+
+H-ec67a89b E-e852501e at 687064a1. GX10 emitted 74/74 and 80/80 bodies from original and novel source. Six new nested payload derives tested on ten values, eight captures compared by binding and specialized type over 11/12 uses, scalar, view, packed ABI and flow probes use one object. Both loan conflicts, missing Clone, import and escaping local matched primary offsets. Three E0308 callback changes blocked the two affected exports but missed primary offsets. Warm CPU 528.639 us vs CUDA 1446.9815 us. Keep AC1 open for full flow expression and substitution parity, loan equivalence and diagnostics.
 <!-- SECTION:NOTES:END -->
