@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-22T18:10:00Z'
+updated_date: '2026-12-22T18:12:00Z'
 labels:
   - wave5
   - research
@@ -74,4 +74,6 @@ H-aed46ecf E-2afbf551 supported. GX10 just mir-relations 3453e8c5 replaced 22469
 H-a3e0b94c E-1f3e4d43 1ba0dc5c GX10 visitor-costs. Within the top-level CPU MIR visitor, proof and normalization account for 62.27% itertools and 59.69% serde_core. Largest single category is well-formedness at 30.798 and 47.466 ms. Structural relations alone took 4.044 and 7.285 ms. All nine rmeta/rlib pairs matched pristine. Target bulk proof including generic bounds.
 
 H-dd337665 E-0085053f supported, H-c95f888f E-8dd5a68a falsified on GX10 793559d6. A single batch per participating compiler replaced 207159/353772 live prove_clause calls from 9049 MIR bodies across 28 invocations before codegen. All CPU reference proofs and 11 tracked artifacts matched. Independent pure WF and Sized/MetaSized only. Medians 2835.731 warm GPU, 3038.085 with startup, 2786.944 matched CPU and 2836.545 pristine Cargo ms. No speedup established. More work needed for region-dependent WF, normalization and complex trait proofs.
+
+H-6d8bc7f4 E-adfadfd5 GX10 fede901a Nix just proof-costs. CUDA handled 58.56% of prove_clause calls, accounting for 12.52% of summed CPU proof operation time in three dual audits. Only 6.77% itertools and 5.26% serde_core. Largest retained costs are well-formedness of types containing aliases (74.575 ms) and trait proofs without aliases (74.589 ms), then references without aliases (34.701 ms). Next port the combined trait solver and normalization for generic declarations and their lifetimes. Keep whole-crate dispatch and record time coverage. AC1 remains open.
 <!-- SECTION:NOTES:END -->
