@@ -66,6 +66,7 @@ class Service:
 
     def __init__(self, path, *, slots=2, mode="live", large=False, warm=False,
                  trace=False, poison=False, sanitizer=None, executable=check.WORKER):
+        require(not (warm and mode == "deferred"), "deferred startup needs a client")
         self.path = Path(path)
         self.path.mkdir()
         artifacts = identity()
@@ -149,8 +150,15 @@ class Service:
             self.proc.returncode = os.waitstatus_to_exitcode(status)
             require(self.proc.returncode == 0, f"bad shutdown {self.proc.returncode} in {self.path}")
             require(not Path(self.env["GPU_WHOLE_SOCKET"]).exists(), "socket not unlinked")
-            ready, = [fields(line) for line in self.log.read_text().splitlines()
-                      if line.startswith("ready ")]
+            lines = self.log.read_text().splitlines()
+            if "idle mode=deferred" in lines:
+                require(not self.rows() and not any(l.startswith(("ready ", "startup ")) for l in lines),
+                        "unexpected work on idle service")
+                ready = dict(mode="deferred", idle=True)
+            else:
+                ready, = [fields(line) for line in lines if line.startswith("ready ")]
+                startup, = [fields(line) for line in lines if line.startswith("startup ")]
+                ready.update({k: int(v) for k, v in startup.items()})
             self.stats.update(ready, elapsed_ns=end - self.start, shutdown_ns=end - begin,
                               maxrss_kib=usage.ru_maxrss, user_s=usage.ru_utime,
                               system_s=usage.ru_stime, pid=self.pid)

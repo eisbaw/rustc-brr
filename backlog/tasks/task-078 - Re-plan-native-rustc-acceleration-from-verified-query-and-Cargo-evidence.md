@@ -4,7 +4,7 @@ title: Re-plan native rustc acceleration from verified query and Cargo evidence
 status: To Do
 assignee: []
 created_date: '2026-12-21T20:55:00Z'
-updated_date: '2026-12-21T23:52:00Z'
+updated_date: '2026-12-21T23:59:00Z'
 labels:
   - wave5
   - research
@@ -38,4 +38,6 @@ Take early re-plan branch. E-0dbf5144 release Cargo journey failed on both pre-M
 H-48df2795 supported by E-6b46fdf7. Three fresh paired traces. Even with all eligible work free, only resolved HIR across all four crates leaves positive median budget to halve the compiler package (10.12 ms stock, 11.08 ms disabled). Typed graph-wide misses by 25.52 ms stock, resolved lexer-only misses by 29.07 ms. These are replay bounds. Optimize packing and widen the scope beyond the lexer for any performance claim.
 
 E-e2b89060-4a62-409c-aa1c-6505fbf82137 Nsight replay of failed Cargo journey. Six kernels per submission with no intermediate round trips. Combined graph construction and solver account for 80.31% of typed and 55.96% of resolved kernel time. Attribute those components separately on successful inputs before optimizing the solver.
+
+E-568ab012, H-7c28ff7b falsified on GX10. Successful QIN compilation of 192 functions spends 97.32% of resolved and 96.33% of typed GPU kernel time in single-thread layout. Warm totals 5.73 ms resolved and 5.90 ms typed vs 1.07 and 0.31 ms single CPU worker. Address the whole validation and object publication pipeline with parallel planning, duplicate checks, symbol/relocation order, scans and disjoint emission. Retain the old serial control, include imports, same-name rejection and the failed whole-lexer cases. Real performance evidence needs successful stock consumption. E-5d5fbda1 live scheduler supported the directional compact-over-streams test only, lost vs serial. Generic had no grouping, so do not assume ready crates arrive together.
 <!-- SECTION:NOTES:END -->

@@ -18,6 +18,26 @@ void stop(int) {
     errno = saved;
 }
 
+// Do not consume the connection. A slot will accept it after initialization.
+bool pending(int listener) {
+    pollfd fds[] = {{listener, POLLIN, 0}, {wake, POLLIN, 0}};
+    int rc;
+    do {
+        rc = poll(fds, 2, -1);
+    } while (rc < 0 && errno == EINTR);
+    if (rc < 0) {
+        perror("poll");
+        _Exit(1);
+    }
+    if (fds[1].revents)
+        return false;
+    if (!(fds[0].revents & POLLIN)) {
+        fprintf(stderr, "resident listener error: %d\n", fds[0].revents);
+        _Exit(1);
+    }
+    return true;
+}
+
 template<class Compiler> struct Service {
     Compiler &compiler;
     int listener;
@@ -70,17 +90,7 @@ template<class Compiler> struct Service {
 
     void worker(Arena &arena, int slot) {
         arena.activate();
-        for (;;) {
-            pollfd fds[] = {{listener, POLLIN, 0}, {wake, POLLIN, 0}};
-            int rc = poll(fds, 2, -1);
-            if (rc < 0 && errno == EINTR)
-                continue;
-            if (rc <= 0) {
-                perror("poll");
-                _Exit(1);
-            }
-            if (fds[1].revents)
-                break;
+        while (pending(listener)) {
             int fd = accept4(listener, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK);
             if (fd < 0 && (errno == EAGAIN || errno == EINTR))
                 continue;
@@ -103,8 +113,8 @@ template<class Compiler> struct Service {
 template<class Compiler> int serve(const char *slots, const char *mode, Compiler &compiler) {
     using namespace server;
     if (strlen(slots) != 1 || *slots < '1' || *slots > '8' ||
-        (strcmp(mode, "live") && strcmp(mode, "serial")))
-        fail("--serve 1..8 live|serial");
+        (strcmp(mode, "live") && strcmp(mode, "serial") && strcmp(mode, "deferred")))
+        fail("--serve 1..8 live|serial|deferred");
     int n = *slots - '0';
     size_t bytes = getenv("GPU_WHOLE_LARGE") ? 640ull << 20 : 16ull << 20;
     umask(0077);
@@ -122,6 +132,17 @@ template<class Compiler> int serve(const char *slots, const char *mode, Compiler
     signal(SIGINT, stop);
     printf("listening pid=%d version=%s\n", getpid(), WHOLE_VERSION);
     fflush(stdout);
+    auto cleanup = [&] {
+        close(s.listener);
+        if (unlink(addr.sun_path))
+            fail("socket cleanup");
+    };
+    if (!strcmp(mode, "deferred") && !pending(s.listener)) {
+        cleanup();
+        puts("idle mode=deferred");
+        return 0;
+    }
+    auto init = ipc::now();
     std::vector<std::unique_ptr<Arena>> arenas;
     std::vector<std::thread> pool;
     for (int i = 0; i < n; ++i) {
@@ -130,14 +151,13 @@ template<class Compiler> int serve(const char *slots, const char *mode, Compiler
             arenas.back()->poison();
         }
     }
+    printf("startup begin_us=%lld ready_us=%lld\n", (long long)init, (long long)ipc::now());
     Arena::ready(n, mode, bytes);
     fflush(stdout);
     for (int i = 0; i < n; ++i)
         pool.emplace_back([&, i] { s.worker(*arenas[i], i); });
     for (auto &t : pool)
         t.join();
-    close(s.listener);
-    if (unlink(addr.sun_path))
-        fail("socket cleanup");
+    cleanup();
     return 0;
 }

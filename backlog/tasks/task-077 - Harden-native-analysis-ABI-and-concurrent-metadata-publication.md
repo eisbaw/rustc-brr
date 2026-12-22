@@ -1,10 +1,11 @@
 ---
 id: TASK-077
 title: Harden native analysis, ABI and concurrent metadata publication
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-21T20:55:00Z'
-updated_date: '2026-12-21T23:56:00Z'
+updated_date: '2026-12-22T00:02:00Z'
 labels:
   - wave5
   - research
@@ -31,6 +32,12 @@ Review the leading native compiler design and any deferred findings from TASK-05
 - [ ] #2 Audit documented commands, source ownership and timing claims. Update technical limits and link unresolved issues to evidence. Keep hardening out of other candidate screens.
 <!-- AC:END -->
 
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Resolve the witnessed E0382 mistake on both CPU and native device schedules. Fix the four QIN1 projection guards. Verify stock, no output on error and no hidden callbacks. Audit current workflows and timing claims, retaining explicit limits on metadata and ABI. Use E-2fbe348e for the concurrent SRC2 case.
+<!-- SECTION:PLAN:END -->
+
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
@@ -49,4 +56,6 @@ GX10 E-12124500 is a correctness blocker. Stock E0382 at byte 68 of runs/semanti
 E-712ce9ca fixed SRC1 code 13 on daebd531d and verified same cycle rejected before and after with correct line and column on the fixed release. E-54535cf8 identified the respected release overflow policy in rustc_codegen_ssa was absent from GPU7. Matched release repeat now checks wrapping, explicit checked_mul, mandatory division panic and unsupported checked mode. The shared driver message alone does not distinguish every flag that can reject a checked session.
 
 H-b28ccfdb and pretest E-062eaf52. GX10 projection77-bnqmrty7 admitted an independently changed constant parent, elided lifetime tag and unicode_xid stable ID and hash (four changes in isolation). Read Lifetime syntax from upstream HIR, anon-const parent from definition paths, plus external identity and hash from dev rustc -Zls=root on the actual input rmeta. Validate in the diagnostic inventory. Keep harness-only comparisons out of the measured path.
+
+GX10 E-2fbe348e. Stale SRC2 submission with fresh checksums rejected before metadata and linking in both modes. Actual stock caller links to new export and fails against old archive. Concurrent clients agreed on request and reply, stock program printed 9 then 13. Original cross-mode byte identity check failed on crate hash. Confirmed pristine rustc itself emits different crate hashes across these distinct --emit modes. Compared against serial publication with matched mode. No QIN2/3 metadata implementation yet.
 <!-- SECTION:NOTES:END -->

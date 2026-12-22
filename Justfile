@@ -421,3 +421,8 @@ native-quality: whole-worker source-flat-worker
 stage-service: whole-worker source-flat-worker
     bash candidates/stage-service/build.sh
     python3 candidates/stage-service/run.py
+
+# Measure cold startup, deferred initialization and reuse through executable completion.
+[group('benchmarks')]
+early-context: worker batch flat whole-worker source-flat-worker
+    python3 -B candidates/early-context/run.py
