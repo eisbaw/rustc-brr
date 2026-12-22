@@ -66,7 +66,7 @@ def edited(root, source):
     return folders, n
 
 
-def trap(folder):
+def trap(folder, worker=OUT):
     # Capture all opens and process creations on a cold and two warm
     # compilations. Do this separately from timing and before any oracle.
     marker = folder / "forbidden"
@@ -92,7 +92,7 @@ def trap(folder):
             "512",
             "-o",
             path,
-            OUT / "gpu",
+            worker / "gpu",
             folder / "src",
             folder / "trapped.bin",
             "3",
@@ -106,7 +106,8 @@ def trap(folder):
     events = path.read_text().splitlines()
     calls = [line for line in events if re.search(r"\bexecve(at)?\(", line)]
     require(
-        len(calls) == 1 and str(OUT / "gpu") in calls[0] and not marker.exists(), calls
+        len(calls) == 1 and str(worker / "gpu") in calls[0] and not marker.exists(),
+        calls,
     )
     require(
         (folder / "trapped.bin").read_bytes() == (folder / "parallel.bin").read_bytes(),
@@ -153,8 +154,19 @@ def thir(folder, xid):
     }
 
 
-def main():
-    root = Path(tempfile.mkdtemp(dir=OUT.parent, prefix="lexer-front-"))
+def screen(
+    *,
+    worker=OUT,
+    edits=edited,
+    decode=verify.decode,
+    compare=verify.compare,
+    caller=client.test,
+    extra=5,
+    required=11,
+    abi="private scalar u32, external UnicodeXID supplied at final link by stock Rust",
+    trap_edits=(),
+):
+    root = Path(tempfile.mkdtemp(dir=worker.parent, prefix=worker.name + "-"))
     print(root)
     identity = control.preflight()
     cpus = os.sched_getaffinity(0)
@@ -167,11 +179,11 @@ def main():
     identity.update(core=core)
     write(root / "identity.json", identity)
     source = unicode_source("rustc_lexer", "0.1.0").parent
-    cases, n = edited(root, source)
+    cases, n = edits(root, source)
     report = dict(
         cases={},
         cutoff=n,
-        workers={m: sha((OUT / m).read_bytes()) for m in ("cpu", "gpu")},
+        workers={m: sha((worker / m).read_bytes()) for m in ("cpu", "gpu")},
         inputs=[
             "three raw sources in fixed order",
             "four byte offsets",
@@ -179,7 +191,7 @@ def main():
             "pinned UnicodeXID predicate signatures, no implementations",
         ],
         complete=False,
-        abi="private scalar u32, external UnicodeXID supplied at final link by stock Rust",
+        abi=abi,
         original_rust_metadata=False,
     )
     os.sched_setaffinity(0, {core})
@@ -196,7 +208,7 @@ def main():
                     m,
                     trial,
                     12 if case == "original" else 3,
-                    output=OUT,
+                    output=worker,
                     response=verify.SIZE,
                 )
                 for m in order
@@ -210,7 +222,7 @@ def main():
                 case,
             )
             groups.append(trial_data)
-        r = verify.decode(raw, folder, "parallel")
+        r = decode(raw, folder, "parallel")
         require(bool(r["error"]) == (case in raw.INVALID), (case, r["error"]))
         write(folder / "product.json", r)
         row = report["cases"][case] = dict(
@@ -224,15 +236,17 @@ def main():
                 m: median(g[m]["median_ns"] for g in groups[1:]) / 1000 for m in MODES
             }
             print("warm us", row["warm_us"])
-            require(r["body_count"] == 74 and r["accepted"] >= 11, "coverage")
+            require(r["body_count"] == 74 and r["accepted"] >= required, "coverage")
         print(case, row.get("parsed"), r["accepted"], r["blocked"], r["error"])
-    report["trap"] = trap(cases["original"])
+    report["trap"] = trap(cases["original"], worker)
+    if trap_edits:
+        report["edit_traps"] = {case: trap(cases[case], worker) for case in trap_edits}
     report["trace"] = raw.profile(
         root,
         "parallel",
-        output=OUT,
+        output=worker,
         response=verify.SIZE,
-        extra=5,
+        extra=extra,
         reference="cpu-indexed",
     )
     write(root / "workers.json", report)
@@ -263,8 +277,8 @@ def main():
         if case in raw.INVALID:
             continue
         stock = json.loads((folder / "stock.json").read_text())
-        row["verified"] = verify.compare(raw, folder, r, stock, thir(folder, xid))
-        row["client"] = client.test(raw, case, folder, r, xid, stock)
+        row["verified"] = compare(raw, folder, r, stock, thir(folder, xid))
+        row["client"] = caller(raw, case, folder, r, xid, stock)
         print(case, "stock checked", len(row["verified"]), row["client"]["observed"])
     original = report["cases"]["original"]
     for case in ("change", "control", "predicate", "public"):
@@ -277,7 +291,8 @@ def main():
         "public type",
     )
     require(
-        report["workers"] == {m: sha((OUT / m).read_bytes()) for m in ("cpu", "gpu")},
+        report["workers"]
+        == {m: sha((worker / m).read_bytes()) for m in ("cpu", "gpu")},
         "worker changed",
     )
     write(root / "results.json", report)
@@ -285,4 +300,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    screen()

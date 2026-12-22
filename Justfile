@@ -816,6 +816,18 @@ lexer-front-worker:
 lexer-front: lexer-front-worker
     python3 -Bu candidates/lexer-front/experiment.py
 
+# Build raw Rust data type expansion and native object workers on GX10.
+[group('compiler')]
+lexer-source-graph-worker:
+    mkdir -p runs/lexer-source-graph
+    g++ -x c++ -std=c++17 -O3 -Wall -Wextra -Werror candidates/lexer-source-graph/worker.cu -o runs/lexer-source-graph/cpu
+    PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-source-graph/worker.cu -o runs/lexer-source-graph/gpu
+
+# Compare source-derived Rust definitions on CPU and CUDA with pinned stock.
+[group('benchmarks')]
+lexer-source-graph: lexer-source-graph-worker
+    python3 -Bu candidates/lexer-source-graph/experiment.py
+
 # Profile raw lexer source through owner and binding discovery on GX10.
 [group('benchmarks')]
 lexer-source:

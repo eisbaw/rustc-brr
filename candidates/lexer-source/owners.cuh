@@ -138,7 +138,7 @@ struct Parser : View {
                     if (word(j, word(i, "Copy") ? "Clone" : "PartialEq"))
                         required = true;
                 if (!required)
-                    return error(i, UnavailableDerive);
+                    return error(target, UnavailableDerive);
             }
             if (word(i, "Copy"))
                 return;

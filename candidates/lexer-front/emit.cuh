@@ -268,7 +268,7 @@ DEVICE void layout(const Arena &a, Workspace &w, Reply &r) {
     section(e.sections[5], 33, 4, 0, offsetof(Elf, relocations), 24 * rel, 3, 4, 8, 24);
     r.bytes = offsetof(Elf, text) + 4 * r.words;
 }
-DEVICE void publish(Resolve q, Workspace &w, Reply &r, U b, U lane, U stride) {
+template <class Backend = Code> DEVICE void publish(Resolve q, Workspace &w, Reply &r, U b, U lane, U stride) {
     if (r.error || q.a.out.error != ~Wide(0) || b > q.a.out.bodies)
         return;
     auto &j = w.jobs[b];
@@ -295,6 +295,6 @@ DEVICE void publish(Resolve q, Workspace &w, Reply &r, U b, U lane, U stride) {
     for (U i = 0; i < 3; ++i)
         s[4 + i] = '0' + (b / (i == 0 ? 100 : i == 1 ? 10 : 1)) % 10;
     r.elf.symbols[row.symbol] = {name, (4u << 16) | 0x12u, 4 * row.word, 4 * row.words};
-    Code{j, &r, 0, row.word, r.imports[b - 1]}.run();
+    Backend{j, &r, 0, row.word, r.imports[b - 1]}.run();
 }
 } // namespace front

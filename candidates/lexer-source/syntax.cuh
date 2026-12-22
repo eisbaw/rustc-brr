@@ -38,7 +38,8 @@ enum Failure : U {
     MissingImport,
     UnavailableDerive,
     DuplicateBorrow,
-    SharedBorrow
+    SharedBorrow,
+    EscapingLocal
 };
 enum OwnerKind : U { Function = 1, Constant, Closure, Method, Generated };
 enum Role : U {
