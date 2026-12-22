@@ -310,7 +310,9 @@ struct Split : graph::Pipeline {
             flow::indexModule<<<1, Lookup::Threads>>>(src, a, g);
 #endif
             flow::resolveCalls<<<MaxBodies, 64>>>(src, a, g, r);
-#ifdef STREAM_WARP
+#ifdef WARP_DEPENDENCIES
+            flow::bodiesWithEdges<<<MaxBodies, 32>>>(src, a, g, r);
+#elif defined(STREAM_WARP)
             flow::bodies<<<MaxBodies, 32>>>(src, a, g, r);
 #else
             flow::bodies<<<MaxBodies, 1>>>(src, a, g, r);

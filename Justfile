@@ -1260,3 +1260,15 @@ lexer-module-index-worker:
 [group('benchmarks')]
 lexer-module-index: lexer-literal-results-worker lexer-module-index-worker
     python3 -Bu candidates/lexer-module-index/experiment.py
+
+# Build warp dependency and CPU scan workers on GX10.
+[group('benchmarks')]
+lexer-warp-dependencies-worker:
+    mkdir -p runs/lexer-warp-dependencies
+    g++ -x c++ -std=c++17 -O3 -Wall -Wextra -Werror candidates/lexer-warp-dependencies/worker.cu -o runs/lexer-warp-dependencies/cpu
+    PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-warp-dependencies/worker.cu -o runs/lexer-warp-dependencies/gpu
+
+# Compare warp dependency masks against repeated IR scans on GX10.
+[group('benchmarks')]
+lexer-warp-dependencies: lexer-module-index-worker lexer-warp-dependencies-worker
+    python3 -Bu candidates/lexer-warp-dependencies/experiment.py

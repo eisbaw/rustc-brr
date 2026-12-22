@@ -665,7 +665,11 @@ __global__ void resolveCalls(const Source *s, Arena *a, Module *g, Response *r) 
     }
 #endif
 }
+#ifdef WARP_DEPENDENCIES
+__global__ void bodiesWithEdges(const Source *s, Arena *a, Module *g, Response *r) {
+#else
 __global__ void bodies(const Source *s, Arena *a, Module *g, Response *r) {
+#endif
 #ifdef STREAM_WARP
     U b = blockIdx.x + 1;
     Resolve q{{{*s, *a}}};
@@ -675,6 +679,12 @@ __global__ void bodies(const Source *s, Arena *a, Module *g, Response *r) {
         lower(q, *g, *r, b);
     __syncwarp();
     auto &j = g->jobs[b];
+#ifdef WARP_DEPENDENCIES
+    if (a->out.error != ~Wide(0) || j.reason)
+        return;
+    collectEdges(*g, b, a->out.bodies);
+    __syncwarp();
+#endif
     if (!j.reason && j.nir && j.ir[0].op == BeginFlow)
         FlowCode{j, nullptr, 0, 0}.layoutWarp();
 #else

@@ -103,6 +103,9 @@ struct Scope {
 struct Workspace {
     Scope scope;
     Job jobs[MaxBodies + 1];
+#ifdef WARP_DEPENDENCIES
+    U edges[MaxBodies / 32][MaxBodies];
+#endif
 };
 struct Record {
     U op, start, end, token, child, next, type, value, binding;

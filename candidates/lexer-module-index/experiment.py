@@ -25,14 +25,23 @@ def check_trace(trace):
     )
 
 
-def compile_source(folder, case):
-    baseline = literals.OUT
+def compile_source(
+    folder,
+    case,
+    *,
+    baseline=literals.OUT,
+    output=OUT,
+    labels=("scan", "index"),
+    baseline_extra=12,
+    check_baseline=None,
+):
+    control, candidate = labels
     digest = raw.sha((baseline / "gpu").read_bytes())
-    row = literals.compile_source(folder, case, output=OUT)
+    row = literals.compile_source(folder, case, output=output)
     pairs = []
     for group in range(6 if case == "original" else 1):
         times = {}
-        order = [("scan", baseline), ("index", OUT)]
+        order = [(control, baseline), (candidate, output)]
         for label, worker in order[:: -1 if group % 2 else 1]:
             trial = folder / f"pair-{group}-{label}"
             shutil.copytree(folder / "src", trial / "src")
@@ -46,7 +55,7 @@ def compile_source(folder, case):
             dict(
                 times=times,
                 order=list(times),
-                saved=1 - times["index"]["median_ns"] / times["scan"]["median_ns"],
+                saved=1 - times[candidate]["median_ns"] / times[control]["median_ns"],
             )
         )
     row["pairs"] = pairs
@@ -55,24 +64,26 @@ def compile_source(folder, case):
         row["paired_savings"] = median(pair["saved"] for pair in pairs)
         row["paired_us"] = {
             label: median(p["times"][label]["median_ns"] for p in pairs) / 1000
-            for label in ("scan", "index")
+            for label in labels
         }
         print("paired", row["paired_us"], row["paired_savings"])
-        root = folder.parent / "scan"
+        root = folder.parent / control
         shutil.copytree(folder / "src", root / "original/src")
         shutil.copyfile(folder / "cpu-indexed.bin", root / "original/cpu-indexed.bin")
-        row["scan_trace"] = raw.profile(
+        row[control + "_trace"] = raw.profile(
             root,
             "parallel",
             output=baseline,
             response=flow.SIZE,
-            extra=12,
+            extra=baseline_extra,
             reference="cpu-indexed",
         )
+        if check_baseline:
+            check_baseline(row[control + "_trace"])
     raw.require(
-        raw.sha((baseline / "gpu").read_bytes()) == digest, "scan worker changed"
+        raw.sha((baseline / "gpu").read_bytes()) == digest, "control worker changed"
     )
-    row["scan_worker"] = digest
+    row[control + "_worker"] = digest
     return row
 
 

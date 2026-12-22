@@ -128,6 +128,9 @@ DEVICE void section(Wide *p, U name, U type, U flags, U offset, U size, U link, 
     p[6] = align;
     p[7] = entsize;
 }
+#ifdef WARP_DEPENDENCIES
+#include "../lexer-warp-dependencies/dependencies.cuh"
+#endif
 DEVICE void layout(const Arena &a, Workspace &w, Reply &r) {
 #ifdef __CUDACC__
     U lane = threadIdx.x, i = lane + 1;
@@ -140,10 +143,13 @@ DEVICE void layout(const Arena &a, Workspace &w, Reply &r) {
     if (a.out.error != ~Wide(0))
         return;
     static_assert(MaxBodies == Tile);
-    __shared__ U reasons[MaxBodies + 1];
     bool live = i <= a.out.bodies;
     auto &j = w.jobs[i];
     U error = live ? j.reason : 0;
+#ifdef WARP_DEPENDENCIES
+    error = propagate(a, w, lane, live, error);
+#else
+    __shared__ U reasons[MaxBodies + 1];
     reasons[i] = error;
     __syncthreads();
     for (U round = 0; round < a.out.bodies; ++round) {
@@ -163,6 +169,7 @@ DEVICE void layout(const Arena &a, Workspace &w, Reply &r) {
         }
         __syncthreads();
     }
+#endif
     bool ok = live && !error;
     int nodeCount = live ? int(j.t.count) : 0, nir = ok ? int(j.nir) : 0, words = ok ? int(j.words) : 0;
     auto totals = prefix({nodeCount, nir});
