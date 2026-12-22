@@ -3,10 +3,11 @@
 namespace infer {
 static void facts(Work w, Header h, U words, size_t bytes, Info *info);
 
-template<class Profile> int run(int argc,char **argv) {
+template<class Profile> int runWithReport(int argc,char **argv, FILE *report) {
     check(argc>=3 && argc<=5,"worker input.qin output.o [repeats] [--all|--missing|--facts]");
     bool all=!strcmp(argv[argc-1],"--all"), missing=!strcmp(argv[argc-1],"--missing");
     bool diagnostic=!strcmp(argv[argc-1],"--facts");
+    check(!diagnostic || report==stdout,"facts require a standalone worker");
     int nargs=argc-(all || missing || diagnostic);
     int reps=nargs==4 ? std::atoi(argv[3]) : 1;
     check((nargs==3 || nargs==4) && reps>0 && reps<=10000,"invalid repeat count");
@@ -61,16 +62,20 @@ template<class Profile> int run(int argc,char **argv) {
         out.close();
         check(bool(out),"output write");
     }
-    printf("{\"setup_us\":%.3f,\"upload_bytes\":%zu,\"output_bytes\":%u,\"terminal_bytes\":%zu,"
+    fprintf(report,"{\"setup_us\":%.3f,\"upload_bytes\":%zu,\"output_bytes\":%u,\"terminal_bytes\":%zu,"
            "\"error\":%u,\"at\":%u,\"owner\":%u,\"words\":%u,\"bodies\":[",
            setup,size_t(n),output.size,sizeof(output),output.error,output.at,output.owner,output.words);
-    for (U j=0; j<output.count; ++j) printf("%s%u",j ? "," : "",output.bodies[j]);
-    printf("],\"samples_us\":[");
-    for (int j=0; j<reps; ++j) printf("%s%.3f",j ? "," : "",samples[j]);
-    printf("]");
+    for (U j=0; j<output.count; ++j) fprintf(report,"%s%u",j ? "," : "",output.bodies[j]);
+    fprintf(report,"],\"samples_us\":[");
+    for (int j=0; j<reps; ++j) fprintf(report,"%s%.3f",j ? "," : "",samples[j]);
+    fprintf(report,"]");
     if (diagnostic && !output.error) facts(w,h,words,bytes,pipeline.info.ptr);
-    puts("}");
+    fputs("}\n",report);
     return output.error ? 1 : 0;
+}
+
+template<class Profile> int run(int argc,char **argv) {
+    return runWithReport<Profile>(argc,argv,stdout);
 }
 } // namespace infer
 

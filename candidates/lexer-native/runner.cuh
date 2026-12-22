@@ -38,7 +38,7 @@ template<class T> struct Arena {
     }
 };
 
-template<class Schedule, bool ReportBytes=false> int run(int argc, char **argv) {
+template<class Schedule, bool ReportBytes=false> int runWithReport(int argc, char **argv, FILE *report) {
     check(argc>=3 && argc<=5,"worker input.qin output.o [repeats] [--all|--missing]");
     bool all=!strcmp(argv[argc-1],"--all"), missing=!strcmp(argv[argc-1],"--missing");
     int nargs=argc-(all || missing);
@@ -115,21 +115,25 @@ template<class Schedule, bool ReportBytes=false> int run(int argc, char **argv) 
         out.close();
         check(bool(out),"output write");
     }
-    putchar('{');
+    fputc('{',report);
     if constexpr (ReportBytes) {
         // Sum the actual live allocation payloads including the input
         // image. Exclude driver bookkeeping, stack and host staging.
         size_t total=size_t(n)+bytes+sizeof(Info)*l.nodes+sizeof(Reach)*l.bodies+
             (sizeof(U)+sizeof(Fragment))*h.slots+sizeof(Plan)+sizeof(Output)+Schedule::extraBytes(l);
-        printf("\"arena_bytes\":%zu,",total);
+        fprintf(report,"\"arena_bytes\":%zu,",total);
     }
-    printf("\"setup_us\":%.3f,\"upload_bytes\":%zu,\"output_bytes\":%u,\"terminal_bytes\":%zu,"
+    fprintf(report,"\"setup_us\":%.3f,\"upload_bytes\":%zu,\"output_bytes\":%u,\"terminal_bytes\":%zu,"
            "\"error\":%u,\"at\":%u,\"owner\":%u,\"words\":%u,\"bodies\":[",
            setup,size_t(n),output.size,sizeof(output),output.error,output.at,output.owner,output.words);
-    for (U j=0; j<output.count; ++j) printf("%s%u",j ? "," : "",output.bodies[j]);
-    printf("],\"samples_us\":[");
-    for (int j=0; j<reps; ++j) printf("%s%.3f",j ? "," : "",samples[j]);
-    puts("]}");
+    for (U j=0; j<output.count; ++j) fprintf(report,"%s%u",j ? "," : "",output.bodies[j]);
+    fprintf(report,"],\"samples_us\":[");
+    for (int j=0; j<reps; ++j) fprintf(report,"%s%.3f",j ? "," : "",samples[j]);
+    fputs("]}\n",report);
     return output.error ? 1 : 0;
+}
+
+template<class Schedule, bool ReportBytes=false> int run(int argc, char **argv) {
+    return runWithReport<Schedule,ReportBytes>(argc,argv,stdout);
 }
 } // namespace native

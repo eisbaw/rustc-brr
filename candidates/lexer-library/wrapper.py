@@ -66,7 +66,7 @@ def projection(cfg, qin):
     return extra
 
 
-def deliver(folder, cfg, args, row, *, execute=run):
+def deliver(folder, cfg, args, row, *, execute=run, submit=None):
     src, = [Path(arg) for arg in args if arg.endswith(".rs")]
     check(src.resolve() == Path(cfg["lib"]).resolve(), src)
     dep, = [Path(a.split("=", 1)[1]).with_suffix(".rmeta") for a in args if a.startswith("unicode_xid=")]
@@ -95,7 +95,10 @@ def deliver(folder, cfg, args, row, *, execute=run):
             stream.write(trailer)
     row["packet"] = digest(qin)
     row["accepted_ns"] = clock()
-    if cfg.get("socket"):
+    if submit:
+        response = submit(folder, cfg, row)
+        (folder / "worker.out").write_bytes(response)
+    elif cfg.get("socket"):
         with socket.socket(socket.AF_UNIX) as s:
             s.settimeout(45)
             s.connect(cfg["socket"])

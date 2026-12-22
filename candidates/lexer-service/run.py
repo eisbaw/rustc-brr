@@ -90,7 +90,7 @@ class Driver:
 
 
 @contextmanager
-def dispatch(root,config,shared,report, *, policies=None, logs=None):
+def dispatch(root,config,shared,report, *, policies=None, logs=None, submit=None, consumer=None):
     start = clock()
     info = json.loads((root/"identity.json").read_text())
     stamps = service["stamp"]
@@ -130,7 +130,8 @@ def dispatch(root,config,shared,report, *, policies=None, logs=None):
             begin = clock()
             with (folder/(name+".dispatch")).open("x") as f:
                 json.dump(dict(cwd=cwd,command=[stock,*args],begin_ns=begin),f)
-            if name != "rustc_lexer":
+            program = name == "compiler" and consumer is not None
+            if name != "rustc_lexer" and not program:
                 return b"E"
             cfg = json.loads((folder/"config.json").read_text())
             driver = drivers[cfg["policy"],Path(cfg["worker"]).name]
@@ -140,12 +141,14 @@ def dispatch(root,config,shared,report, *, policies=None, logs=None):
                                 lib=str(root/"path/rustc_lexer/src/lib.rs"))
             require(all(cfg[k]==v for k,v in expected.items()) and cfg["driver"]==path and
                     all(stamps(f)==s for f,s in state.items()), "stale compiler generation")
+            if program:
+                return b"0"+consumer(folder,cwd,args,cfg,begin) if cfg.get("program") else b"E"
             row = dict(begin_ns=begin, ticket=secrets.token_hex(16), cwd=cwd)
             try:
                 for i, arg in enumerate(args):
                     if arg.endswith(".rs"):
                         args[i] = str((Path(cwd)/arg).resolve())
-                return b"0"+wrapper.deliver(folder,cfg,args,row,execute=driver.execute)
+                return b"0"+wrapper.deliver(folder,cfg,args,row,execute=driver.execute,submit=submit)
             finally:
                 write(folder/"receipt.json",row)
                 calls.append(dict(folder=folder.name,ticket=row["ticket"],ok="published_ns" in row))

@@ -650,3 +650,13 @@ lexer-native-audit loans instances wide replay:
 [positional-arguments]
 research-audit export:
     python3 -B tools/research_audit.py "$1"
+
+# Link the native HIR library and GPU7 executable compilers into one worker.
+[group('compiler')]
+program-worker:
+    bash candidates/compiler-program/build.sh
+
+# Measure the locked compiler workspace with both native code generators.
+[group('benchmarks')]
+compiler-program:
+    python3 -Bu candidates/compiler-program/run.py

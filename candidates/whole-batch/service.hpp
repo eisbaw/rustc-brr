@@ -7,6 +7,10 @@
 #include <sys/syscall.h>
 #include <thread>
 
+#ifdef GPU_COMPILER_PROGRAM
+#include "../compiler-program/dispatch.hpp"
+#endif
+
 namespace server {
 int wake;
 void stop(int) {
@@ -58,6 +62,9 @@ template<class Compiler> struct Service {
         std::vector<U> words(h.bytes / 4);
         if (!transfer(fd, words.data(), h.bytes, deadline, false))
             fail("incomplete resident request");
+#ifdef GPU_COMPILER_PROGRAM
+        if (libraryRequest(fd,h,words)) return;
+#endif
         auto received = now();
         std::unique_lock lock(gate, std::defer_lock);
         if (serial)
