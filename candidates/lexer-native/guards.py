@@ -25,9 +25,9 @@ def primary(log, error, source):
     return [span["byte_start"], span["byte_end"]]
 
 
-def distort_core(path):
+def distort_core(path, crate="core"):
     im = Image(path)
-    c, = [c for c in im.crates if im.text(c[3]) == "core"]
+    c, = [c for c in im.crates if im.text(c[3]) == crate]
     identity = im.text(c[4]).encode()
     data = bytearray(path.read_bytes())
     pos = data.index(identity) + len(identity) - 4

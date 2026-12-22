@@ -491,3 +491,8 @@ lexer-native:
 [group('benchmarks')]
 lexer-parallel:
     python3 -Bu candidates/lexer-parallel/run.py
+
+# Compare device-compiled first_token and stock Rust with full variant payloads.
+[group('benchmarks')]
+lexer-token:
+    python3 -Bu candidates/lexer-token/run.py
