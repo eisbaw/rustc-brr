@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-22T03:33:00Z'
+updated_date: '2026-12-22T05:19:00Z'
 labels:
   - wave5
   - research
@@ -62,4 +62,6 @@ E-70bbf7f3 proves real edits and stock linking with the reduced first_token inte
 E-837e1995 unchanged compiler package now executes GPU-generated tokenize under the typed path with a host adapter and restricted metadata. Does not satisfy full-library dual path. Six fresh schedule replays E-6e791c70 show 1.87x even with the whole lexer compile free.
 
 E-098b6365: the real Cargo workflow handles the tested tokenizer API from resolved Rust with changes and repair. Host adapter remains required and this does not meet full original metadata, API and language obligations.
+
+E-fe68533e, E-511213e7, E-64bfd706. Both full-library Cargo entries pass in fresh targets including pristine caller, edit, visibility failure E0603, repair, fresh no-op, compiler pin, crossed reply, host typeck refusal and recovery. Cold release 0.430x/0.428x resolved/typed GPU. Warm service 1.509x/1.493x vs matched CPU 1.574x/1.507x. No GPU placement win. Neither meets the program-time gate. Leave AC1 pending the clean-checkout replay after upstream parity on TASK-067 and TASK-068. No TASK-073 admission.
 <!-- SECTION:NOTES:END -->

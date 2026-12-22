@@ -5,16 +5,42 @@
 The rustc fork can produce native AArch64 code on the GX10 GPU. The
 full Rust compiler port and the 2× clean Cargo build target remain open.
 
-## Compiling a real lexer iterator
+## Building a whole lexer library
+
+[Whole-library compilation](candidates/lexer-library/) now handles the
+74 bodies of the pinned rustc_lexer 0.1.0 dependency in one submission.
+Stock Rust can consume the library, specialize generic callback wrappers
+and run the four-package compiler example. CUDA emits the AArch64 code,
+including the Rust ABI entries. The CPU still parses and resolves,
+constructs forwarding MIR, writes metadata and builds the other units.
+Only the resolved path does local inference on the GPU. Loan checking
+and generic specialization differ from upstream rustc.
+
+[Register forwarding](hyp/evidence/E-511213e7-94db-4555-b2c8-bf6c0cd7e74f.md)
+reduced the generated scanner's runtime from about 5.2 to 2.0 times
+stock time. These builds used a single GPU-eligible crate. See the
+[measured controls](TESTING.md#whole-lexer-library-controls) for the
+build, program and diagnostic comparisons.
+
+[The resident service](hyp/evidence/E-64bfd706-1133-4fce-aab3-eb68b09899a3.md)
+reuses compiler processes and the GPU context. In three pairs of clean
+release builds, median paired speedups over stock were 1.51× with
+resolved input and 1.49× with typed input. The same algorithms on CPU
+reached 1.57× and 1.51×. The reference build with fresh processes and
+a Python wrapper reached 0.43× on CUDA. These data show no advantage
+from GPU placement. The warm series excludes startup and dependency
+pinning. Neither the 2× build nor the program runtime target passed.
+
+## Earlier iterator-only compiler
 
 The [fused compiler](candidates/iterator-fused/) takes resolved Rust from
 the frozen `compiler` package's lexer dependency. One upload starts
 local inference, closure analysis, lowering, checks, optimization and
 ELF generation on CUDA. A single terminal transfer returns the object.
 The [inference experiment](hyp/evidence/E-3be23011-6fdd-424b-87c9-b3a1bbb65be5.md)
-checked 29 callable definitions, a constant and 192 calls. General trait
-resolution and full library coverage remain open. Asking for every body
-first fails at the generated formatting method with owner 129.
+checked 29 callable definitions, a constant and 192 calls. This earlier
+worker rejects a whole-library request at the generated formatting
+method with owner 129.
 Host rustc retains parsing, expansion, resolution, the ABI adapter,
 Rust metadata and the other crates. The CPU links the executable.
 

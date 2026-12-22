@@ -55,9 +55,12 @@ struct EscEnv : Environment {
     MIR_HD U bound(U b,U param) const {
         auto f=body(b);
         auto o=ownerRange(*this,b);
-        U shape=0, trait=0, unit=0, lhs=0;
+        U shape=0, trait=0, unit=0, lhs=0, predicates=0, refs=0, constraints=0;
         for (U k=o.base;k<o.base+o.size;++k) {
             auto parent=node(k).parent;
+            predicates+=kind(k,"WherePredicate");
+            refs+=kind(k,"TraitRef");
+            constraints+=kind(k,"AssocItemConstraint");
             if (kind(k,"TraitRef") && corePath(k,4859) && kind(parent,"WherePredicate")) trait=k;
             if (kind(k,"Ty") && node(k).resolution==1 && !node(k).crate &&
                 node(k).def==param && kind(parent,"WherePredicate")) lhs=k;
@@ -66,7 +69,8 @@ struct EscEnv : Environment {
             if (kind(parent,"AssocItemConstraint") && equal(text(node(parent).name),"Output") &&
                 !args(k).count) unit=parent;
         }
-        if (!trait || !lhs || !unit || !shape || node(shape).parent!=trait ||
+        if (predicates!=1 || refs!=1 || constraints!=1 || !trait || !lhs || !unit ||
+            !shape || node(shape).parent!=trait ||
             node(unit).parent!=trait || node(lhs).parent!=node(trait).parent ||
             node(node(lhs).parent).parent!=f.item || args(shape).count!=2) return 0;
         U r=child(shape,0), result=output(child(shape,1));

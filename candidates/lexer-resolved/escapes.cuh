@@ -66,9 +66,10 @@ struct EscapeCheck : Check {
             if (info[receiver].form==Path) mutablePlace(receiver);
             extraMethod(i,self,Next,11307,1,1,OptChar);
             borrow(receiver,MChars); subst(i,TChars);
-        } else if (self==MChars && equal(name,"as_str")) {
+        } else if ((self==MChars || self==RChars) && equal(name,"as_str")) {
             extraMethod(i,self,AsStr,16705,1,1,RStr);
-            borrow(receiver,RChars); subst(i,Erased);
+            if (self==MChars) borrow(receiver,RChars);
+            subst(i,Erased);
         } else if (self==RStr && equal(name,"bytes")) {
             extraMethod(i,self,callbacks::Bytes,17417,1,0,BytesIter);
             borrow(receiver,RStr);
@@ -253,6 +254,11 @@ struct EscapeCheck : Check {
             if (!j) return;
             break;
         case Ref:
+            if (a.a==1 && info[first].form==Path) {
+                if (!j) return push(first,TChars);
+                set(i,RChars);
+                break;
+            }
             if (info[first].form!=Lambda) { --frame.step; return Check::step(frame); }
             if (!j) return push(first);
             if (a.a!=2 || type(ty(first)).tag!=13) { fail(95,i); return; }

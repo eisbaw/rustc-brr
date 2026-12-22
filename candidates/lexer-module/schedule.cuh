@@ -21,6 +21,9 @@ struct Schedule : token::Pipeline<Backend> {
             module_checks::Analysis::extraBytes(l);
     }
     void execute(Work work, bool all, bool missing) {
+        executeWith<token::KeepFragments>(work,all,missing);
+    }
+    template<class Post> void executeWith(Work work, bool all, bool missing) {
         Context w{{work,index.ptr,uses.ptr},meta.ptr};
         U bodies=w.q.l.bodies;
         uses.clear(w.q.l.nodes);
@@ -39,6 +42,7 @@ struct Schedule : token::Pipeline<Backend> {
         token::requests<Backend><<<1,parallel::Threads>>>(w,all,missing,delivery);
         token::select<Backend><<<groups,128>>>(w);
         verifyFixups<<<groups,128>>>(w);
+        Post::run(w);
         parallel::sizeBodies<<<bodies,parallel::Threads>>>(work);
         token::linkObject<Backend><<<1,1>>>(w,delivery);
         token::encode<Backend><<<bodies,Lanes>>>(w);
@@ -49,6 +53,7 @@ struct Schedule : token::Pipeline<Backend> {
         if (!w.out->error) {
             for (U pc=1; pc<w.m.slots; ++pc) token::selectInstruction<Backend>(w,pc);
             for (U pc=1; pc<w.m.slots; ++pc) validate(w,pc);
+            Post::run(w);
             for (U b=0; b<bodies; ++b) if (w.plan->live[b]) parallel::sizeBodies(work,b);
             Backend::link(w,delivery);
             if (!w.out->error)

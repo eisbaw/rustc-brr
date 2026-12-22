@@ -674,3 +674,58 @@ retrievable trace locations and checksums in Hyp. Record a negative or
 inconclusive result when warranted. Track actionable issues through the
 Backlog CLI. The next design should address a measured part of the end-to-end
 critical path.
+
+## Whole lexer library controls
+
+Start with the paired GX10 release checkout, synced and pinned inputs,
+and `nix-shell`. Run each candidate in a fresh directory. Compare matched
+release flags for the pristine downstream build, disabled fork and both
+indexed workers. The workload is the frozen compiler package with eight
+jobs, sixteen codegen units and unwinding. One warmup precedes three
+randomized pairs in each series. Only one Cargo unit enters CUDA.
+
+| Command | Expected result |
+|---|---|
+| `just lexer-library` | [Both library entries](hyp/evidence/E-fe68533e-4b89-4431-8832-47c1587ef511.md) produce a stock-importable archive. Removing exported MIR must break specialization. |
+| `just lexer-quality` | [The same delivery](hyp/evidence/E-511213e7-94db-4555-b2c8-bf6c0cd7e74f.md) includes one extra GPU register pass before layout. Expect equal output despite changed code. |
+| `just lexer-library-audit runs/<directory>` | [Replays](hyp/evidence/E-86063bba-227d-4872-8cfe-091e235bc67a.md) compare exact output under three sanitizer tools per policy. The directory is the output of either preceding recipe. |
+| `just lexer-service` | [Native dispatch](candidates/lexer-service/) reuses the paired compiler drivers for the warm series. Keep setup and the one-shot cold series separate. |
+
+The initial resolved checker returned unsupported code 95 on a conflicting
+shared loan. The corrected inference and typed paths agree on E0502
+at bytes 1030–1040 and E0499 at bytes 1035–1045 in the two isolated
+unescape.rs edits. The extra Copy predicate and the invalid static
+lifetime still receive an unsupported response. These checks cover
+named examples and leave full loan inference open.
+
+The GPU library supplies code behind four forwarding MIR bodies made
+by the host. The exported metadata has one trivial constant and no
+reachable allocations in that representation. Compare this with the
+[stock inventory](hyp/evidence/E-54505087-8fec-4c56-8e76-938ac4cb19e5.md) before asserting
+equivalence to original Rust MIR. A successful stock import alone cannot
+establish identical instances, all loan lifetimes or control flow.
+
+Use the [recorded service experiment](hyp/evidence/E-64bfd706-1133-4fce-aab3-eb68b09899a3.md)
+to check times and startup attribution. One GPU service launch took
+209 ms. The host comparison pool took 82 ms. External declarations
+and the fingerprint build were separate setup at 308 and 417 ms.
+The cold control ran one-shot compilers with the Python wrapper.
+The warm comparison changed both dispatch and process lifetime.
+Compare the same service on CPU to isolate placement.
+
+| Steady release median | Stock | Disabled | Resolved CPU | Resolved CUDA | Typed CPU | Typed CUDA |
+|---|---:|---:|---:|---:|---:|---:|
+| Empty target, ms | 395 | 402 | 262 | 262 | 265 | 264 |
+| Median paired speedup | 1.00 | 0.98 | 1.57 | 1.51 | 1.51 | 1.49 |
+| Single implementation edit, ms | 318 | 351 | 188 | 222 | 252 | 237 |
+
+For offline comparison, follow the [parity replay](candidates/lexer-parity/).
+Extract the [typed module](hyp/evidence/E-d544814b-7bd4-4d7d-8ec0-6ce72bd631fc.md),
+[resolved module](hyp/evidence/E-ea7f4eba-aa85-4544-b230-d4cc055ab381.md) and quality archives
+into the corresponding directories there. Extract the additional
+[unwind MIR and replay output](hyp/evidence/E-fda72271-eddc-42c7-a9da-adb850e99928.md)
+under `runs/`. The comparison checks 198 local dependencies and 71
+statically reachable private functions. The two optimized callers emit
+34 stock lexer instance rows and zero using the shared callback ABI.
+Individual outcomes remain unpaired at 142 of 220 stock switches per
+MIR phase. Keep original parity and expansion prerequisites open.

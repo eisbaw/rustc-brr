@@ -581,3 +581,30 @@ lexer-module:
 [group('benchmarks')]
 lexer-resolved:
     python3 -Bu candidates/lexer-resolved/run.py
+
+# Import both whole-lexer GPU libraries from stock rustc and measure the Cargo graph.
+[group('benchmarks')]
+lexer-library:
+    python3 -Bu candidates/lexer-library/run.py
+
+# Measure iterator register forwarding inside the complete published lexer.
+[group('benchmarks')]
+lexer-quality:
+    python3 -Bu candidates/lexer-quality/run.py
+
+# Challenge a completed whole-lexer run and replay its exact inputs under Compute Sanitizer.
+[group('benchmarks')]
+[positional-arguments]
+lexer-library-audit run:
+    python3 -Bu candidates/lexer-audit/run.py "$1"
+
+# Measure native Cargo dispatch and resident rustc sessions with whole-library publication.
+[group('benchmarks')]
+lexer-service:
+    python3 -Bu candidates/lexer-service/run.py
+
+# Compare stock control flow, specialization and AArch64 call graphs in recorded runs.
+[group('benchmarks')]
+[positional-arguments]
+lexer-parity *args:
+    python3 -B candidates/lexer-parity/run.py "$@"

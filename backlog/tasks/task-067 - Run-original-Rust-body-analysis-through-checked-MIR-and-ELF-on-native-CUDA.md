@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:53:00Z'
-updated_date: '2026-12-22T03:23:00Z'
+updated_date: '2026-12-22T05:19:00Z'
 labels:
   - wave5
   - research
@@ -29,7 +29,7 @@ Use candidates/resident-analysis for the primary port. Take the whole resolved i
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 Compile one frozen rustc_lexer input and import it from an independent stock caller. Match types, loans, CFGs, monomorphizations, native execution and one invalid borrow diagnostic against the pinned compiler.
-- [ ] #2 Trace one source-to-object journey with CPU stages named. Show per-root and within-body GPU work, one device-resident compilation region and no hidden callbacks. Time the entire region against pristine and an equivalent indexed CPU schedule with matched flags and report misses.
+- [x] #2 Trace one source-to-object journey with CPU stages named. Show per-root and within-body GPU work, one device-resident compilation region and no hidden callbacks. Time the entire region against pristine and an equivalent indexed CPU schedule with matched flags and report misses.
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -54,4 +54,6 @@ E-23be38d7 separate borrowed aggregate candidate accepts all seven cursor method
 E-94a62fdf confirms declaration-only inference and device lowering through ELF on the unescape_char graph, including both closures. Nine definitions. No stock-compatible archive yet. A full input still fails first at owner 9. Do not combine with typed coverage.
 
 TASK-103 E-3be23011 supports device inference through tokenize, 29 defs and sentinel constant, private ELF. Full request fails at 129 generated formatting impl signature. Need unification with lexer-infer escape definitions, generated trait methods, remaining user functions and generic obligations, then metadata and stock import. No AC closed.
+
+E-ea7f4eba, E-fe68533e, E-511213e7, E-64bfd706 and E-86063bba. All 74 owners in a single resolved region after CPU expansion, resolution and external inventory. Root inference and parallel body lowering, selection and encoding, one terminal ELF. CPU supplies four forwarding MIR records, metadata, caller and link. All 71 private bodies reachable, original resolved inputs and CPU schedule checked. E-fda72271 falsifies exact instance parity. Stock emits 34 optimized downstream lexer rows across two callers vs zero via erased ABI. 142 switches still lack per-outcome checks. E0499/E0502 agree, direct loans only. AC1 remains open.
 <!-- SECTION:NOTES:END -->

@@ -40,10 +40,10 @@ def runtime_paths(rustc):
     return build / "stage0/bin/rustc", base, libs, driver, llvm
 
 
-def build_tools(root):
+def build_tools(root, compilers=COMPILERS):
     # Link the two rustc_private clients with their own compiler builds.
     result = {}
-    for tag, compiler in COMPILERS.items():
+    for tag, compiler in compilers.items():
         cc, base, _, driver, llvm = runtime_paths(compiler)
         path = root / tag
         invoke(root, "build-" + tag,

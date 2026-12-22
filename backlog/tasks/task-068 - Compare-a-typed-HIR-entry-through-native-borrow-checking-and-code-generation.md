@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:54:00Z'
-updated_date: '2026-12-22T03:38:00Z'
+updated_date: '2026-12-22T05:19:00Z'
 labels:
   - wave5
   - research
@@ -27,7 +27,7 @@ Use candidates/typed-analysis for an independent boundary. Keep host inference e
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 Use the same lexer, downstream client and invalid lifetime example. Reject prebuilt local MIR and loan answers. Compare diagnostics, native execution and active definitions.
-- [ ] #2 Include upstream host type checking and all crossing costs. Use the same jobs and CPU controls defined in TESTING.md and record time, memory, queues, output quality and remaining coverage.
+- [x] #2 Include upstream host type checking and all crossing costs. Use the same jobs and CPU controls defined in TESTING.md and record time, memory, queues, output quality and remaining coverage.
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -52,4 +52,6 @@ E-23be38d7 separate borrowed aggregate candidate accepts all seven cursor method
 E-5e2c1d66 and E-70bbf7f3 cover typed first_token with 27 definitions under stock Cargo through a dedicated host ABI and metadata adapter. The whole library, tokenize and loan equivalence remain open. E-0c8ba15a typed packing still costs 24.3 ms.
 
 TASK-101/102/106 typed path now covers tokenize and the first_token graph, E-9447bb7c, E-837e1995, E-4274878b. Whole-library acceptance still open. TASK-108 E-8086e9b9 confirms batch isolation, diagnostics and lifetime guards.
+
+QIN5 typed control E-d544814b, E-511213e7, E-64bfd706, E-86063bba. Same 74-owner module, 71 native bodies, 37 ABI entries, unmodified callers, edit, E0597, overlapping direct loan spans. Host type checking and publication counted. 13 cudaMallocs of 10799924 B total vs 16 of 12462696 B resolved. Only one eligible unit per graph. AC1 remains open. Unsupported static-lifetime case code 95, no general loan inference, four hand-built generic bindings lack upstream instance parity (E-fda72271).
 <!-- SECTION:NOTES:END -->
