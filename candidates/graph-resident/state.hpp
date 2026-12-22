@@ -1,0 +1,152 @@
+#pragma once
+#include <map>
+#include <memory>
+#include <mutex>
+#include <set>
+
+// Same-user worker. IDs are single-use within one worker generation. A slot
+// retains its lease across the final stream fence even if the owner cancels.
+namespace graph_store {
+constexpr U Control = 0x31505247, Resident = 0x32454950;
+struct Graph {
+    U id;
+    bool ready[3]{}, consumed = false;
+    Wide digest[3]{};
+    pie::Blob objects[2]{};
+    explicit Graph(U id) : id(id) {}
+    ~Graph() {
+        for (auto object : objects) {
+            if (!object.data)
+                continue;
+#ifdef __CUDACC__
+            CUDA(cudaFree(const_cast<unsigned char *>(object.data)));
+#else
+            delete[] object.data;
+#endif
+        }
+    }
+};
+inline std::mutex gate;
+inline std::map<U, std::shared_ptr<Graph>> builds;
+inline std::set<U> issued;
+inline thread_local Graph *active = nullptr;
+
+inline bool control(int fd, ipc::Frame h, const std::vector<U> &words) {
+    if (words[0] != Control)
+        return false;
+    if (!h.pad || h.flags || words.size() != 6 || words[1] != 6 || (words[2] != 1 && words[2] != 2) ||
+        words[3] || words[4] || words[5])
+        fail("bad graph control");
+    bool open = words[2] == 1;
+    std::shared_ptr<Graph> retired;
+    {
+        std::lock_guard lock(gate);
+        if (open) {
+            if (builds.size() >= 8 || !issued.insert(h.pad).second)
+                fail("duplicate or excess graph");
+            builds.emplace(h.pad, std::make_shared<Graph>(h.pad));
+        } else {
+            auto it = builds.find(h.pad);
+            if (it == builds.end())
+                fail("unknown graph close");
+            retired = std::move(it->second);
+            builds.erase(it);
+        }
+    }
+    retired.reset();
+    h.bytes = 0;
+    if (!ipc::transfer(fd, &h, sizeof h, ipc::now() + 3000000, true)) {
+        if (open) {
+            std::lock_guard lock(gate);
+            builds.erase(h.pad);
+        }
+        fail("lost graph acknowledgement");
+    }
+    return true;
+}
+struct Lease {
+    std::shared_ptr<Graph> graph;
+    Lease(U id, U magic) {
+        if (!id) {
+            if (magic == Resident)
+                fail("missing graph handle");
+            return;
+        }
+        if (magic != Resident && magic != 0x3142504c && magic != bundle::Magic && magic != constants::Magic)
+            fail("bad graph request");
+        std::lock_guard lock(gate);
+        auto it = builds.find(id);
+        if (it == builds.end())
+            fail("expired graph handle");
+        graph = it->second;
+        if (graph->consumed)
+            fail("consumed graph handle");
+        active = graph.get();
+    }
+    ~Lease() { active = nullptr; }
+};
+
+// Retain just the linker inputs, independently of arena and slot reuse.
+// SRC5 publishes a scalar interface, so only its receipt travels to the link.
+inline void keep(U role, const void *device, const void *host, U bytes) {
+    if (!active)
+        return;
+    if (role == 2 ? bytes != 56 : bytes < sizeof(Elf64_Ehdr))
+        fail("bad graph product");
+    Wide key = ::digest(host, bytes);
+    unsigned char *copy = nullptr;
+    if (role < 2) {
+#ifdef __CUDACC__
+        CUDA(cudaMalloc(&copy, bytes));
+        CUDA(cudaMemcpy(copy, device, bytes, cudaMemcpyDeviceToDevice));
+        CUDA(cudaStreamSynchronize(0));
+#else
+        copy = new unsigned char[bytes];
+        memcpy(copy, device, bytes);
+#endif
+    }
+    {
+        std::lock_guard lock(gate);
+        if (!active->ready[role] && !active->consumed && builds.count(active->id)) {
+            if (role < 2)
+                active->objects[role] = {copy, bytes};
+            active->digest[role] = key;
+            active->ready[role] = true;
+            printf("retained graph=%u role=%u bytes=%u checksum=%016llx\n", active->id, role,
+                   role < 2 ? bytes : 0, (unsigned long long)key);
+            return;
+        }
+    }
+#ifdef __CUDACC__
+    if (copy)
+        CUDA(cudaFree(copy));
+#else
+    delete[] copy;
+#endif
+    fail("duplicate or cancelled graph product");
+}
+
+inline void consume(const std::vector<U> &words) {
+    std::lock_guard lock(gate);
+    if (!active || active->id != words[3] || active->consumed || !builds.count(active->id))
+        fail("crossed or expired graph");
+    for (U j = 0; j < 3; j++) {
+        Wide expected = words[6 + 2 * j] | (Wide(words[7 + 2 * j]) << 32);
+        if (!active->ready[j] || active->digest[j] != expected)
+            fail("stale or absent graph product");
+    }
+    active->consumed = true;
+}
+} // namespace graph_store
+
+extern "C" void retainGraphLexer(const void *device, const void *host, unsigned n) {
+    if (!graph_store::active)
+        return;
+    U trailer[2];
+    if (n < 8)
+        fail("missing LRM1 trailer");
+    memcpy(trailer, static_cast<const unsigned char *>(host) + n - 8, 8);
+    if (trailer[1] != 0x314d524c || trailer[0] > n - 8)
+        fail("invalid LRM1 trailer");
+    graph_store::keep(0, device, host, trailer[0]);
+}

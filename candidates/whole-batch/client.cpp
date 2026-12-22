@@ -16,6 +16,15 @@ int main(int argc, char **argv) {
         return 1;
     }
     request.bytes = header[1] * 4;
+    if (auto id = getenv("GPU_GRAPH_ID")) {
+        char *end;
+        unsigned long value = strtoul(id, &end, 10);
+        if (!value || *end || value > UINT32_MAX || *id < '1' || *id > '9') {
+            fprintf(stderr, "invalid GPU_GRAPH_ID\n");
+            return 1;
+        }
+        request.pad = value;
+    }
     request.flags = passes();
     if (getenv("GPU_TYPED_NO_OPT"))
         request.flags |= NoOpt;

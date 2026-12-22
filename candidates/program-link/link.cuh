@@ -17,6 +17,9 @@ constexpr unsigned Entry = 18432, Stubs = Entry + 64, Code = 20480, Page = 65536
 constexpr unsigned DynBytes = 24 * sizeof(Elf64_Dyn);
 struct Inputs {
     Blob objects[4], libraries[3];
+#ifdef GPU_GRAPH_XID
+    bool resident;
+#endif
     char loader[256], search[1024], stdname[128];
 };
 struct Result {
@@ -137,6 +140,17 @@ D bool exported(Blob lib, const char *name) {
 
 D void begin(Link &l, const Inputs &in) {
     auto &r = l.out;
+#ifdef GPU_GRAPH_XID
+    if (in.resident) {
+        for (unsigned i=0; i<3; ++i) {
+            if (!parse(in.objects[i],l.obj[i]) || (i && !obj_needed(l.obj,i,l.obj[i]))) {
+                fail(l,1);
+                return;
+            }
+        }
+        r.objects=3;
+    } else
+#endif
     if (!select(in.objects[0], in.objects[1], in.objects[2], in.objects[3], l.obj, r.objects) || !r.objects ||
         r.objects > 8) {
         fail(l, 1);

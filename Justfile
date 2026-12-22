@@ -700,6 +700,17 @@ program-link replay: program-link-worker
 graph-libraries *args: whole-worker source-flat-worker
     python3 -Bu candidates/graph-libraries/run.py "$@"
 
+# Build workers that retain per-build objects through the final link.
+[group('compiler')]
+graph-resident-worker:
+    bash candidates/compiler-program/build.sh --graph
+
+# Compare resident objects and archive uploads for the four-unit Cargo graph.
+[group('benchmarks')]
+[positional-arguments]
+graph-resident *args: whole-worker graph-resident-worker
+    python3 -Bu candidates/graph-resident/run.py "$@"
+
 # Build the GPU7 and PIE1 compiler workers for GX10.
 [group('compiler')]
 program-linked-worker:

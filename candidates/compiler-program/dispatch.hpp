@@ -20,7 +20,10 @@ static bool libraryRequest(int fd, const ipc::Frame &request, const std::vector<
     FILE *stream=fmemopen(data,sizeof data,"w");
     if (!stream) fail("library report buffer");
     auto begin=ipc::now();
+    auto closeReport = [](FILE *file) { fclose(file); };
+    std::unique_ptr<FILE, decltype(closeReport)> guard(stream, closeReport);
     int status=compileLibrary(words[1],path.c_str(),stream);
+    guard.release();
     if (fclose(stream) || (status!=0 && status!=1)) fail("library invocation");
     auto end=ipc::now();
     ipc::Frame reply=request;

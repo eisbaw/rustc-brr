@@ -4,11 +4,30 @@
 #include <fstream>
 #include <string>
 
+#ifdef GPU_GRAPH_XID
+#include "../graph-resident/state.hpp"
+#endif
 namespace linked {
 struct Job {
     std::vector<U> frame;
     Wide digest = 0;
     explicit Job(std::vector<U> &words) {
+#ifdef GPU_GRAPH_XID
+        if (words[0] == graph_store::Resident) {
+            if (words.size() < 18 || words[1] != words.size() || words[2] != (words.size()-12)*4 ||
+                words[4] || words[5] || words[12] != WideMir || words[13] != words.size()-12 ||
+                !(words[16] >> 31))
+                fail("PIE2 header");
+            graph_store::consume(words);
+            digest = ::digest(words.data(), words.size()*4);
+            // Keep the same six-word prefix as PIE1 in staging. Only the GPU7
+            // payload after this prefix goes over the device boundary.
+            words.swap(frame);
+            frame.erase(frame.begin()+6,frame.begin()+12);
+            words.assign(frame.begin()+6,frame.end());
+            return;
+        }
+#endif
         if (words[0] != 0x31454950)
             return;
         size_t bytes = words.size() * 4, n = 24;
@@ -83,6 +102,14 @@ struct Toolchain {
 inline pie::Inputs inputs(const Job &job, const U *base) {
     static const Toolchain runtime;
     auto in = runtime.in;
+#ifdef GPU_GRAPH_XID
+    if (job.frame[0] == graph_store::Resident) {
+        in.resident = true;
+        in.objects[1] = graph_store::active->objects[0];
+        in.objects[2] = graph_store::active->objects[1];
+        return in;
+    }
+#endif
     auto p = reinterpret_cast<const unsigned char *>(base) + job.frame[2];
     for (unsigned i = 1; i <= 3; i++) {
         unsigned n = job.frame[2 + i];

@@ -57,12 +57,20 @@ template<class Compiler> struct Service {
             memcmp(h.version, expected.version, sizeof(h.version)) || h.bytes < sizeof(Header) ||
             h.bytes > Limit || h.bytes % 4 || !h.nonce ||
             (h.flags & ~(Stack | SerialPlan | NoOpt | PassBits | Probe)) ||
-            ((h.flags & Probe) && (h.flags & PassBits)) || h.pad || h.reserved[0] || h.reserved[1] || h.reserved[2])
+            ((h.flags & Probe) && (h.flags & PassBits)) ||
+#ifndef GPU_GRAPH_XID
+            h.pad ||
+#endif
+            h.reserved[0] || h.reserved[1] || h.reserved[2])
             fail("invalid resident envelope");
         std::vector<U> words(h.bytes / 4);
         if (!transfer(fd, words.data(), h.bytes, deadline, false))
             fail("incomplete resident request");
 #ifdef GPU_COMPILER_PROGRAM
+#ifdef GPU_GRAPH_XID
+        if (graph_store::control(fd,h,words)) return;
+        graph_store::Lease lease(h.pad,words[0]);
+#endif
         if (libraryRequest(fd,h,words)) return;
 #endif
         auto received = now();

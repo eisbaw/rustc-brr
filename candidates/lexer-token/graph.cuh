@@ -4,7 +4,28 @@
 namespace token {
 using namespace native;
 
+#ifdef GPU_GRAPH_XID
+constexpr U Xid=20, Start=4, Continue=5;
+
+// SRC4 publishes two public trait methods under one per-crate namespace.
+// rustc checks the complete scope, SVH and both DefIds at publication.
+MIR_HD inline const char *graphMethod(const Image &q, U j) {
+    if (q.p[10]!=2 || j>=2) return nullptr;
+    auto r=q.p+q.l.edge+q.l.edges+7*j;
+    U bytes=q.p[7];
+    if (r[0]!=Xid || r[1]!=Start+j || r[2]!=2 || r[3]!=1 || r[4]!=Xid ||
+        r[5]!=8+j || r[6]>=bytes || bytes-r[6]<35+(j ? sizeof("_char_bool_is_xid_continue")
+                                                   : sizeof("_char_bool_is_xid_start")))
+        return nullptr;
+    auto s=q.text(r[6]);
+    if (!starts(s,"g32") ||
+        !equal(s+35,j ? "_char_bool_is_xid_continue" : "_char_bool_is_xid_start"))
+        return nullptr;
+    return s;
+}
+#else
 constexpr U Xid=20, Start=19, Continue=20;
+#endif
 // Kernel parameters from the independently pinned dependency. An empty
 // entry keeps the standalone symbol emitted by the common layout pass.
 struct Delivery {
@@ -27,10 +48,24 @@ struct Context : parallel::Context {
     MIR_HD bool pinnedXid(const Delivery &pin) const {
         for (U j=0; j<q.p[1]; ++j) {
             auto c=q.p+11+j*5;
+#ifdef GPU_GRAPH_XID
+            if (c[0]!=Xid) continue;
+            auto a=graphMethod(q,0), b=graphMethod(q,1);
+            if (!a || !b || c[3]>=q.p[7] || c[4]>=q.p[7] ||
+                !equal(q.text(c[3]),"unicode_xid") || !*q.text(c[4])) return false;
+            uint64_t id=0;
+            for (U i=3;i<35;++i) {
+                char ch=a[i];
+                if (b[i]!=ch || !((ch>='0' && ch<='9') || (ch>='a' && ch<='f'))) return false;
+                if (i<19) id=(id<<4)|(ch<='9'?ch-'0':ch-'a'+10);
+            }
+            return U(id)==c[1] && U(id>>32)==c[2];
+#else
             if (c[0]==Xid)
                 return c[1]==pin.low && c[2]==pin.high &&
                     equal(q.text(c[3]),"unicode_xid") &&
                     equal(q.text(c[4]),pin.svh);
+#endif
         }
         return false;
     }

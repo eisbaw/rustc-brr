@@ -168,11 +168,11 @@ D bool obj_is(Blob name, const char *text) {
 
 // Ignore GNU's precomputed symbol index and Rust metadata. Rebuild the
 // candidate set from the actual members, including GNU /offset filenames.
-D bool obj_archive(Blob ar, Blob *members, unsigned &used) {
+D bool obj_archive(Blob ar, Blob *members, unsigned &used, bool scalar = false) {
     if (!ar.data || ar.size < 8 || !obj_is({ar.data, 8}, "!<arch>\n"))
         return false;
     Blob strings{};
-    unsigned prior = used;
+    unsigned prior = used, metadata = 0;
     for (unsigned at = 8; at < ar.size;) {
         if (ar.size - at < 60)
             return false;
@@ -213,13 +213,22 @@ D bool obj_archive(Blob ar, Blob *members, unsigned &used) {
             name = {strings.data + pos, end - pos - 1};
         } else if (header[name.size - 1] == '/')
             --name.size;
-        if (obj_is(name, "lib.rmeta") || obj_is(name, "lib.rmeta-link"))
+        if (obj_is(name, "lib.rmeta") || obj_is(name, "lib.rmeta-link")) {
+            if (scalar) {
+                unsigned bit = obj_is(name, "lib.rmeta") ? 1 : 2;
+                if ((metadata & bit) || n < sizeof(Elf64_Ehdr) || obj_load<unsigned>(file.data) != 0x464c457f)
+                    return false;
+                metadata |= bit;
+            }
             continue;
+        }
         if (used == 7 || name.size < 3 || name.data[name.size - 2] != '.' || name.data[name.size - 1] != 'o')
             return false;
         members[used++] = file;
     }
-    return used > prior;
+    // A native SRC5 constant has no code. Cargo imports its value from
+    // metadata and the consumer materializes it before this link.
+    return scalar ? used == prior && metadata == 3 : used > prior;
 }
 
 D bool obj_defines(const Object &o, const char *wanted) {
@@ -263,7 +272,14 @@ D bool select(Blob consumer, Blob lexerArchive, Blob unicodeArchive, Blob benchA
     Blob members[7];
     unsigned used = 0;
     if (!parse(consumer, out[0]) || !obj_archive(lexerArchive, members, used) ||
-        !obj_archive(unicodeArchive, members, used) || !obj_archive(benchArchive, members, used))
+        !obj_archive(unicodeArchive, members, used))
+        return false;
+#ifdef GPU_GRAPH_XID
+    constexpr bool scalar = true;
+#else
+    constexpr bool scalar = false;
+#endif
+    if (!obj_archive(benchArchive, members, used, scalar))
         return false;
     // The next output slot doubles as parsing scratch. Rescan until no new
     // strong import can pull in an earlier archive member.

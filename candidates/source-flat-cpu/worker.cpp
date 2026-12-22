@@ -269,12 +269,22 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
                               tokens);
         });
         constants::export_literal(words.data(), tokens, reply);
+#ifdef GPU_GRAPH_XID
+        if (reply[0] == 56) graph_store::keep(2, nullptr, reply+2, reply[0]);
+#endif
         return {reinterpret_cast<Object *>(reply), request, digest(reply + 2, reply[0])};
     }
+#ifdef GPU_GRAPH_XID
+    bool bundled = words[0] == bundle::Magic;
+#endif
     Compiler c{arena};
     c.ingest(words);
     auto frontend = ipc::now();
     auto *obj = c.run(flags, arena.resident);
+#ifdef GPU_GRAPH_XID
+    if (bundled && obj->size != 16)
+        graph_store::keep(1, &obj->header, &obj->header, obj->size);
+#endif
 #ifdef GPU_COMPILER_PIE
     if (job.enabled()) obj = linked::finish(arena, job, obj);
 #endif

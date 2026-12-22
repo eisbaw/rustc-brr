@@ -96,6 +96,9 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
         CUDA(cudaGetLastError());
         CUDA(cudaStreamSynchronize(stream));
         auto *obj = reinterpret_cast<Object *>(arena.reply);
+#ifdef GPU_GRAPH_XID
+        if (obj->size == 56) graph_store::keep(2, nullptr, &obj->header, obj->size);
+#endif
         return {obj, digest(words.data(), bytes), digest(&obj->header, obj->size)};
     }
     bool bundled = h.magic == bundle::Magic;
@@ -409,6 +412,10 @@ Result compile(Arena &arena, std::vector<U> &words, U flags, Wide nonce = 0) {
                 sizeof(s)+(summaries ? h.items*sizeof(Ins):0),
                 (unsigned long long)nonce, (unsigned long long)request);
     }
+#ifdef GPU_GRAPH_XID
+    if (bundled && obj->size != 16)
+        graph_store::keep(1, &output->header, &obj->header, obj->size);
+#endif
     Wide receipt[] = {request, digest(&obj->header, obj->size)};
     fprintf(stderr,
             "GPU whole cgus=%u items=%u ops=%u grid=%u threads=128 upload=%zu reserved=%zu "

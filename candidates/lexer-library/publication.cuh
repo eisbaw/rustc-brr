@@ -102,6 +102,11 @@ struct Export {
             U i=ELF64_R_SYM(t.reloc[j].r_info), at=t.reloc[j].r_offset/4+1;
             if (i!=53+j || at>=pos || text(&out)[at]!=0xaa0003e9) return false;
             text(&out)[at]=0x92400009; // Rust boolean from XID
+#ifdef GPU_GRAPH_XID
+            auto method=token::graphMethod(w.q,j);
+            if (!method) return false;
+            t.symbol[i].st_name=name(method);
+#else
             bool locked=false;
             for (U k=0;k<w.q.p[1];++k) {
                 auto p=w.q.p+11+k*5;
@@ -113,6 +118,7 @@ struct Export {
             else t.symbol[i].st_name=name(j ?
                 "_RNvNtNtCslALMaJf43wW_11unicode_xid6tables16derived_property12XID_Continue" :
                 "_RNvNtNtCslALMaJf43wW_11unicode_xid6tables16derived_property9XID_Start");
+#endif
         }
         return true;
     }
@@ -230,11 +236,13 @@ template<class Post> struct Scheduled : lexer_module::Schedule {
     Arena<Tables> scratch;
     explicit Scheduled(Work w): lexer_module::Schedule(w) {
         check(!*delivery.entry,"LPB1 requires an independently pinned dependency");
+#ifndef GPU_GRAPH_XID
         if (std::getenv("LEXER_LOCKED")) {
             delivery.low=1446412729u;
             delivery.high=696427209u;
             std::strcpy(delivery.svh,"Svh { hash: Fingerprint(11953953993916062301, 7046688648581841191) }");
         }
+#endif
     }
     static size_t extraBytes(Layout l) { return lexer_module::Schedule::extraBytes(l)+sizeof(Tables); }
     void execute(Work work,bool all,bool missing) {
