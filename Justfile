@@ -690,3 +690,8 @@ compiler-audit programs places replay:
 [positional-arguments]
 compiler-parallel programs:
     python3 -Bu candidates/compiler-parallel/run.py "$1"
+
+# Build eight Cargo targets against one shared lexer in a single CUDA context.
+[group('benchmarks')]
+compiler-workspace: whole-worker program-worker
+    python3 -Bu candidates/compiler-workspace/run.py

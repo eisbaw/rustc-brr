@@ -101,9 +101,9 @@ def submit(server, folder, cfg, row):
             return body
 
 
-def program_env(backend, server=None):
+def program_env(backend, server=None, *, selector="compiler"):
     return dict(
-        RUSTC_GPU_PROGRAM="compiler",
+        RUSTC_GPU_PROGRAM=selector,
         RUSTC_GPU_SOURCE_ABI=control.PIN[:9],
         RUSTC_GPU_BACKEND=str(backend),
         GPU_SSA_MASK="31",
@@ -112,12 +112,16 @@ def program_env(backend, server=None):
 
 
 class Program:
-    def __init__(self, stack, root, path, server):
+    def __init__(self, stack, root, path, server, *, selector="compiler"):
         self.log = path
         self.published = {}
         env = cargo.delivery.build_env(root / "unused")
         _, _, libs, driver, llvm = service["runtime_paths"](FORK)
-        env.update(program_env(resident.CLIENT if server else "llvm", server))
+        env.update(
+            program_env(
+                resident.CLIENT if server else "llvm", server, selector=selector
+            )
+        )
         env.update(
             LD_LIBRARY_PATH=":".join(
                 map(str, (libs, driver, llvm, env.get("LD_LIBRARY_PATH", "")))
