@@ -566,3 +566,8 @@ lexer-publication:
 [group('benchmarks')]
 lexer-derives:
     python3 -Bu candidates/lexer-derives/run.py
+
+# Compile the lexer's escape routines, closures and shebang handling together.
+[group('benchmarks')]
+lexer-callbacks:
+    python3 -Bu candidates/lexer-callbacks/run.py

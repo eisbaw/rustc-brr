@@ -139,7 +139,8 @@ def client(d, case, mode, dep):
     return row
 
 
-def compile_graph(root, d, mode, option="", error=0, repeats=1, *, bodies=BODIES):
+def compile_graph(root, d, mode, option="", error=0, repeats=1, *, bodies=BODIES,
+                  imports=IMPORTS, loan_file="/lib.rs"):
     tag = mode + option
     obj = d / (tag + ".o")
     path = d / "QIN5.qin"
@@ -153,7 +154,7 @@ def compile_graph(root, d, mode, option="", error=0, repeats=1, *, bodies=BODIES
         require(row["output_bytes"] == 0, row)
         if error == 499:
             q = Image(path)
-            start, = [a for a, _, f, _ in q.files if q.text(f).endswith("/lib.rs")]
+            start, = [a for a, _, f, _ in q.files if q.text(f).endswith(loan_file)]
             row["E0499"] = [v - start for v in q.nodes[row["at"]][3:5]]
         return row
     require(sorted(row["bodies"]) == bodies and row["output_bytes"] == obj.stat().st_size, row)
@@ -161,11 +162,11 @@ def compile_graph(root, d, mode, option="", error=0, repeats=1, *, bodies=BODIES
     symbols = (d / (tag + "-symbols.out")).read_text().splitlines()
     exports = [s.split()[-1] for s in symbols if " T " in s]
     require(len(set(exports)) == len(exports) == len(bodies)
-            and {s.split()[-1] for s in symbols if " U " in s} == IMPORTS, symbols)
+            and {s.split()[-1] for s in symbols if " U " in s} == imports, symbols)
     invoke(d, tag + "-reloc", ["readelf", "-rW", obj])
     calls = (d / (tag + "-reloc.out")).read_text().splitlines()
     require(sorted(line.split()[4] for line in calls if "R_AARCH64_CALL26" in line)
-            == sorted(IMPORTS), calls)
+            == sorted(imports), calls)
     row.update(sha=sha(obj.read_bytes()), symbols=symbols)
     if repeats > 1:
         cold = d / ("cold-" + tag + ".o")

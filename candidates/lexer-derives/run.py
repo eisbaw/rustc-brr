@@ -19,6 +19,7 @@ GENERATED = [129, 132, 144, 147, 223, 226, 229, 231, 233, 235, 261, 264, 267,
              269, 271, 273, 285, 288, 291, 294, 296]
 FUNCTIONS = sorted(set(GENERATED) - {231, 269})
 BODIES = sorted(itr.BODIES + FUNCTIONS)
+ESCAPES = [22, 23, 24, 26, 27, 28, 30, 31, 33, 35, 37, 38, 39, 40, 41, 42, 43, 45, 46, 47, 49, 50, 61]
 KERNELS = list(itr.tokens.KERNELS)
 KERNELS.insert(KERNELS.index("sizeBodies"), "verifyFixups")
 KERNELS.extend(["deriveBodies", "assembleDerives"])
@@ -41,7 +42,7 @@ def prepare(d, case, dep):
     return args, row
 
 
-def inventory(root, d, args):
+def inventory(root, d, args, *, extra_escape_exprs=0):
     # Diagnostic replay only. Compare the shared lowering used before
     # instruction selection with pristine THIR and two independent MIR dumps.
     lir = d / "typed.lir"
@@ -53,10 +54,12 @@ def inventory(root, d, args):
     write(d / "lowering.json", result)
     summary = result["summary"]
     require([summary[k] for k in ("lowered", "expressions", "calls", "issues", "built_differences",
-                                  "ElaborateDrops_differences")] == [74, 2190, 417, 0, 0, 0], summary)
+                                  "ElaborateDrops_differences")] ==
+            [74, 2190 + extra_escape_exprs, 417, 0, 0, 0], summary)
     details = {}
     for family, bodies, expected in (("derive", GENERATED, (21, 21, 527, 103)),
-                                     ("iterator", [9, *itr.BODIES], (30, 29, 1044, 192))):
+                                     ("iterator", [9, *itr.BODIES], (30, 29, 1044, 192)),
+                                     ("escape", ESCAPES, (23, 17, 619 + extra_escape_exprs, 122))):
         counts = len(bodies), len({b[2] for b in q.bodies if b[0] in bodies}), sum(
             n[0] in bodies and q.text(n[6]) == "Expr" for n in q.nodes), sum(
             len(refs[b]["calls"]) for b in bodies)
@@ -115,12 +118,12 @@ def execute(d, dep, renamed):
                 render=sha((d / "derived.out").read_bytes()))
 
 
-def main():
+def setup(candidate):
     info = control.preflight()
     info["candidate"] = control.verified_candidate(FORK, info["fork"])
-    root = Path(tempfile.mkdtemp(prefix="lexer-derives-", dir=control.ROOT / "runs"))
+    root = Path(tempfile.mkdtemp(prefix=candidate.name + "-", dir=control.ROOT / "runs"))
     print(root, flush=True)
-    info["workers"] = lower.compile_workers(root, HERE / "worker.cu")
+    info["workers"] = lower.compile_workers(root, candidate / "worker.cu")
     mir = root / "mir"
     invoke(root, "build-mir", ["/usr/local/cuda/bin/nvcc", "-ccbin", "/usr/bin/g++", "-arch=sm_121",
         "-O3", "-std=c++17", "-Xcompiler", "-fno-strict-aliasing", lower.HERE / "worker.cu", "-o", mir],
@@ -134,6 +137,11 @@ def main():
     os.sched_setaffinity(0, {6})
     info["cpu"] = sorted(os.sched_getaffinity(0))
     write(root / "identity.json", info)
+    return root, dep
+
+
+def main():
+    root, dep = setup(HERE)
     report = {}
     for case in ("original", "renamed", "removed"):
         d = root / case / "lexer"
