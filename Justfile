@@ -844,6 +844,12 @@ delivery-audit source lexer package:
 throughput-audit small medium large package artifacts inline:
     python3 -Bu candidates/throughput-audit/run.py "$1" "$2" "$3" "$4" "$5" "$6"
 
+# Reconcile native linker products, Cargo timings, runtime and cleanup switches.
+[group('benchmarks')]
+[positional-arguments]
+link-audit artifacts first repeat quality runtime linker fresh:
+    python3 -Bu candidates/throughput-audit/link.py "$1" "$2" "$3" "$4" "$5" "$6" "$7"
+
 # Check both raw-source executable schedules under CUDA memcheck and redirect a leaf call.
 [group('benchmarks')]
 executable-device-audit: whole-worker

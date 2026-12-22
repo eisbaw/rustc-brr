@@ -37,3 +37,36 @@ speedup or the program runtime confidence bound.
 The separate lexer experiment compares exact printed specialization keys
 from both clients and table membership from the metadata encoder logs.
 The row checks do not compare attribute values.
+
+## Native final link and cleanup policy
+
+Use the same shell and `unpack` function above. This replay needs only the
+following seven archives.
+
+```bash
+unpack D-89ae4f8a extra158
+unpack D-213faebd program-linked-d39a7xvi
+unpack D-4930dbd2 program-linked-5zri4t9g
+unpack D-d0a183d6 .
+unpack D-52b5500a .
+unpack D-d103d9e1 .
+unpack D-f5693a41 lexer-fresh-xcsokslc
+just link-audit "$dest/extra158" "$dest/program-linked-d39a7xvi" \
+    "$dest/program-linked-5zri4t9g" "$dest/program-hot-0xq5jfjk" \
+    "$dest/program-runtime-2hcwzr_9" "$dest/program-link-xldlm8f4" \
+    "$dest/lexer-fresh-xcsokslc"
+```
+
+The reader reconstructs the integrated link packets from the saved consumer
+request and the selected archives. Both Cargo trials include matched CPU
+workers, the prior static link and stock Rust. Cold timing starts at service
+launch for the native paths. The persistent comparison reuses services with
+fresh Cargo targets. Both end at Cargo exit. The shared runtime is a separate
+deployment dependency. The standalone link comparison instead uses GNU with
+the same shared runtime and includes teardown on cold native links.
+
+The runtime optimization screen uses a separate static link. It retains
+compile logs and sampled profiles. The reader checks the recorded hashes
+and timings for that screen. Only the integrated link and standalone link
+screens retain the timed executables for rehashing. The cleanup policy
+screen checks invalidation and rejection independently of performance.

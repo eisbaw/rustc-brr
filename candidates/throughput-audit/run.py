@@ -87,7 +87,7 @@ def product(artifacts, target):
     )
 
 
-def sample(folder, row, records, info, extra):
+def sample(folder, row, records, info, extra, *, pie=False):
 
     tag = folder.name
     check(row["tag"] == tag and read(folder / "sample.json") == row, tag)
@@ -127,6 +127,7 @@ def sample(folder, row, records, info, extra):
     env = cfg["program_env"]
     check(
         env["GPU_WHOLE_DIGEST"] == info["workers"][device]["sha256"]
+        and env.get("RUSTC_GPU_PIE") == ("1" if pie else None)
         and env["GPU_WHOLE_SERVER"] == cfg["worker"] == str(remote / "shared" / device)
         and (not cfg["program"] or env["GPU_SSA_MASK"] == "31"),
         "worker selection",
@@ -230,7 +231,7 @@ def sample(folder, row, records, info, extra):
         check(
             j["flags"] == 248
             and j["ok"] == 1
-            and j["magic"] == "37555047"
+            and j["magic"] == ("31454950" if pie else "37555047")
             and job["start_ns"] // 1000
             <= j["sent"]
             <= j["begin"]
@@ -269,6 +270,37 @@ def timing(row, launch):
     )
 
 
+def attempt_rows(obj):
+    if isinstance(obj, dict):
+        if "rebuilt" in obj:
+            yield obj
+        else:
+            for v in obj.values():
+                yield from attempt_rows(v)
+    if isinstance(obj, list):
+        for v in obj:
+            yield from attempt_rows(v)
+
+
+def build_clock(report, phase, mode, row):
+    tag = row["tag"]
+    launch = row["start_ns"]
+    if phase == "cold" and mode not in ("stock", "disabled"):
+        launch = report["sessions"][tag]["launch_ns"]
+        session = report["sessions"][tag]
+        (server,) = session["servers"].values()
+        check(
+            row["launch_ns"]
+            == launch
+            <= server["begin_us"] * 1000
+            <= server["ready_us"] * 1000
+            <= launch + session["startup_ns"]
+            <= row["start_ns"],
+            "launch",
+        )
+    timing(row, launch)
+
+
 def builds(report, extra):
     result = {}
     for phase in ("steady", "cold"):
@@ -284,21 +316,7 @@ def builds(report, extra):
                     and row["output"] == group["stock"]["output"],
                     "clean target",
                 )
-                launch = row["start_ns"]
-                if phase == "cold" and mode not in ("stock", "disabled"):
-                    launch = report["sessions"][tag]["launch_ns"]
-                    session = report["sessions"][tag]
-                    (server,) = session["servers"].values()
-                    check(
-                        row["launch_ns"]
-                        == launch
-                        <= server["begin_us"] * 1000
-                        <= server["ready_us"] * 1000
-                        <= launch + session["startup_ns"]
-                        <= row["start_ns"],
-                        "launch",
-                    )
-                timing(row, launch)
+                build_clock(report, phase, mode, row)
                 folder = extra / "targets" / tag / "release"
                 check(
                     digest(folder / "compiler") == row["binary"], "selected executable"
@@ -664,17 +682,6 @@ def real(root, extra):
         )
     )
     counts = Counter()
-
-    def attempt_rows(obj):
-        if isinstance(obj, dict):
-            if "rebuilt" in obj:
-                yield obj
-            else:
-                for v in obj.values():
-                    yield from attempt_rows(v)
-        if isinstance(obj, list):
-            for v in obj:
-                yield from attempt_rows(v)
 
     attempts = {q["tag"]: q for q in attempt_rows(r)}
     diagnostics = {
