@@ -8,7 +8,11 @@ struct TokenCheck : Check {
 
     MIR_HD void methodCall(U i) {
         U receiver=child(i,1), self=ty(receiver);
-        auto select=lookup(*this,i,self);
+        Selection select{};
+#ifdef GPU_LEXER_DATAFLOW
+        if (!decision(i,self,select))
+#endif
+            select=lookup(*this,i,self);
         if (!select.method) { fail(599,child(i,0)); return; }
         if (args(i).count!=1+select.arity || select.arity>2) { fail(61,i); return; }
         target(i).x[4]=select.crate;
@@ -212,6 +216,9 @@ struct TokenCheck : Check {
         set(i,env().fieldType(item,node(i).name,info[i].field));
     }
     MIR_HD void solve(Frame &frame) {
+#ifdef GPU_LEXER_DATAFLOW
+        if (solved(frame,frame.expected!=OpaqueIterator)) return;
+#endif
         U i=frame.site, expected=frame.expected, j=frame.step;
         auto a=args(i);
         U first=a.count ? child(i,0) : 0, second=a.count>1 ? child(i,1) : 0;

@@ -95,6 +95,9 @@ struct Builder : instances::Export {
 
     MIR_HD U edge(U pc) const {
         for (U j=0;pc && j<MaxPCs;++j) {
+#ifdef GPU_LEXER_DATAFLOW
+            if (pc>=w.m.slots) return None;
+#endif
             if (slots[pc].block) return slots[pc].block;
             const auto &x=w.m.code[pc];
             // let Some(v) = next() in a condition. Failure goes directly
@@ -110,13 +113,11 @@ struct Builder : instances::Export {
         return pc ? None : 0;
     }
 
-    // One writer per owner. The PC table is scratch only. After this pass
-    // references to places, arguments and successors are dense local indices.
-    MIR_HD void declare(U b) const {
+    // Parameters precede numbered temporaries on either schedule.
+    MIR_HD void declareArguments(U b) const {
         if (w.out->error) return;
         auto q=w.q;
         auto f=q.body(b);
-        auto &r=w.reach[b];
         auto &g=bodies[b];
         auto &row=rows[b];
         g.error=g.site=g.locals=g.blocks=g.header=g.strings=0;
@@ -138,6 +139,18 @@ struct Builder : instances::Export {
             slots[begin(site)].dst=g.add(Argument,site,param.type);
         }
         row.arguments=g.locals-1;
+    }
+
+    // One writer per owner. The PC table is scratch only. After this pass
+    // references to places, arguments and successors are dense local indices.
+    MIR_HD void declare(U b) const {
+        declareArguments(b);
+        auto &row=rows[b];
+        auto &g=bodies[b];
+        if (w.out->error || g.error || !row.kind || row.kind==instances::Scalar) return;
+        auto q=w.q;
+        auto f=q.body(b);
+        auto &r=w.reach[b];
         for (U j=0;j<r.count && !g.error;++j) {
             U pc=r.pcs[j];
             const auto &x=w.m.code[pc];
@@ -224,6 +237,13 @@ struct Builder : instances::Export {
         g.blocks+=extra;
         if (g.blocks>MaxPCs) { g.fail(431,f.item); return; }
 #endif
+        finishDeclaration(b);
+    }
+
+    MIR_HD void finishDeclaration(U b) const {
+        auto &row=rows[b];
+        auto &g=bodies[b];
+        auto f=w.q.body(b);
         row.entry=edge(w.m.fn[b].entry);
         if (!row.entry || row.entry>g.blocks) g.fail(410,f.item);
         Buffer header{nullptr,0,0};

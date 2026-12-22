@@ -734,6 +734,18 @@ lexer-cohort *args: whole-worker graph-resident-worker lexer-cohort-worker
     bash candidates/program-discovery/build.sh
     python3 -Bu candidates/lexer-cohort/run.py "$@"
 
+# Build the warp-parallel lexer and its matching IPC client.
+[group('compiler')]
+lexer-dataflow-worker:
+    bash candidates/lexer-dataflow/build.sh
+
+# Measure per-owner inference and MIR construction against serial CUDA and CPU.
+[group('benchmarks')]
+[positional-arguments]
+lexer-dataflow *args: whole-worker graph-resident-worker lexer-cohort-worker lexer-dataflow-worker
+    bash candidates/program-discovery/build.sh
+    python3 -Bu candidates/lexer-dataflow/run.py "$@"
+
 # Compare shared and independent lexer streams on eight fresh Cargo targets.
 [group('benchmarks')]
 graph-streams: whole-worker graph-resident-worker graph-streams-worker

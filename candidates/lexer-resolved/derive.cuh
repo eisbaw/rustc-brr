@@ -142,11 +142,20 @@ struct Method : Check {
     // and Formatter::method by the qualifier and its member name.
     MIR_HD const char *member(U path,U qualifier) {
         U tyNode=0, segment=0;
-        auto range=ownerRange(*this,b);
-        for (U j=range.base; j<range.base+range.size; ++j) {
-            if (node(j).parent!=path) continue;
-            if (kind(j,"Ty")) tyNode=j;
-            if (kind(j,"PathSegment")) segment=j;
+#ifdef GPU_LEXER_DATAFLOW
+        if (ready) {
+            auto index=(*ready)[path].path;
+            tyNode=index.qualifier;
+            segment=index.segment;
+        } else
+#endif
+        {
+            auto range=ownerRange(*this,b);
+            for (U j=range.base; j<range.base+range.size; ++j) {
+                if (node(j).parent!=path) continue;
+                if (kind(j,"Ty")) tyNode=j;
+                if (kind(j,"PathSegment")) segment=j;
+            }
         }
         if (!tyNode || !segment ||
             (qualifier==Format ? !corePath(tyNode,Formatter) : !selfPath(tyNode))) {
@@ -291,6 +300,9 @@ struct Method : Check {
     }
 
     MIR_HD void solve(Frame &frame) {
+#ifdef GPU_LEXER_DATAFLOW
+        if (solved(frame)) return;
+#endif
         U i=frame.site, expected=frame.expected, j=frame.step++;
         auto a=args(i);
         U first=a.count ? child(i,0) : 0;

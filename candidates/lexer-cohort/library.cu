@@ -19,6 +19,7 @@ extern "C" void retainGraphLexer(const void *, const void *, unsigned);
 #include "../lexer-wide/schedule.cuh"
 #include "storage.cuh"
 #include "trace.cuh"
+#include "../lexer-dataflow/facts.cuh"
 
 namespace cohort {
 struct Config {
@@ -147,6 +148,15 @@ int compile(const std::string &path, FILE *report, Tick nonce, int slot, int fd)
     auto start=Clock::now();
     static thread_local Storage storage;
     Request r(storage,slot,nonce,input);
+#ifdef GPU_LEXER_DATAFLOW
+    if (auto fault=std::getenv("GPU_LEXER_FLOW_FAULT")) {
+        const char *names[]={"swap","missing","duplicate","cycle","full","late"};
+        for (U j=0;j<dataflow::Late;++j)
+            if (!std::strcmp(names[j],fault)) r.job.extent=j+1;
+        check(r.job.extent,"unknown dataflow fault");
+        fprintf(stderr,"lexer_fault nonce=%llu name=%s\n",nonce,fault);
+    }
+#endif
     double setup=elapsed(start);
     start=Clock::now();
     queue.submit(r,config);
@@ -156,6 +166,7 @@ int compile(const std::string &path, FILE *report, Tick nonce, int slot, int fd)
     do { rc=poll(&peer,1,0); } while (rc<0 && errno==EINTR);
     check(rc==0,"lexer cohort client disconnected");
     check(o.count<=MaxBodies,"invalid cohort body count");
+    if (!o.error && std::getenv("GPU_LEXER_FACTS")) dumpFacts(r,path);
     if (!o.error) {
         check(o.size && o.size<=TextBytes,"invalid cohort output size");
         // This is the slot's own thread again, with its original graph lease.
@@ -171,7 +182,7 @@ int compile(const std::string &path, FILE *report, Tick nonce, int slot, int fd)
     fprintf(report,"{\"arena_bytes\":%zu,\"setup_us\":%.3f,\"upload_bytes\":%zu,"
             "\"output_bytes\":%u,\"terminal_bytes\":%zu,\"error\":%u,\"at\":%u,"
             "\"owner\":%u,\"words\":%u,\"bodies\":[",
-            r.arena,setup,r.upload,o.size,sizeof(o),o.error,o.at,o.owner,o.words);
+            r.arena,setup,r.upload,o.error ? 0u : o.size,sizeof(o),o.error,o.at,o.owner,o.words);
     for (U i=0;i<o.count;++i) fprintf(report,"%s%u",i ? "," : "",o.bodies[i]);
     fprintf(report,"],\"samples_us\":[%.3f],\"cohort\":{\"leader\":%llu,\"nonce\":%llu,"
             "\"slot\":%d,\"index\":%u,\"width\":%u,\"wait_us\":%.3f,\"capacity_bytes\":%zu,"

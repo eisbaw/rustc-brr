@@ -22,14 +22,23 @@ LEX = grids.LEX
 
 
 class Experiment(session.Indexed):
+    arms = modes
+    diagnostic_modes = ("gpu-slots", "gpu-grouped", "gpu-isolation")
+    geometry = staticmethod(grids.geometry)
+
     def __init__(self, args):
         self.args = args
-        super().__init__(True, False, args.pilot, modes=modes)
+        super().__init__(True, False, args.pilot, modes=self.arms)
 
     def tools(self):
         pins = super().tools()
-        path = variants.RUNS / "lexer-cohort"
-        version = self.g.worker.sha(f"lexer-cohort/{pins['native']}".encode())
+        self.pin_device(pins, HERE, {"slots": "slots", "grouped": "grouped"})
+        self.pin_controls(pins)
+        return pins
+
+    def pin_device(self, pins, directory, schedules, extra_flags=()):
+        path = variants.RUNS / directory.name
+        version = self.g.worker.sha(f"{directory.name}/{pins['native']}".encode())
         manifest = (path / "workers.sha256").read_text().splitlines()
         digest = self.g.p.wrapper.digest
         for exe in (path / "gpu", path / "client"):
@@ -39,11 +48,11 @@ class Experiment(session.Indexed):
                 exe,
             )
         original = pins["variants"]["gpu-indexed"]
-        for schedule in ("slots", "grouped"):
+        for key, schedule in schedules.items():
             settings = dict(
                 GPU_LEXER_SCHEDULE=schedule, GPU_LEXER_WAIT_US=str(self.args.wait_us)
             )
-            pins["variants"]["gpu-" + schedule] = dict(
+            pins["variants"]["gpu-" + key] = dict(
                 original,
                 version=version,
                 settings=settings,
@@ -52,21 +61,22 @@ class Experiment(session.Indexed):
                 client=str(path / "client"),
                 client_sha256=digest(path / "client"),
                 flags=original["flags"]
-                + ["GPU_LEXER_COHORT", "--default-stream per-thread"],
-                build_sha256=digest(HERE / "build.sh"),
+                + ["GPU_LEXER_COHORT", "--default-stream per-thread", *extra_flags],
+                build_sha256=digest(directory / "build.sh"),
             )
+
+    def pin_controls(self, pins):
         # Fault and edited-source controls need a peer in the same grid.
         # Pin their longer collection window independently of all timed arms.
         grouped = pins["variants"]["gpu-grouped"]
         pins["variants"]["gpu-isolation"] = dict(
             grouped, settings=dict(grouped["settings"], GPU_LEXER_WAIT_US="50000")
         )
-        return pins
 
     @contextmanager
     def worker(self, mode, label, width, trace=False, cancel=False):
         diagnostic = {}
-        if mode in ("gpu-slots", "gpu-grouped", "gpu-isolation") and (trace or cancel):
+        if mode in self.diagnostic_modes and (trace or cancel):
             diagnostic["GPU_LEXER_TRACE"] = "1"
             if cancel:
                 diagnostic["GPU_LEXER_CANCEL_TEST"] = "1"
@@ -102,8 +112,14 @@ class Experiment(session.Indexed):
             )
             if audit:
                 data["cargo_masks"] = masks
-        if mode in ("gpu-slots", "gpu-grouped"):
-            grids.bind(self.g, self.root, data, mode.split("-")[1])
+        if mode in self.diagnostic_modes:
+            grids.bind(
+                self.g,
+                self.root,
+                data,
+                mode.split("-")[1],
+                geometry_for=self.geometry if mode != "gpu-slots" else grids.geometry,
+            )
         return data
 
     def trace(self, width, mode):
@@ -126,9 +142,14 @@ class Experiment(session.Indexed):
         )
         return dict(sample=data, metrics=trace)
 
-    def screen(self, width, cold):
-        key = ("cold-" if cold else "warm-") + str(width)
+    def orders(self, width, cold):
         rng = random.Random(1760 + width + int(cold))
+        for _ in range(2 if self.args.pilot else 4):
+            yield rng.sample(self.arms, len(self.arms))
+
+    def screen(self, width, cold):
+        modes = self.arms
+        key = ("cold-" if cold else "warm-") + str(width)
         groups = self.report[key] = []
         steady = self.args.residency == "all" and not cold
         with ExitStack() as stack:
@@ -140,9 +161,9 @@ class Experiment(session.Indexed):
                 if steady
                 else {}
             )
-            for i in range(2 if self.args.pilot else 4):
+            for i, order in enumerate(self.orders(width, cold)):
                 group = {}
-                for m in rng.sample(modes, len(modes)):
+                for m in order:
                     label = f"{key}-{i}-{m}"
                     before = session.pressure()
                     with ExitStack() as one:
@@ -182,25 +203,38 @@ class Experiment(session.Indexed):
                 groups.append(group)
                 self.g.write(self.root / f"{key}-group-{i}.json", group)
 
+        self.summarize(key, groups[1:])
+
+    def summarize(self, key, groups):
+        modes = self.arms
+
         def wall(s):
             return s["through_cargo_ns"] / 1e6
 
         summary = self.report[key + "-summary"] = dict(
-            medians_ms={m: median(wall(h[m]) for h in groups[1:]) for m in modes},
+            medians_ms={m: median(wall(h[m]) for h in groups) for m in modes},
             paired_ms_vs_grouped={
-                m: median(wall(h[m]) - wall(h["gpu-grouped"]) for h in groups[1:])
+                m: median(wall(h[m]) - wall(h["gpu-grouped"]) for h in groups)
                 for m in modes
             },
             widths=[
                 [len(v) for v in group["gpu-grouped"]["lexer_grids"].values()]
-                for group in groups[1:]
+                for group in groups
             ],
         )
         print(key, summary, flush=True)
 
+    def controls(self):
+        import isolate
 
-def main():
-    cli = argparse.ArgumentParser(description=__doc__)
+        r = self.report
+        r["edited"] = isolate.libraries(self)
+        r["cancel"] = isolate.cancel(self, r["edited"])
+        isolate.runtime(self, r["edited"])
+
+
+def main(experiment=Experiment, description=__doc__):
+    cli = argparse.ArgumentParser(description=description)
     cli.add_argument(
         "--cpus",
         type=lambda s: set(map(int, s.split(","))),
@@ -222,7 +256,7 @@ def main():
             "choose eight available cores and a wait between 1 and 50000 microseconds"
         )
     os.sched_setaffinity(0, args.cpus)
-    exp = Experiment(args)
+    exp = experiment(args)
     g, r, root = exp.g, exp.report, exp.root
     r.update(
         widths=args.width,
@@ -241,14 +275,10 @@ def main():
         if not args.pilot:
             exp.screen(width, True)
         exp.screen(width, False)
-        for m in modes[2:]:
+        for m in exp.arms[2:]:
             r["traces"][f"{width}-{m}"] = exp.trace(width, m)
         g.write(root / f"width-{width}.json", r)
-    import isolate
-
-    r["edited"] = isolate.libraries(exp)
-    r["cancel"] = isolate.cancel(exp, r["edited"])
-    isolate.runtime(exp, r["edited"])
+    exp.controls()
     g.require(exp.tools() == r["tools"], "changed worker")
     g.write(root / "results.json", r)
     print(root / "results.json")

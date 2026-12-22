@@ -192,6 +192,9 @@ struct EscapeCheck : Check {
     }
 
     MIR_HD void solve(Frame &frame) {
+#ifdef GPU_LEXER_DATAFLOW
+        if (solved(frame)) return;
+#endif
         U i=frame.site, expected=frame.expected, j=frame.step++;
         auto a=args(i);
         U first=a.count ? child(i,0) : 0, second=a.count>1 ? child(i,1) : 0;

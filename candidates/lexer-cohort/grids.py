@@ -88,7 +88,7 @@ def geometry(packet):
     )
 
 
-def bind(g, root, sample, mode):
+def bind(g, root, sample, mode, *, geometry_for=geometry):
     groups = defaultdict(list)
     by_nonce = {}
     for row in sample["targets"]:
@@ -107,7 +107,7 @@ def bind(g, root, sample, mode):
         job.update(
             tag=row["tag"],
             issuer=int(event["tid"]),
-            expected=geometry((folder / "input.qin").read_bytes()),
+            expected=geometry_for((folder / "input.qin").read_bytes()),
         )
         by_nonce[key] = job
         groups[job["leader"]].append(job)

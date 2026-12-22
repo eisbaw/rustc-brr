@@ -72,6 +72,18 @@ def verify(g, srv, pin):
     env = Path(f"/proc/{srv.pid}/environ").read_bytes().split(b"\0")
     for key, value in pin.get("settings", {}).items():
         g.require(f"{key}={value}".encode() in env, ("wrong live setting", key))
+    for key in (
+        "GPU_LEXER_FACTS",
+        "GPU_LEXER_FLOW_FAULT",
+        "GPU_LEXER_TRACE",
+        "GPU_LEXER_CANCEL_TEST",
+    ):
+        expected = srv.settings.get(key)
+        actual = [item for item in env if item.startswith((key + "=").encode())]
+        g.require(
+            actual == ([] if expected is None else [f"{key}={expected}".encode()]),
+            ("diagnostic setting", key, actual),
+        )
     g.require(
         str(srv.executable) == pin["worker"]
         and srv.digest == pin["sha256"]

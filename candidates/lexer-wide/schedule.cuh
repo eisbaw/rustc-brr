@@ -2,12 +2,24 @@
 #include "../lexer-library/publication.cuh"
 #include "../iterator-quality/optimize.cuh"
 
+#ifdef GPU_LEXER_DATAFLOW
+#include "../lexer-dataflow/inference.cuh"
+#include "../lexer-dataflow/locals.cuh"
+#endif
+
 namespace batch {
 using Profile=lexer_resolved::Profile;
 using Compiler=lexer_module::Backend;
 #ifdef GPU_LEXER_COHORT
 constexpr U Width=4;
-struct Block { Tick start, end; U lanes, ordinal; Tick nonce; };
+struct Block {
+    Tick start, end;
+    U lanes, ordinal;
+    Tick nonce;
+#ifdef GPU_LEXER_DATAFLOW
+    dataflow::Workload work;
+#endif
+};
 #else
 constexpr U Width=8;
 struct Block { Tick start, end; U lanes; };
@@ -55,11 +67,16 @@ constexpr const char *names[]={
     "runtimeLocals","runtimeBlocks","runtimeLayout","runtimeEncode","runtimeSeal",
 #endif
 };
+#ifdef GPU_LEXER_DATAFLOW
+constexpr U OwnerLanes=dataflow::Warp;
+#else
+constexpr U OwnerLanes=1;
+#endif
 constexpr U widths[]={
-    Tile,Tile,1,1,1,1,1,Lanes,parallel::Threads,parallel::Warp,64,parallel::Threads,
+    Tile,Tile,1,1,OwnerLanes,OwnerLanes,1,Lanes,parallel::Threads,parallel::Warp,64,parallel::Threads,
     Tile,Tile,parallel::Threads,parallel::Threads,1,Lanes,1,1,32,
 #ifdef GPU_LEXER_COHORT
-    1,128,runtime_mir::LayoutLanes,128,32,
+    OwnerLanes,128,runtime_mir::LayoutLanes,128,32,
 #endif
 };
 static_assert(sizeof(names)/sizeof(*names)==Stages && sizeof(widths)/sizeof(*widths)==Stages);
@@ -101,6 +118,9 @@ __global__ void stage(const __grid_constant__ Grid grid,Block *trace) {
         __syncthreads();
     }
     bool active=false;
+#ifdef GPU_LEXER_DATAFLOW
+    dataflow::Workload work{};
+#endif
     U lanes=0;
     if constexpr (S==Mirror) {
         active=i<j.header.nodes;
@@ -115,11 +135,20 @@ __global__ void stage(const __grid_constant__ Grid grid,Block *trace) {
         j.state->sig[b]=Profile::signature(j.syntax(),b);
         active=true;
     } else if constexpr (S==Infer) {
+#ifdef GPU_LEXER_DATAFLOW
+        __shared__ dataflow::Inference scratch;
+        active=dataflow::solve(j.syntax(),b,scratch,j.extent,work,trace!=nullptr);
+#else
         Profile::infer(j.syntax(),b);
         active=w.q.body(b).root==w.q.body(b).def;
+#endif
     } else if constexpr (S==Adjust) {
+#ifdef GPU_LEXER_DATAFLOW
+        active=dataflow::publish(j.syntax(),b,work);
+#else
         infer::publish(j.syntax(),b);
         active=w.q.body(b).root==w.q.body(b).def;
+#endif
     } else if constexpr (S==Propagate) {
         infer::refusal(j.syntax(),b,j.refused);
         active=true;
@@ -182,8 +211,13 @@ __global__ void stage(const __grid_constant__ Grid grid,Block *trace) {
         active=true;
 #ifdef GPU_LEXER_COHORT
     } else if constexpr (S==Locals) {
+#ifdef GPU_LEXER_DATAFLOW
+        __shared__ U predecessors[native::MaxPCs+1];
+        active=dataflow::declare(j.runtime(),b,predecessors,j.extent,work,trace!=nullptr);
+#else
         j.runtime().declare(b);
         active=true;
+#endif
     } else if constexpr (S==Blocks) {
         j.runtime().blocks(b,lane,blockDim.x);
         active=true;
@@ -203,7 +237,11 @@ __global__ void stage(const __grid_constant__ Grid grid,Block *trace) {
         if constexpr (S==Lowering) __syncthreads();
         else lanes=__syncthreads_count(active);
 #ifdef GPU_LEXER_COHORT
+#ifdef GPU_LEXER_DATAFLOW
+        if (!lane) trace[b*gridDim.x+blockIdx.x]={start,now(),lanes,b,j.nonce,work};
+#else
         if (!lane) trace[b*gridDim.x+blockIdx.x]={start,now(),lanes,b,j.nonce};
+#endif
 #else
         if (!lane) trace[b*gridDim.x+blockIdx.x]={start,now(),lanes};
 #endif

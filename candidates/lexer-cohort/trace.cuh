@@ -41,6 +41,13 @@ struct Trace {
                     }
                     check(v.nonce==r.job.nonce && v.ordinal==b && v.start && v.start<=v.end,
                           "lexer trace wrong block owner");
+#ifdef GPU_LEXER_DATAFLOW
+                    if (s==Infer || s==Adjust || s==Locals)
+                        fprintf(stderr,"lexer_work nonce=%llu stage=%s owner=%u lanes=%u parallel=%u serial=%u "
+                                "serial_ns=%llu elapsed_ns=%llu\n",
+                                v.nonce,names[s],b,v.lanes,v.work.parallel,v.work.serial,
+                                v.work.serial_ns,v.end-v.start);
+#endif
                     ++seen;
                     first=std::min(first,v.start);
                     last=std::max(last,v.end);

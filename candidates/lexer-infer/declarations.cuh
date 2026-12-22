@@ -45,10 +45,16 @@ struct State {
     Tick failure[MaxBodies];
     Frame frames[MaxBodies][MaxDepth];
 };
+#ifdef GPU_LEXER_DATAFLOW
+struct Ready;
+#endif
 struct Syntax : Image {
     State *s;
     Info *info;
     Adjustment *pending;
+#ifdef GPU_LEXER_DATAFLOW
+    Ready *ready=nullptr;
+#endif
 
     MIR_HD const U *arguments() const { return p+l.body+7*l.bodies; }
     MIR_HD const U *suffix() const { return p+l.strings+(p[7]+3)/4; }

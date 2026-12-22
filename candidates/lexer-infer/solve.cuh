@@ -1,5 +1,8 @@
 #pragma once
 #include "methods.cuh"
+#ifdef GPU_LEXER_DATAFLOW
+#include "../lexer-dataflow/ready.cuh"
+#endif
 
 namespace infer {
 // Each HIR owner has a separate inference context, including its closures.
@@ -67,6 +70,29 @@ struct Check : Syntax {
         if (ty(i)==TNever) adjust(i,1,0,t);
         else fail(308,i);
     }
+#ifdef GPU_LEXER_DATAFLOW
+    // Ordered effects (captures, interning, coercions and diagnostics) stay
+    // with the owner. Commit independent solutions only at the demand site.
+    MIR_HD bool solved(const Frame &frame,bool allow=true) {
+        if (frame.step || !ready) return false;
+        ++ready->progress;
+        if (!allow) return false;
+        U i=frame.site;
+        auto &answer=(*ready)[i];
+        if (!answer.type) return false;
+        ++ready->leaves;
+        set(i,answer.type);
+        expect(i,frame.expected);
+        --depth;
+        return true;
+    }
+    MIR_HD bool decision(U i,U self,Selection &chosen) {
+        if (!ready || !self || (*ready)[i].receiver!=self) return false;
+        chosen=(*ready)[i].selected;
+        ++ready->methods;
+        return true;
+    }
+#endif
     MIR_HD void bind(U i,U t) {
         if (node(i).aux!=i || (args(i).a!=1 && args(i).a!=2) || args(i).count) {
             fail(95,i); return;
@@ -139,7 +165,11 @@ struct Check : Syntax {
     }
     MIR_HD void selectMethod(U i) {
         auto receiver=child(i,1);
-        auto found=resolve(*this,i,ty(receiver));
+        Selection found{};
+#ifdef GPU_LEXER_DATAFLOW
+        if (!decision(i,ty(receiver),found))
+#endif
+            found=resolve(*this,i,ty(receiver));
         if (!found.method) { fail(599,child(i,0)); return; }
         if (args(i).count!=1+found.arity || found.arity>2) { fail(61,child(i,0)); return; }
         target(i).x[4]=found.crate;

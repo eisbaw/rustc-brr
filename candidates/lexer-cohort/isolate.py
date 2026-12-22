@@ -20,7 +20,7 @@ from graph_control import FRAME
 def import_client(g, root, row, source):
     deps = root / "targets" / row["tag"] / "release/deps"
     (lib,) = deps.glob("librustc_lexer-*.rlib")
-    exe = root / "attempts" / row["tag"] / "marker-client"
+    exe = root / "attempts" / row["tag"] / (source.stem + "-client")
     subprocess.run(
         [
             g.c.RUSTC,
@@ -38,7 +38,7 @@ def import_client(g, root, row, source):
     return g.c.output(exe)
 
 
-def libraries(exp):
+def libraries(exp, *, variants=None, candidate="gpu-grouped"):
     g, r, root = exp.g, exp.report, exp.root
     source = root / "marker.rs"
     source.write_text("""fn main() {
@@ -56,10 +56,12 @@ def libraries(exp):
             g, private / "src/lib.rs", r"'\u{2029}'", "'\\u{%x}'" % (0x2100 + i)
         )
         cases.append((home, cfg))
+    if variants is None:
+        variants = {"gpu-grouped": "gpu-isolation"}
     controls = {}
-    for mode in ("stock", "gpu-indexed", "gpu-slots", "gpu-grouped"):
+    for mode in ("stock", "gpu-indexed", "gpu-slots", candidate):
         result = controls[mode] = []
-        variant = "gpu-isolation" if mode == "gpu-grouped" else mode
+        variant = variants.get(mode, mode)
         with exp.worker(variant, "edited-" + mode, 8) as srv, ExitStack() as stack:
             items = []
             for i, (work, cfg) in enumerate(cases):
@@ -95,14 +97,20 @@ def libraries(exp):
         if mode != "stock":
             for key in ("source_sha256", "object", "packet"):
                 g.require(len({t["lexer"][key] for t in result}) == 8, key)
-        if mode in ("gpu-slots", "gpu-grouped"):
+        if mode in ("gpu-slots", candidate):
             sample = dict(targets=result)
-            grids.bind(g, root, sample, mode.split("-")[1])
+            grids.bind(
+                g,
+                root,
+                sample,
+                "slots" if mode == "gpu-slots" else "grouped",
+                geometry_for=grids.geometry if mode == "gpu-slots" else exp.geometry,
+            )
             controls[mode + "-grids"] = sample["lexer_grids"]
     g.require(
-        max(map(len, controls["gpu-grouped-grids"].values())) > 1, "no grouped edits"
+        max(map(len, controls[candidate + "-grids"].values())) > 1, "no grouped edits"
     )
-    controls["bad_sibling"] = bad_sibling(exp, cases, controls["gpu-grouped"])
+    controls["bad_sibling"] = bad_sibling(exp, cases, controls[candidate])
     return controls
 
 
@@ -173,11 +181,11 @@ def bad_sibling(exp, cases, good):
     return result
 
 
-def runtime(exp, edited):
+def runtime(exp, edited, candidate="gpu-grouped"):
     import probes
 
     g, r, root = exp.g, exp.report, exp.root
-    r["loader"] = g.providers(root, r, edited["gpu-grouped"][0])
+    r["loader"] = g.providers(root, r, edited[candidate][0])
     cleanup = shutil.copytree(root / "project", root / "cleanup")
     edits.replace(
         g,
@@ -185,7 +193,7 @@ def runtime(exp, edited):
         "let value =",
         probes.CLEANUP + "\nlet value =",
     )
-    with exp.worker("gpu-grouped", "cleanup-grouped", 1) as srv:
+    with exp.worker(candidate, "cleanup-grouped", 1) as srv:
         r["cleanup"] = [
             g.build(
                 root,
