@@ -23,4 +23,11 @@ for file in build.json rust; do
     fi
     test "$dest" -ef "$cache/control/$file"
 done
-LEXER_CACHE="$cache" python3 -Bu candidates/lexer-replay/run.py
+export LEXER_CACHE="$cache"
+case "${1:-lexer}" in
+    lexer) python3 -Bu candidates/lexer-replay/run.py ;;
+    compiler)
+        just whole-worker program-worker
+        python3 -Bu candidates/compiler-replay/run.py --clean ;;
+    *) exit 2 ;;
+esac

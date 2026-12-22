@@ -101,23 +101,23 @@ def submit(server, folder, cfg, row):
             return body
 
 
-def program_env(backend):
+def program_env(backend, server=None):
     return dict(
         RUSTC_GPU_PROGRAM="compiler",
         RUSTC_GPU_SOURCE_ABI=control.PIN[:9],
         RUSTC_GPU_BACKEND=str(backend),
         GPU_SSA_MASK="31",
+        **(server.env if server else {}),
     )
 
 
 class Program:
     def __init__(self, stack, root, path, server):
         self.log = path
+        self.published = {}
         env = cargo.delivery.build_env(root / "unused")
         _, _, libs, driver, llvm = service["runtime_paths"](FORK)
-        env.update(program_env(resident.CLIENT if server else "llvm"))
-        if server:
-            env.update(server.env)
+        env.update(program_env(resident.CLIENT if server else "llvm", server))
         env.update(
             LD_LIBRARY_PATH=":".join(
                 map(str, (libs, driver, llvm, env.get("LD_LIBRARY_PATH", "")))
@@ -130,7 +130,19 @@ class Program:
             Path(a.split("=", 1)[1]) for a in args if a.startswith("rustc_lexer=")
         ]
         digest = wrapper.digest(archive)
-        require(digest == read(folder / "receipt.json")["archive"], "stale dependency")
+        proof = folder / "receipt.json"
+        if proof.exists():
+            receipt = read(proof)
+            require(
+                "published_ns" in receipt and digest == receipt["archive"],
+                "stale dependency",
+            )
+            self.published[archive] = digest
+        else:
+            require(
+                digest == cfg.get("prior_archive") == self.published.get(archive),
+                "stale dependency",
+            )
         ticket = secrets.token_hex(16)
         words = [ticket, cwd, str(FORK), *args, "--sysroot", str(control.SYSROOT)]
         require(all("\n" not in w and "\0" not in w for w in words), args)
@@ -195,12 +207,15 @@ def session(root, report, label, variants, trace=False):
         def library(folder, cfg, row):
             return submit(servers[Path(cfg["worker"]).name], folder, cfg, row)
 
+        stats["consumers"] = []
+
         def compiler(folder, cwd, args, cfg, begin):
             key = (
                 Path(cfg["worker"]).name
                 if cfg["program"] == "native"
                 else cfg["program"]
             )
+            stats["consumers"].append(dict(folder=folder.name, key=key, begin_ns=begin))
             return programs[key].compile(folder, cwd, args, cfg, begin)
 
         driver = stack.enter_context(
@@ -213,6 +228,7 @@ def session(root, report, label, variants, trace=False):
                 policies=policies,
                 submit=library,
                 consumer=compiler,
+                worker_envs={d: srv.env for d, srv in servers.items()},
             )
         )
         stats.update(
@@ -234,14 +250,20 @@ def session(root, report, label, variants, trace=False):
                 continue
             receipt = read(d / "receipt.json")
             require(receipt["ticket"] == call["ticket"], d)
-            expected.append(("library", receipt["library_nonce"]))
-            if cfg.get("program") == "native" and (d / "program.json").exists():
-                (nonce,) = re.findall(
-                    r"^GPU resident nonce=(\d+)", (d / "program.err").read_text(), re.M
-                )
-                expected.append(("request", int(nonce)))
+            expected.append((receipt["begin_ns"], "library", receipt["library_nonce"]))
+        for call in stats["consumers"]:
+            if call["key"] != device:
+                continue
+            d = root / "attempts" / call["folder"]
+            if not (d / "program.json").exists():
+                continue
+            (nonce,) = re.findall(
+                r"^GPU resident nonce=(\d+)", (d / "program.err").read_text(), re.M
+            )
+            expected.append((call["begin_ns"], "request", int(nonce)))
         require(
-            events == expected and len({n for k, n in events}) == len(events),
+            events == [(k, n) for _, k, n in sorted(expected)]
+            and len({n for k, n in events}) == len(events),
             (events, expected),
         )
 
@@ -263,6 +285,11 @@ def attempt(
                 "GPU in CPU worker",
             )
         options.update(driver=driver, program=program)
+        options["program_env"] = dict(server.env)
+        if program:
+            options["program_env"].update(
+                program_env(resident.CLIENT if program == "native" else "llvm")
+            )
         mode = policy + "-" + device
     else:
         mode = spec

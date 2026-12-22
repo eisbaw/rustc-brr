@@ -90,14 +90,15 @@ def dispatch(row, stderr, physical, dirty, cached):
     return current
 
 
-def quality(binary):
+def quality(binary, *, bias=0):
     # Amplify scanner work. Check the original frozen case separately in graph.inspect.
     args, expected = corpus.cases()[PACKAGE]
     text = (args[0] + " ") * 2048
     times = []
     for _ in range(6):
         start = time.monotonic_ns()
-        corpus.check_output(binary, [text], 1 + (expected - 1) * 2048)
+        # A leaf edit adds its bias once to the complete sum.
+        corpus.check_output(binary, [text], 1 + (expected - 1) * 2048 + bias)
         times.append(time.monotonic_ns() - start)
     return dict(binary_bytes=binary.stat().st_size, text_bytes=int(control.output("size", binary)
                 .splitlines()[1].split()[0]), runtime_ns=times, runtime_median_ns=median(times[1:]))

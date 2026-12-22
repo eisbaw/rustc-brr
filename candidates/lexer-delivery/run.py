@@ -51,7 +51,7 @@ def setup(root):
 
 def build_env(target):
     env = {k: v for k, v in corpus.build_env(target).items()
-           if not k.startswith(("RUSTC", "GPU_", "TOKEN_", "LEXER_", "DELIVERY_"))}
+           if not k.startswith(("RUSTC", "GPU_", "TOKEN_", "LEXER_", "LPB_", "DELIVERY_"))}
     return dict(env, RUSTC=str(STOCK))
 
 

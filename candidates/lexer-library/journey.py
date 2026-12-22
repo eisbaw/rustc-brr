@@ -44,6 +44,11 @@ def build(root, cargo, cfg, mode, tag, *, target=None, shared=None, changed=None
                    LPB_FORK=str(FORK), LPB_WORKER=str(worker), LPB_ATTEMPT=str(d),
                    RUSTC_GPU_LIBRARY=policy)
         if "driver" in cfg:
+            # Cargo compares the consumer's rustc env-dep entries at every build.
+            # The persistent compiler runs outside Cargo's process tree.
+            if "program_env" in cfg:
+                env.update(cfg["program_env"])
+                require(env["GPU_WHOLE_SERVER"] == env.pop("LPB_WORKER"), mode)
             env.update(ITERATOR_SOCKET=cfg["driver"], DELIVERY_ATTEMPT=str(d),
                        RUSTC_WRAPPER=str(root/"client"), LPB_WRAPPER=str(root/"client"))
     start = clock()
@@ -80,7 +85,7 @@ def build(root, cargo, cfg, mode, tag, *, target=None, shared=None, changed=None
     if fault:
         require(not list((exe.parent/"deps").glob("librustc_lexer-*")) and not exe.exists(), d)
     if not error:
-        cargo.check_binary(d,exe,row,0,edited,False,measure)
+        cargo.check_binary(d,exe,row,cfg.get("bias",0),edited,False,measure)
         if traps:
             args,_ = cargo.corpus.cases()["compiler"]
             row["traps"] = [cargo.require_trap(exe,d/("trap-"+s),s,args=args)

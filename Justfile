@@ -661,6 +661,11 @@ program-worker:
 compiler-program: whole-worker program-worker
     python3 -Bu candidates/compiler-program/run.py
 
+# Restore a clean GX10 checkout and check native Cargo builds and edits.
+[group('benchmarks')]
+compiler-replay:
+    bash candidates/lexer-replay/restore.sh compiler
+
 # Compare native places, loan identities and reachable events with pristine MIR.
 [group('benchmarks')]
 lexer-places:
