@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - codex
 created_date: '2026-12-22T15:57:00Z'
-updated_date: '2026-12-22T21:23:00Z'
+updated_date: '2026-12-22T21:34:00Z'
 labels:
   - research
   - wave21
@@ -56,4 +56,6 @@ H-ddc1de7a / E-ac1a8905 and H-47725e57 / E-96d855ee. Raw source now reaches 55 o
 7fc18fa3 H-afdf7135 E-9f5490ef. Original tokenize and its anonymous owner now compiled in one CUDA graph. Warm GPU 1678.266 us vs same CPU 490.161 us, 57/74 owners, verified indirect entry, capture and advancement, fresh stop branch and both renamed bindings, transitive rejection. Missing 17 owners in unescape, complete original semantics and full cross-crate publication still open.
 
 9b8cc7a5 H-55debebe E-2afe3ad9. 60/74 emitted after porting unescape::scan_escape, its captured error and unescape_char_or_byte. Independent inventories for both source versions match all 74 owner paths/kinds/spans and 46 declarations. 358 exact comparisons of scalar or error and tail per valid case. Both source edits reach native output, signed calls and linked code verified. Warm GPU 1681.689 us vs CPU 518.112 us. First missing owner unescape::unescape_char. 14 missing overall, plus general semantics and ABI. Keep AC1 open.
+
+3d34f9ac H-10653d32 E-05110bb9. 65/74 owners with public character and byte results. Linked 26 flow symbols and checked 74 public comparisons per version, including error offsets on original and distinct edits. Warm CPU 513.785 us, GPU 1866.209 us. Remaining nine owners cover generic callbacks, cooked and raw strings and whitespace skipping. Still missing broader IR, ABI and generated-definition parity. AC1 open.
 <!-- SECTION:NOTES:END -->
