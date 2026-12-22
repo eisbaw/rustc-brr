@@ -1174,3 +1174,35 @@ native compiler experiments.
   owners, and keep successful variants independently runnable. Verify
   claims of removed host work with provider and session counts. Retain
   the original import, cleanup, source edit and quality gates.
+
+### Can a wider GPU compiler boundary change the build time?
+
+Run `just graph-bulk-audit` from the Nix shell to reproduce E-4c7817c5
+and E-f67b6029 offline. The warm GPU pipeline spent 10.17 of 142.09 ms
+inside worker requests at one target. At eight targets the corresponding
+intervals covered 34.87 of 195.20 ms. Removing that work and keeping
+dispatch gaps and host costs fixed leaves an estimated 131.97 and
+184.18 ms respectively. Overlapping worker requests can run off the
+critical path. Recompute the dependency schedule after any change to
+that boundary. Keep measured time and modeled savings separate.
+
+* **Prove where the work ran.** Trace original files through projection,
+  inferred types, MIR, machine code, metadata and link. Compare the
+  same representation on CPU and CUDA. Audit actual host sessions, opens,
+  request bytes, device writes and imported answers. Change a previously
+  unseen declaration and its caller. Reject a stale dependency, duplicate
+  request and crossed publication while a valid sibling still completes.
+* **Distinguish elapsed time from utilization.** Record complete kernel
+  intervals and queue depth for distinct Cargo graphs. Verify which
+  lanes or blocks actually processed compiler data. Keep hardware
+  counters separate. E-b2220c3e records denied counter access on GX10.
+  Preserve the diagnostic when unavailable and label occupancy unknown.
+  Exclude instrumented runs from wall comparisons.
+* **Test the explanation.** Shorten a measured host stage or move it
+  into the resident compiler. Charge replacement work, serialization,
+  communication and startup. Repeat ordinary discovery and identical
+  discovery caching on both processors. Freeze candidates and inputs
+  before timing. Use one excluded group followed by four shuffled
+  comparisons in reversal pairs at one and eight targets. Show all
+  differences, executable quality and unsupported packages. Keep the
+  PRD confirmation rules for any proposed win.
