@@ -28,7 +28,7 @@ def types(folder, lines):
     cpu = (folder / "cpu.out").read_text()
     raw = re.findall(r"^type (\d+) (\d+) (\d+)$", lines, re.M)
     check(raw == re.findall(r"^type (\d+) (\d+) (\d+)$", cpu, re.M), "CPU/GPU inferred types")
-    if folder.name in ("overlap", "mismatch", "explicit"):
+    if folder.name in ("overlap", "mismatch", "explicit") or folder.name.startswith("move_"):
         return {}
     thir = (folder / "thir.out").read_text()
     stock, adjustments = {}, set()
@@ -50,12 +50,27 @@ def types(folder, lines):
                 owners_compared=len({o for o, _ in shared}))
 
 
-def borrow(folder, lines):
+def conflict(folder, lines, code, error):
     json_errors = [json.loads(row) for row in (folder / "pristine.err").read_text().splitlines()]
-    conflict, = [e for e in json_errors if (e.get("code") or {}).get("code") == "E0499"]
-    primary, = [s for s in conflict["spans"] if s["is_primary"]]
-    where = f"lo={primary['byte_start']} hi={primary['byte_end']}"
-    check("error=9 " in lines and where in lines, f"borrow disagreement {where}, {lines}")
+    primary, = [s for e in json_errors if (e.get("code") or {}).get("code") == code
+                for s in e["spans"] if s["is_primary"]]
+    stock = primary["byte_start"], primary["byte_end"]
+    actual, = [row for row in lines.splitlines() if f" error={error} " in row]
+    worker = tuple(map(int, re.search(r"lo=(\d+) hi=(\d+)$", actual).groups()))
+    source = folder.parent / f"{folder.name}.rs"
+    if folder.name == "move_both":
+        # Both uses are independently invalid (see move_before_then/else).
+        # Stock diagnoses the else arm, the worker stops on the then arm.
+        calls = [m.span(1) for m in re.finditer(rb"take\((x)\)", source.read_bytes())]
+        check([worker, stock] == calls, f"unexpected branch spans {worker}, {stock}")
+    elif folder.name == "move_capture":
+        # No capture transfer model. Reject the unsupported read inside the closure.
+        data = source.read_bytes()
+        check(worker[0] == data.index(b"match x") + len(b"match ") and
+              stock[0] == data.index(b"take(x)") + len(b"take("), f"capture spans {worker}, {stock}")
+    else:
+        check(worker == stock, f"{code} disagreement {stock}, {actual}")
+    return dict(stock_error=code, stock_span=stock, worker_span=worker)
 
 
 def substitutions(folder, lines):
@@ -76,7 +91,9 @@ def inspect(folder, *, check_types=True):
     stats = types(folder, lines) if check_types else {}
     stats.update(bodies=len(rows), errors=dict(reasons))
     if folder.name == "overlap":
-        borrow(folder, lines)
+        stats.update(conflict(folder, lines, "E0499", 9))
+    elif folder.name.startswith("move_"):
+        stats.update(conflict(folder, lines, "E0382", 12 if folder.name == "move_capture" else 13))
     elif folder.name == "explicit":
         check("error=17 " in lines and "substitution " not in lines, "ignored explicit generic argument")
     elif folder.name == "mismatch":

@@ -93,7 +93,11 @@ optional pinned upstream ABI switch off.
    hashes and dependency-local definition indices across sysroots. These
    are host-inferred types transported through the worker. The stock
    consumer also repeats the resolved screen's scalar, Mode and Unicode
-   checks across 1,112,064 Unicode scalar values.
+   checks across 1,112,064 Unicode scalar values. It runs the shared
+   [enum transfer tests](../resident-analysis/README.md#scope-of-verification).
+   The executable pass tracks moves per binding independently of the
+   liveness comparison. It assumes non-Copy enums without destructors
+   and rejects enum captures.
 
 ## GX10 observations
 

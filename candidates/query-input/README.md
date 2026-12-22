@@ -59,10 +59,21 @@ build-specific crate suffixes, upstream dependency definition indices
 and owner fingerprints. Dependency paths, all local indices, body syntax
 and printed spans remain in this comparison. The runner independently
 decodes the wire tables and compares owner ranges, intra-owner parents,
-body roots including constants, closure parents, generic definitions
+body roots, closure and anonymous constant parents, generic definitions
 and argument edges. It also checks local byte positions and hygiene
 contexts for stock records with matching directly named HIR IDs and
 spans. The full tree comparison covers additional synthetic syntax.
+
+The diagnostic inventory reads the stock HIR lifetime syntax. Implicit
+path lifetimes use tag 5, while both explicit `'_` and named lifetimes
+use tag 1. It reconstructs nested definition parents from stock paths.
+For unicode_xid, the development compiler reads the same input rmeta
+with `-Zls=root`. Its stable crate ID and 128-bit hash must agree with
+the wire record. The two compiler sysroots have different metadata.
+Outside timing, the runner changes a constant parent, an implicit lifetime
+tag, a stable ID bit and a hash reference in separate copies. Each must
+fail its own check. The `rejections` entries in `result.json` identify
+the changed words and diagnostics.
 
 The harness triggers a forbidden host type-check, swaps crate identities
 and removes a root before publication. Each invocation must fail with its

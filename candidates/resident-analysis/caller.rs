@@ -10,6 +10,9 @@ unsafe extern "Rust" {
     safe fn in_single_quotes(mode: u8) -> bool;
     safe fn in_double_quotes(mode: u8) -> bool;
     safe fn is_bytes(mode: u8) -> bool;
+    safe fn consume(state: u8) -> bool;
+    safe fn exclusive(state: u8, flag: bool) -> bool;
+    safe fn inspect(state: u8) -> bool;
     safe fn window(x: u32) -> bool;
     safe fn bias(x: u64) -> u64;
     safe fn mix(x: u32, y: u32) -> u32;
@@ -20,6 +23,21 @@ unsafe extern "Rust" {
 }
 
 fn main() {
+    for tag in 0..2 {
+        #[cfg(stock)]
+        use transfers::{consume, exclusive, inspect, State};
+        #[cfg(stock)]
+        let new = || if tag == 0 { State::A } else { State::B };
+        #[cfg(device)]
+        let new = || tag;
+        println!(
+            "transfer {tag} {} {} {} {}",
+            consume(new()),
+            exclusive(new(), false),
+            exclusive(new(), true),
+            inspect(new())
+        );
+    }
     #[cfg(stock)]
     let modes: [fn() -> mode::Mode; 4] = [
         || mode::Mode::Char,

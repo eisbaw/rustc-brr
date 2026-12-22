@@ -133,13 +133,18 @@ struct Result {
     Fact substitutions[MaxBindings];
 };
 struct Binding {
-    U pat, slot, moved;
+    U pat, slot;
 };
+static_assert(MaxBindings <= 64);
 struct Compiler {
     Image q;
     Result &out;
     Binding *bindings;
     U bound, active_root, template_def, actual, in_closure;
+    // Bits index the binding stack, not instruction slots. Inlined callees
+    // and let bindings acquire fresh ownership even when sharing a slot.
+    uint64_t moved = 0;
+    HD static uint64_t bit(U index) { return uint64_t{1} << index; }
 
     HD U fail(Error code, U node) {
         if (!out.error) {
@@ -217,7 +222,8 @@ struct Compiler {
             fail(Pattern, pat);
             return;
         }
-        bindings[bound++] = {pat, slot, 0};
+        moved &= ~bit(bound);
+        bindings[bound++] = {pat, slot};
     }
     HD U literal(U i, U expected) {
         auto s = q.syntax(i);
@@ -263,7 +269,7 @@ struct Compiler {
         return expect(i, slot, Unique);
     }
 
-    HD U expr(U i, U expected, U depth);
+    HD U expr(U i, U expected, U depth, bool discriminant = false);
     HD U call(U i, U expected, U depth);
     HD U function(U index, U *args, U argc, U depth, U site);
 
@@ -272,9 +278,9 @@ struct Compiler {
     HD void drops(U i) {
         for (U j = bound; j > 0; --j) {
             auto &local = bindings[j - 1];
-            if (ty(local.slot) == Param && !local.moved) {
+            if (ty(local.slot) == Param && !(moved & bit(j - 1))) {
                 emit(i, Drop, Unit, local.slot);
-                local.moved = 1;
+                moved |= bit(j - 1);
             }
         }
     }
@@ -282,6 +288,7 @@ struct Compiler {
         expect(i, cond, Bool);
         U fork = emit(i, JumpFalse, Unit, cond);
         U before = bound;
+        uint64_t incoming = moved;
         U a = expr(yes, expected, depth + 1);
         if (ty(a) == Unique || ty(a) == Closure)
             return fail(Lifetime, yes);
@@ -291,12 +298,13 @@ struct Compiler {
         U join = emit(i, Join, ty(a), a);
         U end = emit(i, Jump, Unit);
         out.mir[fork].b = out.count + 1;
-        for (U j = 0; j < bound; ++j)
-            if (ty(bindings[j].slot) == Param)
-                bindings[j].moved = 0;
+        uint64_t after_yes = moved;
+        moved = incoming;
         U b = expr(no, ty(a), depth + 1);
         if (ty(b) == Param)
             drops(no);
+        // A later read requires an initialized binding on both paths.
+        moved |= after_yes;
         bound = before;
         emit(i, Join, ty(b), b, join);
         out.mir[end].b = out.count + 1;
@@ -399,15 +407,16 @@ HD U Compiler::call(U i, U expected, U depth) {
         return function(target, args, count - 1, depth, i);
     }
     if (fn.target == 2) {
-        auto &closure = bindings[binding(e[0])];
+        U index = binding(e[0]);
+        auto &closure = bindings[index];
         U id = closure.slot;
-        if (ty(id) != Closure || closure.moved)
+        if (ty(id) != Closure || (moved & bit(index)))
             return fail(Call, i);
         U decl = out.mir[id].node;
         auto params = q.edges(decl);
         if (q.syntax(decl).count != count)
             return fail(Call, i);
-        closure.moved = 1;
+        moved |= bit(index);
         U base = bound;
         for (U j = 1; j < count; ++j) {
             if (ty(args[j - 1]) > U64)
@@ -447,7 +456,7 @@ HD U Compiler::call(U i, U expected, U depth) {
     return result;
 }
 
-HD U Compiler::expr(U i, U expected, U depth) {
+HD U Compiler::expr(U i, U expected, U depth, bool discriminant) {
     if (out.error)
         return 0;
     if (depth > MaxDepth)
@@ -484,18 +493,25 @@ HD U Compiler::expr(U i, U expected, U depth) {
         if (ty(slot) == Unique || ty(slot) == Closure)
             return fail(Lifetime, i);
         for (U j = before; j < bound; ++j)
-            if (ty(bindings[j].slot) == Closure && !bindings[j].moved)
+            if (ty(bindings[j].slot) == Closure && !(moved & bit(j)))
                 return fail(Family, i);
         bound = before;
     } else if ((q.op(i, "Block") || q.op(i, "DropTemps")) && s.count == 1) {
         slot = expr(e[0], expected, depth + 1);
     } else if (q.op(i, "Path")) {
-        auto &local = bindings[binding(i)];
+        U index = binding(i);
+        auto &local = bindings[index];
         U t = ty(local.slot);
         if (t == Unique || t == Closure || (in_closure && q.syntax(local.pat).tag == 2))
             return fail(Lifetime, i);
-        if (t == Param && local.moved++)
-            return fail(Move, i);
+        if (t == Param || t >= EnumBase) {
+            if (in_closure)
+                return fail(Family, i);
+            if (moved & bit(index))
+                return fail(Move, i);
+            if (!discriminant)
+                moved |= bit(index);
+        }
         slot = emit(i, Read, t, local.slot);
     } else if (q.op(i, "Lit")) {
         slot = literal(i, expected);
@@ -535,7 +551,9 @@ HD U Compiler::expr(U i, U expected, U depth) {
             return fail(Type, i);
         slot = emit(i, op, op >= Eq ? U(Bool) : t, a, b);
     } else if (q.op(i, "Match") && s.count == 3) {
-        U value = expr(e[0], Unknown, depth + 1);
+        // Supported patterns only inspect the tag of a direct place.
+        // Computing a scrutinee (e.g. a call) still consumes its operands.
+        U value = expr(e[0], Unknown, depth + 1, true);
         auto a = q.edges(e[1]), b = q.edges(e[2]);
         if (q.syntax(e[1]).count != 2 || q.syntax(e[2]).count != 2)
             return fail(Pattern, i);

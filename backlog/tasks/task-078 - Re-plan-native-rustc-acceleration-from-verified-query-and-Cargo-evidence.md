@@ -1,10 +1,11 @@
 ---
 id: TASK-078
 title: Re-plan native rustc acceleration from verified query and Cargo evidence
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-21T20:55:00Z'
-updated_date: '2026-12-21T23:59:00Z'
+updated_date: '2026-12-22T00:10:00Z'
 labels:
   - wave5
   - research
@@ -26,6 +27,12 @@ Planning only. Re-invoke phase2-backlog-snowball with PRD.md, TESTING.md, Hyp re
 - [ ] #1 Update TESTING.md, assess registered hypotheses with linked evidence, and create reviewed dependency-ordered tasks with explicit test oracles, journeys and end hardening. Include a self-describing re-plan task unless scope is firm. Keep execution separate.
 <!-- AC:END -->
 
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Use phase2-backlog-snowball as directed. Refresh the native test protocol from the failed lexer journey, successful scaling traces, live services and current guards. Create and review one wave of concrete prerequisites then return to execution separately.
+<!-- SECTION:PLAN:END -->
+
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
@@ -40,4 +47,6 @@ H-48df2795 supported by E-6b46fdf7. Three fresh paired traces. Even with all eli
 E-e2b89060-4a62-409c-aa1c-6505fbf82137 Nsight replay of failed Cargo journey. Six kernels per submission with no intermediate round trips. Combined graph construction and solver account for 80.31% of typed and 55.96% of resolved kernel time. Attribute those components separately on successful inputs before optimizing the solver.
 
 E-568ab012, H-7c28ff7b falsified on GX10. Successful QIN compilation of 192 functions spends 97.32% of resolved and 96.33% of typed GPU kernel time in single-thread layout. Warm totals 5.73 ms resolved and 5.90 ms typed vs 1.07 and 0.31 ms single CPU worker. Address the whole validation and object publication pipeline with parallel planning, duplicate checks, symbol/relocation order, scans and disjoint emission. Retain the old serial control, include imports, same-name rejection and the failed whole-lexer cases. Real performance evidence needs successful stock consumption. E-5d5fbda1 live scheduler supported the directional compact-over-streams test only, lost vs serial. Generic had no grouping, so do not assume ready crates arrive together.
+
+After TASK-077, hyp check passed 740 records. All 67 hypotheses assessed with evidence and none awaiting review. 50 supported within stated scope, 13 falsified, three weakened, paused JIT inconclusive. All 147 local data records verified for size and SHA. No further WebAssembly work.
 <!-- SECTION:NOTES:END -->

@@ -19,6 +19,27 @@ invoke, require = query.invoke, query.require
 STOCK, DEV = query.control.RUSTC, query.DEV
 FLAGS = ["--edition=2018", "-O", "-Ccodegen-units=1", "-Cpanic=abort",
          "-Cembed-bitcode=no", "--cap-lints=allow"]
+SHARED_OBJECTS = ("whitespace", "mode", "identifier", "scalar", "transfers")
+
+
+def invalid_moves(root):
+    """Keep the original E0382 witness and probe each branch independently."""
+    examples = {
+        "move_twice": "pub fn consume(x: State)->bool { let a=x; let b=x; match b { State::A => true, State::B=>false } }",
+        "move_then": "fn f(x: State, flag: bool)->bool { let a=if flag { take(x) } else { false }; take(x) }",
+        "move_else": "fn f(x: State, flag: bool)->bool { let a=if flag { false } else { take(x) }; take(x) }",
+        "move_before_then": "fn f(x: State, flag: bool)->bool { let a=x; if flag { take(x) } else { true } }",
+        "move_before_else": "fn f(x: State, flag: bool)->bool { let a=x; if flag { true } else { take(x) } }",
+        "move_both": "fn f(x: State, flag: bool)->bool { let a=x; if flag { take(x) } else { take(x) } }",
+        "move_match": "fn f(x: State)->bool { let a=take(x); match x { State::A => true, State::B=>false } }",
+        "move_capture": ("fn f(x: State)->bool { let check=move || match x { State::A => true, State::B=>false };"
+                         " let a=check(); take(x) }"),
+    }
+    for name, body in examples.items():
+        path = root / f"{name}.rs"
+        helper = " fn take(x: State)->bool { true }" if "take(" in body else ""
+        path.write_text("enum State { A, B } " + body + helper)
+        yield name, path
 
 
 def external(folder):
@@ -94,7 +115,8 @@ def inputs(root, *, typed=False, additional=()):
                          ("identifier", identifier),
                          ("scalar", HERE / "scalar.rs"), ("overlap", HERE / "overlap.rs"),
                          ("mismatch", wrong), ("explicit", HERE / "explicit.rs"),
-                         ("generic", HERE.parent / "query-input/generic.rs"), *additional]:
+                         ("generic", HERE.parent / "query-input/generic.rs"),
+                         ("transfers", HERE / "transfers.rs"), *invalid_moves(root), *additional]:
         folder = root / name
         folder.mkdir()
         common = [*FLAGS, "--crate-name", name, "--crate-type=rlib", source]
@@ -115,6 +137,8 @@ def inputs(root, *, typed=False, additional=()):
                    RUSTC_GPU_QUERY_INPUT=fault, RUSTC_GPU_QUERY_SYNTAX="1", RUSTC_GPU_QUERY_FAULT="host")
             require(not fault.exists() and not forbidden.exists(), "tripwire output")
         expected = {"overlap": "E0499", "mismatch": "E0308", "explicit": "E0308"}.get(name)
+        if name.startswith("move_"):
+            expected = "E0382"
         _, control = invoke(folder, "pristine", [*stock, "-o", folder / f"lib{name}.rlib",
                             "--error-format=json"], fail=expected)
         if invalid:
@@ -161,7 +185,7 @@ def measure(folder, cmd, success, *, typed=False):
 def consumer(root):
     for mode in ["stock", "device"]:
         libs = []
-        for name in ("whitespace", "mode", "identifier", "scalar"):
+        for name in SHARED_OBJECTS:
             if mode == "stock":
                 libs.extend(["--extern", f"{name}={root/name}/lib{name}.rlib"])
             else:
@@ -188,7 +212,7 @@ if __name__ == "__main__":
     report = {}
     for name, dev in inputs(root):
         folder = root / name
-        success = name in ("whitespace", "mode", "identifier", "scalar")
+        success = name in SHARED_OBJECTS
         cold = measure(folder, dev, success)
         if name == "identifier":
             check_imports(folder, dev)

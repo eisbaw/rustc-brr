@@ -29,7 +29,20 @@ The [resolved](candidates/resident-analysis/README.md) and
 [typed](candidates/typed-analysis/README.md) paths attempt native analysis
 before rustc builds local MIR. Only the typed path takes host type-check
 results. Both can emit native objects for reduced programs. Both still
-reject the full lexer before producing a Rust library.
+reject the full lexer before producing a Rust library. The
+[Cargo edit experiment](candidates/analysis-journey/README.md) records
+the failed builds and verifies the absence of partial artifacts.
+
+On the [rejected lexer](hyp/evidence/E-e2b89060-4a62-409c-aa1c-6505fbf82137.md),
+graph construction and solving took 80% of typed kernel time. On a
+[successful 192-function input](hyp/evidence/E-568ab012-f577-47d4-af18-9c93c4d5f451.md),
+serial ELF layout took 96–97% of kernel time. Both paths used one upload
+and no intermediate CPU callbacks. During lowering,
+[all 192 function intervals overlapped](hyp/evidence/E-e7609a94-ec4d-4e05-bc7b-53de3c549f0e.md)
+for about 70 µs. Only one lane per block performed that work. The
+resolved GPU compiler took 5.73 ms from upload through publication,
+versus 1.07 ms for the same algorithm on one CPU thread. These timings
+exclude rustc input preparation and GPU startup.
 
 The [five-package release repeat](hyp/evidence/E-61bdd16b-8353-49d2-adea-d5881286d856.md)
 used the existing source and optimized MIR paths. On GX10 it measured
@@ -55,6 +68,12 @@ kept GPU7 on `itertools` and used LLVM for the executable. That build
 took 649 ms versus 652 ms for matched LLVM, with execution near stock.
 Each screen used two fresh targets per setting after warmup. These
 results provide little evidence for a GPU-specific build improvement.
+
+The [register allocation experiment](candidates/native-quality/README.md)
+reduced inner loop time by about 23% on this package. In a separate
+[matched release comparison](hyp/evidence/E-d264774d-0a36-4a5f-a9f3-199b3862f087.md)
+the revised executable still took 14.65× as long to run as stock.
+Median clean build time changed from 664.5 to 663.5 ms.
 
 The [rustc query profiler](candidates/query-schedule/README.md) measures
 how much build time is available to accelerate. In a recorded schedule,
@@ -92,8 +111,24 @@ four frontend threads reduced the median clean generic build from 983 to
 800 ms on the CPU fork. With the same four-thread frontend and ranking
 policy on both schedules, the matched CPU backend took 757 ms end to end
 and the GPU took 766 ms. Each estimate uses only two fresh targets and
-excludes worker startup. The forced-batch kernels above have yet to run
-in the live Cargo scheduler.
+excludes worker startup.
+
+The [live stage service](candidates/stage-service/README.md) grouped
+up to five independent crates in a single grid. Across three
+[clean builds per policy](hyp/evidence/E-5d5fbda1-eb21-4de5-b86c-e5a6767f23c6.md),
+compact grids took a median 793 ms, immediate streams 810 ms and
+serial dispatch 789 ms. The two GPU submissions on the `generic`
+dependency chain never overlapped. This screen gives no reason to
+delay isolated requests by default.
+
+[Starting CUDA alongside Cargo](candidates/early-context/README.md)
+saved a paired median 280 ms on `generic` and 86 ms on `compiler`
+against starting at the first request. The [experiment](hyp/evidence/E-00e2dcd7-da10-4324-9a37-a0dc16015db4.md)
+included execution and shutdown. On `generic` the first request also
+arrived earlier, so the 280 ms includes other timing differences.
+Across six sessions of three clean builds sharing a context, median
+time per build was 1,142 ms on `generic` and 349 ms on `compiler`,
+including startup and shutdown.
 
 ## What the speedups measure
 

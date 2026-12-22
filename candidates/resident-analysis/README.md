@@ -110,6 +110,23 @@ The `generic.rs` window fixture remains unsupported. A separate invalid
 `select::<u64>` call with u32 arguments ensures the implementation rejects
 explicit generic path arguments before inferring substitutions.
 
+Both analysis recipes exercise the same ownership checks. The worker
+treats fieldless enums as non-Copy. A by-value argument or binding moves
+its input. Direct variant and wildcard tests inspect the discriminant
+of an initialized binding. Both arms start with the state after the
+condition, and a move in either arm prevents a later read. The stock
+and device callers run [transfers.rs](transfers.rs) for both tags and
+branch choices using the same tag adapter convention as Mode.
+
+The negative cases in [run.py](run.py) compare E0382 with worker
+error 13 and require no object. Each arm of a use after a prior move
+is checked alone. With both uses present, stock points to the second
+arm and the worker stops at the first. The runner records and checks
+both spans. Enum reads in closures are conservatively unsupported
+(error 12). The capture case tests that rejection against a later
+stock E0382. This subset has no general capture analysis, Copy trait
+selection, enum destructors or projected moves.
+
 The compiler models a restricted subset of Rust. It uses its own typed
 instructions and control edges, with no serialization into rustc's THIR
 or MIR formats. It does not implement full trait solving, lifetime

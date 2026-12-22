@@ -1,11 +1,11 @@
 ---
 id: TASK-077
 title: Harden native analysis, ABI and concurrent metadata publication
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-21T20:55:00Z'
-updated_date: '2026-12-22T00:02:00Z'
+updated_date: '2026-12-22T00:10:00Z'
 labels:
   - wave5
   - research
@@ -28,8 +28,8 @@ Review the leading native compiler design and any deferred findings from TASK-05
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Check the most consequential failure at each new boundary with one focused mutation. Include hidden host work, stale early publication and invalid native results. Fix demonstrated failures and preserve residual risks.
-- [ ] #2 Audit documented commands, source ownership and timing claims. Update technical limits and link unresolved issues to evidence. Keep hardening out of other candidate screens.
+- [x] #1 Check the most consequential failure at each new boundary with one focused mutation. Include hidden host work, stale early publication and invalid native results. Fix demonstrated failures and preserve residual risks.
+- [x] #2 Audit documented commands, source ownership and timing claims. Update technical limits and link unresolved issues to evidence. Keep hardening out of other candidate screens.
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -58,4 +58,12 @@ E-712ce9ca fixed SRC1 code 13 on daebd531d and verified same cycle rejected befo
 H-b28ccfdb and pretest E-062eaf52. GX10 projection77-bnqmrty7 admitted an independently changed constant parent, elided lifetime tag and unicode_xid stable ID and hash (four changes in isolation). Read Lifetime syntax from upstream HIR, anon-const parent from definition paths, plus external identity and hash from dev rustc -Zls=root on the actual input rmeta. Validate in the diagnostic inventory. Keep harness-only comparisons out of the measured path.
 
 GX10 E-2fbe348e. Stale SRC2 submission with fresh checksums rejected before metadata and linking in both modes. Actual stock caller links to new export and fails against old archive. Concurrent clients agreed on request and reply, stock program printed 9 then 13. Original cross-mode byte identity check failed on crate hash. Confirmed pristine rustc itself emits different crate hashes across these distinct --emit modes. Compared against serial publication with matched mode. No QIN2/3 metadata implementation yet.
+
+GX10 E-80cd4057 fixes and rechecks the E-12124500 E0382 defect. Isolated move primary spans match. Two bad arms report first versus second and captures conservatively fail. No general Copy selection, drop glue or projected moves. E-a36da26c rejects all E-062eaf52 mutations against upstream HIR and actual dev rmeta. E-0ba70964 catches an external method collision. Rechecked provider traps and full input refusals, explicit generic mismatch, direct loans and all classifier values. E-2fbe348e covers host-encoded early metadata only. Verified README commands and updated scope and timing including E-e7609a94. Native analysis ABI still internal and trusted. No broad release claim. Architecture and QA GO.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Fixed binding ownership and the diagnostic HIR projection guards. Both native and matched CPU schedules suppress invalid object publication. Recorded remaining unsupported semantics and actual measured boundaries.
+<!-- SECTION:FINAL_SUMMARY:END -->

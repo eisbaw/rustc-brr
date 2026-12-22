@@ -66,7 +66,7 @@ def cursor(root):
 
 def compare(folder, cmd):
     name = folder.name
-    success = name in ("whitespace", "mode", "identifier", "scalar", "views", "alternate", "branch")
+    success = name in base.SHARED_OBJECTS or name in ("views", "alternate", "branch")
     cold = base.measure(folder, cmd, success, typed=True)
     stats = inspect_cfg(folder, oracle, query.normalized)
     stats.update(oracle.inspect(folder, check_types=False))
