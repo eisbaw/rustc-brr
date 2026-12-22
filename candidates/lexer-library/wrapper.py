@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import time
@@ -49,11 +50,17 @@ def run(folder, row, tag, command, extra):
     return p
 
 
+def export_env(config):
+    if config.get("original_mir"):
+        return dict(RUSTC_GPU_INTERN="1", RUSTC_GPU_EXPORT="1")
+    return {}
+
+
 def publication(config, obj, qin, record):
     return dict(RUSTC_GPU_LIBRARY=config["policy"], RUSTC_GPU_SOURCE_RLIB="rustc_lexer",
                 RUSTC_GPU_REQUIRE_SOURCE_RLIB="1", RUSTC_GPU_SOURCE_ABI=config["pin"],
                 RUSTC_GPU_BACKEND=str(obj), RUSTC_GPU_ITERATOR_INPUT=str(qin),
-                RUSTC_GPU_ITERATOR=str(record))
+                RUSTC_GPU_ITERATOR=str(record), **export_env(config))
 
 
 def projection(cfg, qin):
@@ -130,7 +137,19 @@ def deliver(folder, cfg, args, row, *, execute=run, submit=None):
     native, = [name for name in listing if name.endswith(".resident_gpu.rcgu.o")]
     row["members"] = listing
     member = subprocess.check_output(["ar", "p", lib, native])
-    check(member == obj.read_bytes() and member.startswith(b"\x7fELF") and
+    packet = obj.read_bytes()
+    if cfg.get("original_mir"):
+        # The fork validates the complete sealed packet, then archives only its ELF prefix.
+        end, magic = struct.unpack_from("<I4s", packet, len(packet)-8)
+        check(magic == b"LRM1" and end == len(member) and end < len(packet)-136,
+              "invalid LRM1 export extent")
+        check(b"GPU LRM1 admitted=35 scalar=9 allocations=53 " in result.stderr and
+              b"phases=Initial,PostCleanup,Optimized required=0 promotions=0 " in result.stderr and
+              b"GPU LRM1 native_only=[22, 26, 40, 45, 49, 61, 62, 67, 68]" in result.stderr,
+              "missing original runtime MIR publication")
+        row.update(elf_bytes=end, elf=hashlib.sha256(member).hexdigest())
+        packet = packet[:end]
+    check(member == packet and member.startswith(b"\x7fELF") and
           record.read_text() == stamp(src) and row["packet"] == digest(qin), "crossed publication")
     row.update(archive=digest(lib), metadata=digest(meta), object=digest(obj))
     deps.write_bytes(deps.read_bytes().replace(os.fsencode(stage), os.fsencode(dest)))

@@ -9,7 +9,7 @@ import subprocess
 import time
 
 from inputs import FORK, STOCK, invoke, require, sha, write
-from wrapper import digest
+from wrapper import digest, export_env
 
 HERE = Path(__file__).resolve().parent
 MODES = ("stock", "disabled", "resolved-cpu", "resolved-gpu", "typed-cpu", "typed-gpu")
@@ -42,7 +42,7 @@ def build(root, cargo, cfg, mode, tag, *, target=None, shared=None, changed=None
         write(d/"config.json",config)
         env.update(RUSTC_WRAPPER=str(HERE/"wrapper.py"), LPB_WRAPPER=str(HERE/"wrapper.py"),
                    LPB_FORK=str(FORK), LPB_WORKER=str(worker), LPB_ATTEMPT=str(d),
-                   RUSTC_GPU_LIBRARY=policy)
+                   RUSTC_GPU_LIBRARY=policy, **export_env(cfg))
         if "driver" in cfg:
             # Cargo compares the consumer's rustc env-dep entries at every build.
             # The persistent compiler runs outside Cargo's process tree.
@@ -82,14 +82,23 @@ def build(root, cargo, cfg, mode, tag, *, target=None, shared=None, changed=None
             row["worker_ns"] = receipt["finished_ns"]-receipt["accepted_ns"]
             row["ready_to_consumer_ns"] = sent["compiler"]-receipt["published_ns"]
     exe = target/"release/compiler"
+    if native and cfg.get("original_mir") and not fault:
+        archive, = (exe.parent/"deps").glob("librustc_lexer-*.rlib")
+        row["import"] = dict(archive=digest(archive), metadata=digest(archive.with_suffix(".rmeta")))
+        if "compiler" in sent:
+            args = json.loads((d/"compiler.dispatch").read_text())["command"]
+            require([a for a in args if a.startswith("rustc_lexer=")] == [f"rustc_lexer={archive}"], tag)
+        if "receipt" in row:
+            require(all(row["receipt"][k] == v for k,v in row["import"].items()), tag)
     if fault:
         require(not list((exe.parent/"deps").glob("librustc_lexer-*")) and not exe.exists(), d)
     if not error:
         cargo.check_binary(d,exe,row,cfg.get("bias",0),edited,False,measure)
         if traps:
             args,_ = cargo.corpus.cases()["compiler"]
-            row["traps"] = [cargo.require_trap(exe,d/("trap-"+s),s,args=args)
-                            for s in ("gpu_rust_63","gpu_rust_65","gpu_rust_229","gpu_advance_token")]
+            entries = (("gpu_rust_62", "gpu_advance_token") if cfg.get("original_mir") else
+                       ("gpu_rust_63","gpu_rust_65","gpu_rust_229","gpu_advance_token"))
+            row["traps"] = [cargo.require_trap(exe,d/("trap-"+s),s,args=args) for s in entries]
             cargo.escape(d,exe.parent/"deps")
     write(d/"sample.json",row)
     print(tag, built, round(row["elapsed_ns"]/1e6,2), "ms", flush=True)

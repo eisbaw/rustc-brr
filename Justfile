@@ -757,6 +757,11 @@ lexer-exports:
 lexer-original-instances run:
     python3 -Bu candidates/lexer-instances/original.py "$1"
 
+# Build the frozen compiler package using original GPU lexer metadata in a clean GX10 clone.
+[group('benchmarks')]
+lexer-original-cargo:
+    bash candidates/lexer-replay/restore.sh original
+
 # Check both raw-source executable schedules under CUDA memcheck and redirect a leaf call.
 [group('benchmarks')]
 executable-device-audit: whole-worker
