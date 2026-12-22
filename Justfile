@@ -1057,3 +1057,19 @@ executable-audit cargo scan discovery:
 [positional-arguments]
 resident-generics stock:
     python3 -Bu candidates/resident-generics/run.py "$1"
+
+# Compare concurrent subtree parsing with one parser per original Rust owner on GX10.
+[group('compiler')]
+lexer-source-split-worker:
+    mkdir -p runs/lexer-source-split
+    g++ -x c++ -std=c++17 -O3 -Wall -Wextra -Werror candidates/lexer-source-split/worker.cu -o runs/lexer-source-split/cpu
+    PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-source-split/worker.cu -o runs/lexer-source-split/gpu
+    mkdir -p runs/lexer-source-arms
+    g++ -DARM_SCHEDULE -x c++ -std=c++17 -O3 -Wall -Wextra -Werror candidates/lexer-source-split/worker.cu -o runs/lexer-source-arms/cpu
+    PATH=/usr/local/cuda/bin:/usr/bin:/bin nvcc -DARM_SCHEDULE -ccbin /usr/bin/g++ -std=c++17 -O3 -arch=sm_121 -lineinfo candidates/lexer-source-split/worker.cu -o runs/lexer-source-arms/gpu
+
+# Retain the prepared TASK-185 run on GX10 as the independent stock-checked control.
+[group('benchmarks')]
+[positional-arguments]
+lexer-source-split reference: lexer-source-graph-worker lexer-source-split-worker
+    python3 -Bu candidates/lexer-source-split/experiment.py "$1"

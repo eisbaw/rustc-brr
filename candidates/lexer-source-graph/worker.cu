@@ -159,4 +159,6 @@ struct Pipeline : Driver {
 #endif
 };
 } // namespace graph
+#ifndef GRAPH_LIBRARY
 int main(int argc, char **argv) { return runSource<graph::Pipeline, graph::Response>(argc, argv); }
+#endif
