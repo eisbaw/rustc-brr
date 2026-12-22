@@ -1052,6 +1052,11 @@ lexer-fused-publish:
 lexer-interleaved:
     timeout 240s python3 -Bu candidates/lexer-warp-publish/interleave.py
 
+# Read the frozen fused archives and compare full stock specialization keys on GX10.
+[group('benchmarks')]
+lexer-fused-imports:
+    timeout 240s python3 -Bu candidates/lexer-fused-publish/imports.py
+
 # Test atomic publication and recovery for a completed lexer-publish run.
 [group('benchmarks')]
 [positional-arguments]
@@ -1399,3 +1404,13 @@ graph-ident-worker: lexer-runtime-worker
 [group('benchmarks')]
 graph-ident: graph-ident-worker
     timeout 600s python3 -Bu candidates/graph-ident/experiment.py
+
+# Test mapped transfers across independent builds with identical compiler objects.
+[group('benchmarks')]
+graph-mapped-worker: graph-ident-worker
+    mkdir -p runs/graph-mapped
+    make -j2 -f candidates/graph-mapped/Makefile
+
+[group('benchmarks')]
+graph-mapped: graph-mapped-worker
+    timeout 600s python3 -Bu candidates/graph-mapped/experiment.py

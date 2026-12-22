@@ -76,6 +76,9 @@ void check(cudaError_t result) {
 __global__ void link_program(const Request *input, const Exports *api, Product *out) {
     finish(*input, *api, *out);
 }
+#ifdef GRAPH_MAPPED
+#include "../graph-mapped/transfer.cuh"
+#endif
 struct Slot {
     Compiler *compiler = create();
     Request *host, *device;
@@ -86,9 +89,18 @@ struct Slot {
     cudaEvent_t fork, join;
     cudaGraphExec_t executable{};
     Word shapes[3]{};
+#ifdef GRAPH_MAPPED
+    Request *source;
+    Product *destination;
+#endif
     Slot() {
+#ifdef GRAPH_MAPPED
+        map_buffer(&host, &source);
+        map_buffer(&result, &destination);
+#else
         check(cudaMallocHost(&host, sizeof(Request)));
         check(cudaMallocHost(&result, sizeof(Product)));
+#endif
         check(cudaMalloc(&device, sizeof(Request)));
         check(cudaMalloc(&output, sizeof(Product)));
         check(cudaMalloc(&api, sizeof(Exports)));
@@ -104,7 +116,11 @@ struct Slot {
                 check(cudaGraphExecDestroy(executable));
             std::memcpy(shapes, shape, sizeof(shape));
             check(cudaStreamBeginCapture(main, cudaStreamCaptureModeThreadLocal));
+#ifdef GRAPH_MAPPED
+            ingest<<<blocks<Request>, Lanes, 0, main>>>(source, device);
+#else
             check(cudaMemcpyAsync(device, host, sizeof(Request), cudaMemcpyHostToDevice, main));
+#endif
             check(cudaMemsetAsync(output, 0, sizeof(Product), main));
             check(cudaEventRecord(fork, main));
             check(cudaStreamWaitEvent(side, fork));
@@ -114,7 +130,12 @@ struct Slot {
             check(cudaStreamWaitEvent(main, join));
             link_program<<<1, 1, 0, main>>>(device, api, output);
             check(cudaGetLastError());
+#ifdef GRAPH_MAPPED
+            deliver<<<blocks<Product>, Lanes, 0, main>>>(output, destination);
+            check(cudaGetLastError());
+#else
             check(cudaMemcpyAsync(result, output, sizeof(Product), cudaMemcpyDeviceToHost, main));
+#endif
             cudaGraph_t graph;
             check(cudaStreamEndCapture(main, &graph));
             check(cudaGraphInstantiate(&executable, graph, 0));

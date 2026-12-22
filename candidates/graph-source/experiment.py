@@ -193,7 +193,7 @@ def overlap(rows):
     return dict(peak=peak, union_ns=union, overlap_ns=shared)
 
 
-def profile(where, width, rounds):
+def profile(where, width, rounds, *, mapped=False):
     with sqlite3.connect(where / "trace.sqlite") as db:
         db.row_factory = sqlite3.Row
 
@@ -209,23 +209,45 @@ def profile(where, width, rounds):
             "KERNEL",
             "(select value from StringIds where id=demangledName) name,gridX,blockX",
         )
-        copies = events("MEMCPY", "copyKind,bytes")
+        # Nsight omits empty activity tables for a kernel-only graph.
+        has_copies = db.execute(
+            "select 1 from sqlite_master where name='CUPTI_ACTIVITY_KIND_MEMCPY'"
+        ).fetchone()
+        copies = events("MEMCPY", "copyKind,bytes") if has_copies else []
         clears = events("MEMSET", "bytes")
     write(where / "timeline.json", dict(kernels=kernels, copies=copies, clears=clears))
+    return timeline(kernels, copies, clears, width, rounds, mapped=mapped)
+
+
+def timeline(kernels, copies, clears, width, rounds, *, mapped=False):
     all_events = kernels + copies + clears
     require(len({(r["globalPid"], r["contextId"]) for r in all_events}) == 1, "context")
     graphs = {r["graphNodeId"] >> 32 for r in all_events}
     require(len(graphs) == width and 0 not in graphs, graphs)
     durations = {}
+    windows = [[] for _ in range(rounds)]
+    shape = {"source_graph::ingest": 133508, "source_graph::deliver": 115776}
     for graph in graphs:
         subset = [r for r in all_events if r["graphNodeId"] >> 32 == graph]
-        transfers = [r for r in subset if "copyKind" in r]
-        require(
-            [(r["copyKind"], r["bytes"]) for r in transfers]
-            == [(1, 133508), (2, 115776)] * rounds,
-            transfers,
-        )
-        nodes = [r for r in subset if "copyKind" not in r]
+        if mapped:
+            require(not copies, "unexpected DMA")
+            transfers = [r for r in subset if r.get("name", "").split("(")[0] in shape]
+            require(
+                [(r["name"].split("(")[0], r["blockX"], r["gridX"]) for r in transfers]
+                == [(k, 128, (n + 511) // 512) for k, n in shape.items()] * rounds,
+                "mapped transfer geometry",
+            )
+        else:
+            transfers = [r for r in subset if "copyKind" in r]
+            require(
+                [(r["copyKind"], r["bytes"]) for r in transfers]
+                == [(1, 133508), (2, 115776)] * rounds,
+                transfers,
+            )
+        boundaries = {r["graphNodeId"] for r in transfers}
+        require(len(boundaries) == 2, "transfer nodes changed")
+        nodes = [r for r in subset if r["graphNodeId"] not in boundaries]
+        require(len(nodes) + len(transfers) == len(subset), "aliased transfer node")
         require(
             Counter(x["graphNodeId"] for x in nodes)
             == dict.fromkeys({x["graphNodeId"] for x in nodes}, rounds),
@@ -233,6 +255,8 @@ def profile(where, width, rounds):
         )
         for i in range(rounds):
             a, b = transfers[2 * i : 2 * i + 2]
+            require(a["start"] < a["end"] <= b["start"] < b["end"], "transfer order")
+            windows[i].append((a["start"], a["end"], b["start"], b["end"]))
             batch = [
                 r for r in nodes if a["end"] <= r["start"] < r["end"] <= b["start"]
             ]
@@ -259,7 +283,24 @@ def profile(where, width, rounds):
                         )
     bodies = [r for r in kernels if r["name"].startswith("flow::sharedBodies(")]
     require(len(bodies) == rounds * width, "body kernel count")
+    schedule = []
+    last = 0
+    for window in windows:
+        start, loaded, done, end = zip(*window)
+        require(last <= min(start), "overlapping client barriers")
+        last = max(end)
+        schedule.append(
+            dict(
+                spread_ns=max(start) - min(start),
+                active_ns=max(end) - min(start),
+                started_before_result=sum(t < min(done) for t in start),
+                loaded_before_result=sum(t <= min(done) for t in loaded),
+                ingress_ns=median(b - a for a, b in zip(start, loaded)),
+                egress_ns=median(b - a for a, b in zip(done, end)),
+            )
+        )
     return dict(
+        schedule=schedule,
         graphs=len(graphs),
         copies=len(copies),
         kernels=len(kernels),
@@ -270,7 +311,17 @@ def profile(where, width, rounds):
 
 
 def run(
-    root, source, label, mode, cases, rounds=3, *, trace=False, trap=False, fail=False
+    root,
+    source,
+    label,
+    mode,
+    cases,
+    rounds=3,
+    *,
+    trace=False,
+    trap=False,
+    fail=False,
+    mapped=False,
 ):
     where = root / label
     folders = [where / str(i) for i in range(len(cases))]
@@ -367,7 +418,7 @@ def run(
         warm_ns=median(r["wall_ns"] for r in intervals[1:]),
         teardown_ns=end - done,
         resources=res.stderr.decode().splitlines()[0],
-        trace=profile(where, len(cases), rounds) if trace else None,
+        trace=profile(where, len(cases), rounds, mapped=mapped) if trace else None,
         trap=check_guard(where, folders, rounds) if trap else None,
     )
 
@@ -508,7 +559,7 @@ def validate(root, stock, expected):
     return dict(arguments=ARGS, cases=rows, elapsed_ns=clock() - start)
 
 
-def main():
+def main(*, mapped=False):
     os.sched_setaffinity(0, POOL)
     require(os.sched_getaffinity(0) == POOL, "affinity")
     root = Path(tempfile.mkdtemp(prefix=OUT.name + "-", dir=OUT.parent))
@@ -537,7 +588,9 @@ def main():
     report["guard"] = guard
     for width in (1, 8):
         cases = CASES[:width]
-        traced = run(root, source, f"nsys-{width}", "gpu", cases, trace=True)
+        traced = run(
+            root, source, f"nsys-{width}", "gpu", cases, trace=True, mapped=mapped
+        )
         require(traced["hashes"] == {k: expected[k] for k in cases}, "traced outputs")
         report["traces"][width] = traced
         print("CUDA", width, traced["trace"]["bodies"])
