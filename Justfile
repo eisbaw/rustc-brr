@@ -1095,3 +1095,9 @@ borrow-phases stock:
 [group('benchmarks')]
 mir-relations:
     python3 -Bu candidates/mir-relations/run.py
+
+# Attribute CPU MIR visitor time to proof, normalization and structural checks.
+[group('benchmarks')]
+[positional-arguments]
+visitor-costs stock:
+    python3 -Bu candidates/borrow-phases/profile_units.py "$1" visitor

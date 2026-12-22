@@ -169,7 +169,7 @@ def analyze(events):
     )
 
 
-def measure(root, stock, name, group):
+def measure(root, stock, name, group, detail=None):
     work = root / "worker"
     folder = root / f"{name}-{group}"
     folder.mkdir()
@@ -194,7 +194,7 @@ def measure(root, stock, name, group):
         env["OUT_DIR"] = str(out)
     exe = control.RUSTC if group < 0 else work / "rustc"
     cmd = [str(exe), "--sysroot", str(control.SYSROOT), *args]
-    if group >= 0:
+    if group >= 0 and not detail:
         cmd.extend([f"-Zself-profile={folder}", "-Zself-profile-events=default"])
     save(folder / "command.json", dict(argv=cmd, cwd=str(d / "workspace")))
     p = subprocess.run(
@@ -210,6 +210,10 @@ def measure(root, stock, name, group):
         return artifacts
     (row,) = logs(folder, "cpu", dict(groups=0))
     check(row["name"] == name, row)
+    if detail:
+        stats = detail.read(folder, row)
+        print(name, group, stats["ns"], flush=True)
+        return dict(group=group, name=name, artifacts=artifacts, row=row, **stats)
     (profile,) = folder.glob("*.mm_profdata")
     unit, pid = profile.stem.rsplit("-", 1)
     check(unit == name and int(pid) == row["pid"], profile)
@@ -245,6 +249,10 @@ def measure(root, stock, name, group):
 
 
 def main():
+    detail = None
+    if len(sys.argv) > 2:
+        check(sys.argv[2:] == ["visitor"], sys.argv)
+        import visitor as detail
     os.sched_setaffinity(0, POOL)
     check(
         os.sched_getaffinity(0) == POOL
@@ -256,7 +264,11 @@ def main():
         stock.parent == BASE / "runs" and stock.name.startswith("stock-critical-"),
         stock,
     )
-    root = Path(tempfile.mkdtemp(dir=BASE / "runs", prefix="borrow-phases-"))
+    root = Path(
+        tempfile.mkdtemp(
+            dir=BASE / "runs", prefix="visitor-" if detail else "borrow-phases-"
+        )
+    )
     print(root, flush=True)
     identity = control.preflight()
     save(root / "identity.json", identity)
@@ -265,13 +277,13 @@ def main():
         check(ref[key] == identity[key], key)
     worker = root / "worker"
     worker.mkdir()
-    build(worker, instrument)
+    build(worker, detail.instrument if detail else instrument)
     names = list(CORE)
     expected = {n: measure(root, stock, n, -1) for n in names}
     trials = []
     for group in range(3):
         for n in names[group:] + names[:group]:
-            t = measure(root, stock, n, group)
+            t = measure(root, stock, n, group, detail)
             check(t["artifacts"] == expected[n], (n, group))
             trials.append(t)
     ratios = {
