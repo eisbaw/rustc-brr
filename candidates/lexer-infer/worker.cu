@@ -39,6 +39,9 @@ template<class Profile> int runWithReport(int argc,char **argv, FILE *report) {
     auto m=module(lir.ptr,h);
     Work w{q,m,reach.ptr,seen.ptr,fragments.ptr,plan.ptr,result.ptr};
     Pipeline<Profile> pipeline(w);
+#ifdef GPU_CHECK_PUBLICATION_BATCH
+    PublicationBatch batch;
+#endif
     std::vector<double> samples;
     double setup=elapsed(start);
     for (int repeat=0; repeat<reps; ++repeat) {
@@ -63,6 +66,9 @@ template<class Profile> int runWithReport(int argc,char **argv, FILE *report) {
             retainGraphLexer(result.ptr->object,output.object,output.size);
 #endif
         samples.push_back(elapsed(start));
+#ifdef GPU_CHECK_PUBLICATION_BATCH
+        if (reps>1) batch.observe(output);
+#endif
     }
     if (!output.error) {
         check(output.size && output.size<=TextBytes,"empty output");
@@ -72,6 +78,9 @@ template<class Profile> int runWithReport(int argc,char **argv, FILE *report) {
         check(bool(out),"output write");
     }
     fputc('{',report);
+#ifdef GPU_CHECK_PUBLICATION_BATCH
+    fprintf(report,"\"verified_repeats\":%u,",batch.verified);
+#endif
     if constexpr (ReportsArena<typename Profile::Backend>::value) {
         size_t arena=sizeof(U)*words+bytes+sizeof(Reach)*l.bodies+
             (sizeof(U)+sizeof(Fragment))*h.slots+sizeof(Plan)+sizeof(Output)+

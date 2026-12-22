@@ -173,6 +173,15 @@ struct Usage {
 #ifdef __CUDA_ARCH__
         for (U d = 16; d; d /= 2)
             flags |= __shfl_down_sync(~0u, flags, d);
+#ifdef GPU_WARP_PUBLISH
+        // All early exits above are uniform for one owner.
+        __shared__ U partial[4];
+        if (!(lane % 32))
+            partial[lane / 32] = flags;
+        __syncthreads();
+        if (!lane)
+            flags = partial[0] | partial[1] | partial[2] | partial[3];
+#endif
 #endif
         if (!lane) {
 #ifdef GPU_FINAL_USAGE

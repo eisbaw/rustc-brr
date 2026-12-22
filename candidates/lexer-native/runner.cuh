@@ -9,6 +9,9 @@
 #include "object.cuh"
 
 namespace native {
+#ifdef GPU_CHECK_PUBLICATION_BATCH
+#include "../lexer-warp-publish/batch.cuh"
+#endif
 #ifdef __CUDACC__
 #ifdef GPU_LEXER_COHORT
 // A CUDA failure can poison all in-flight jobs on the shared context.
@@ -79,6 +82,9 @@ template<class Schedule, bool ReportBytes=false> int runWithReport(int argc, cha
     auto m=module(lir.ptr,h);
     Work w{q,m,reach.ptr,seen.ptr,fragments.ptr,plan.ptr,result.ptr};
     Schedule schedule(w);
+#ifdef GPU_CHECK_PUBLICATION_BATCH
+    PublicationBatch batch;
+#endif
     std::vector<double> samples;
     double setup=elapsed(start);
     for (int repeat=0; repeat<reps; ++repeat) {
@@ -117,6 +123,9 @@ template<class Schedule, bool ReportBytes=false> int runWithReport(int argc, cha
             retainGraphLexer(result.ptr->object,output.object,output.size);
 #endif
         samples.push_back(elapsed(start));
+#ifdef GPU_CHECK_PUBLICATION_BATCH
+        if (reps>1) batch.observe(output);
+#endif
     }
     if (!output.error) {
         check(output.size && output.size<=TextBytes,"empty output");
@@ -126,6 +135,9 @@ template<class Schedule, bool ReportBytes=false> int runWithReport(int argc, cha
         check(bool(out),"output write");
     }
     fputc('{',report);
+#ifdef GPU_CHECK_PUBLICATION_BATCH
+    fprintf(report,"\"verified_repeats\":%u,",batch.verified);
+#endif
     if constexpr (ReportBytes) {
         // Sum the actual live allocation payloads including the input
         // image. Exclude driver bookkeeping, stack and host staging.

@@ -81,23 +81,43 @@ struct Export {
         frames+=32;
     }
 
-    MIR_HD bool begin() {
+    MIR_HD bool readSections() {
         auto &out=*w.out;
         auto h=reinterpret_cast<Elf*>(out.object)->header;
         if (h.e_shnum!=7 || out.count!=71 || w.q.l.bodies!=74 ||
             h.e_shoff+7*sizeof(Elf64_Shdr)!=out.size) return false;
         auto old=reinterpret_cast<Elf64_Shdr*>(out.object+h.e_shoff);
-        for (U j=0;j<7;++j) t.section[j]=old[j];
+        for (U j=0;j<7;++j) {
+            if (old[j].sh_offset>out.size || old[j].sh_size>out.size-old[j].sh_offset)
+                return false;
+            t.section[j]=old[j];
+        }
         if (old[1].sh_size!=4*out.words || old[2].sh_size!=74*sizeof(Elf64_Sym) ||
             old[3].sh_size>sizeof(t.names) || old[4].sh_size!=2*sizeof(Elf64_Rela) ||
             old[5].sh_size!=24+52*32 || old[6].sh_size!=52*sizeof(Elf64_Rela)) return false;
         pos=out.words; symbols=74; names=old[3].sh_size; relocs=2;
         frames=old[5].sh_size; fdes=52;
-        copy(t.symbol,out.object+old[2].sh_offset,old[2].sh_size);
-        copy(t.names,out.object+old[3].sh_offset,names);
-        copy(t.reloc,out.object+old[4].sh_offset,old[4].sh_size);
-        copy(t.frames,out.object+old[5].sh_offset,frames);
-        copy(t.unwind,out.object+old[6].sh_offset,old[6].sh_size);
+        return true;
+    }
+
+    // The Rust ABI adapters overwrite the old section tables. Snapshot all
+    // five first, then write the extended tables only after layout is final.
+    template<bool store> MIR_HD void transfer(U lane,U stride) {
+        void *arrays[]={t.symbol,t.names,t.reloc,t.frames,t.unwind};
+        for (U j=2;j<=6;++j) {
+            auto &s=t.section[j];
+            auto image=w.out->object+s.sh_offset;
+            if constexpr (store) copy(image,arrays[j-2],s.sh_size,lane,stride);
+            else copy(arrays[j-2],image,s.sh_size,lane,stride);
+        }
+        if constexpr (store) {
+            auto at=w.out->object+reinterpret_cast<Elf*>(w.out->object)->header.e_shoff;
+            copy(at-sizeof(t.record),t.record,sizeof(t.record),lane,stride);
+            copy(at,t.section,sizeof(t.section),lane,stride);
+        }
+    }
+    MIR_HD bool begin() {
+        auto &out=*w.out;
         for (U j=0;j<2;++j) {
             U i=ELF64_R_SYM(t.reloc[j].r_info), at=t.reloc[j].r_offset/4+1;
             if (i!=53+j || at>=pos || text(&out)[at]!=0xaa0003e9) return false;
@@ -123,16 +143,15 @@ struct Export {
         return true;
     }
 
-    MIR_HD static void copy(void *to,const void *from,U size) {
+    MIR_HD static void copy(void *to,const void *from,U size,U lane,U stride) {
         auto dst=reinterpret_cast<unsigned char*>(to);
         auto src=reinterpret_cast<const unsigned char*>(from);
-        for (U i=0;i<size;++i) dst[i]=src[i];
+        for (U i=lane;i<size;i+=stride) dst[i]=src[i];
     }
-    MIR_HD bool write(U section,U &cursor,const void *src,U size) {
+    MIR_HD bool reserve(U section,U &cursor,U size) {
         if (cursor+size>TextBytes) return false;
         t.section[section].sh_offset=cursor;
         t.section[section].sh_size=size;
-        copy(w.out->object+cursor,src,size);
         cursor=(cursor+size+7)&~7u;
         return true;
     }
@@ -140,14 +159,12 @@ struct Export {
         auto &out=*w.out;
         t.section[1].sh_size=4*pos;
         U cursor=(sizeof(Elf)+4*pos+7)&~7u;
-        if (failed || !write(2,cursor,t.symbol,symbols*sizeof(Elf64_Sym)) ||
-            !write(3,cursor,t.names,names) || !write(4,cursor,t.reloc,relocs*sizeof(Elf64_Rela)) ||
-            !write(5,cursor,t.frames,frames) || !write(6,cursor,t.unwind,fdes*sizeof(Elf64_Rela)) ||
+        if (failed || !reserve(2,cursor,symbols*sizeof(Elf64_Sym)) ||
+            !reserve(3,cursor,names) || !reserve(4,cursor,relocs*sizeof(Elf64_Rela)) ||
+            !reserve(5,cursor,frames) || !reserve(6,cursor,fdes*sizeof(Elf64_Rela)) ||
             cursor+sizeof(t.record)+sizeof(t.section)>TextBytes) return false;
-        copy(out.object+cursor,t.record,sizeof(t.record));
         cursor+=sizeof(t.record);
         reinterpret_cast<Elf*>(out.object)->header.e_shoff=cursor;
-        copy(out.object+cursor,t.section,sizeof(t.section));
         out.size=cursor+sizeof(t.section);
         out.words=pos;
         return true;
@@ -206,11 +223,38 @@ MIR_HD inline void receipt(Work w,Tables &tables,U lane) {
     tables.record[lane]=hash;
 }
 MIR_HD inline void publish(token::Context w,Tables &tables) {
-    if (!w.out->error && !Export{w,tables,0,0,0,0,0,0,0,false}.publish()) {
+    if (w.out->error) return;
+    Export e{w,tables,0,0,0,0,0,0,0,false};
+    if (e.readSections()) {
+        e.transfer<false>(0,1);
+        if (e.publish()) {
+            e.transfer<true>(0,1);
+            return;
+        }
+    }
+    w.fail(96);
+    w.out->size=w.out->words=w.out->count=0;
+}
+#ifdef GPU_WARP_PUBLISH
+__device__ inline void publishWarp(token::Context w,Tables &tables) {
+    U lane=threadIdx.x;
+    Export e{w,tables,0,0,0,0,0,0,0,false};
+    if (!lane && !w.out->error && !e.readSections()) {
         w.fail(96);
         w.out->size=w.out->words=w.out->count=0;
     }
+    __syncwarp();
+    if (w.out->error) return;
+    e.transfer<false>(lane,32);
+    __syncwarp();
+    if (!lane && !e.publish()) {
+        w.fail(96);
+        w.out->size=w.out->words=w.out->count=0;
+    }
+    __syncwarp();
+    if (!w.out->error) e.transfer<true>(lane,32);
 }
+#endif
 // The abandoned inline section headers at 64..192 are outside the
 // relocated section table. Use them for a second receipt over the
 // complete response, including LPB1, relocations and unwind tables.
@@ -227,7 +271,11 @@ MIR_HD inline void seal(Work w,U lane) {
 __global__ void exportLibrary(token::Context w,Tables *tables) {
     receipt(w,*tables,threadIdx.x);
     __syncthreads();
+#ifdef GPU_WARP_PUBLISH
+    publishWarp(w,*tables);
+#else
     if (!threadIdx.x) publish(w,*tables);
+#endif
     __syncthreads();
     seal(w,threadIdx.x);
 }

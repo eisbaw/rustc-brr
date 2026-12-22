@@ -1037,6 +1037,11 @@ lexer-specialization *args:
 lexer-publish:
     timeout 900s python3 -Bu candidates/lexer-publish/run.py
 
+# Compare parallel and serial MIR publication with fresh stock clients on GX10.
+[group('benchmarks')]
+lexer-warp-publish:
+    timeout 1200s python3 -Bu candidates/lexer-warp-publish/run.py
+
 # Test atomic publication and recovery for a completed lexer-publish run.
 [group('benchmarks')]
 [positional-arguments]

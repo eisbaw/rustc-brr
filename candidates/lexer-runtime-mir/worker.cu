@@ -32,6 +32,9 @@ struct Runtime : Builder {
 #ifdef __CUDA_ARCH__
         __syncthreads();
 #endif
+#if defined(GPU_WARP_PUBLISH) && defined(__CUDA_ARCH__)
+        if (lane<32) indexFragments(b,lane);
+#else
         if (!lane) {
             U bytes=g.header;
             for (U i=0;i<r.count;++i) {
@@ -45,7 +48,11 @@ struct Runtime : Builder {
             if (!bytes) g.fail(425,w.q.body(b).item);
             rows[b].bytes=bytes;
         }
+#endif
     }
+#ifdef GPU_WARP_PUBLISH
+#include "../lexer-warp-publish/offsets.cuh"
+#endif
     MIR_HD void encode(U b,U lane,U stride) const {
         if (w.out->error || !rows[b].kind) return;
         if (!lane && bodies[b].header) {
@@ -57,7 +64,11 @@ struct Runtime : Builder {
 };
 
 #ifdef __CUDACC__
+#ifdef GPU_WARP_PUBLISH
+__global__ void runtimeLocals(Runtime e);
+#else
 __global__ void runtimeLocals(Runtime e) { e.declare(blockIdx.x); }
+#endif
 #ifdef GPU_INLINE_MIR
 __global__ void runtimeInline(Runtime e) { e.inlineCleanup(blockIdx.x,threadIdx.x,blockDim.x); }
 #endif
@@ -87,13 +98,21 @@ struct Schedule : instances::Base {
 #endif
         U n=w.q.l.bodies;
 #ifdef __CUDACC__
+#ifdef GPU_WARP_PUBLISH
+        runtimeLocals<<<n,32>>>(e);
+#else
         runtimeLocals<<<n,1>>>(e);
+#endif
 #ifdef GPU_INLINE_MIR
         if (e.direct) runtimeInline<<<n,128>>>(e);
 #endif
         runtimeBlocks<<<n,128>>>(e);
 #ifdef GPU_PARAM_ATTRS
+#ifdef GPU_WARP_PUBLISH
+        runtimeAttributes<<<n,128>>>(e);
+#else
         runtimeAttributes<<<n,32>>>(e);
+#endif
 #endif
         runtimeLayout<<<1,LayoutLanes>>>(e);
         runtimeEncode<<<n,128>>>(e);

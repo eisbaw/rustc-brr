@@ -142,8 +142,8 @@ fn main() {
     )
 
 
-def main():
-    root = test["main"](HERE, expected)
+def main(candidate=HERE):
+    root = test["main"](candidate, expected)
     report = json.loads((root / "results.json").read_text())
     rows = {}
     for case in test["CASES"]:
@@ -174,6 +174,7 @@ def main():
             )
     write(root / "publication.json", rows)
     print(root / "publication.json")
+    return root
 
 
 if __name__ == "__main__":

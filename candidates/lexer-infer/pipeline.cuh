@@ -84,10 +84,15 @@ template<class Profile> __global__ void signatures(Syntax q) {
     U b=blockIdx.x;
     q.s->sig[b]=Profile::signature(q,b);
 }
+#ifdef GPU_WARP_PUBLISH
+__global__ void inferOwners(Syntax q);
+__global__ void publishAdjustments(Syntax q);
+#else
 template<class Profile> __global__ void inferOwners(Syntax q) {
     Profile::infer(q,blockIdx.x);
 }
 __global__ void publishAdjustments(Syntax q) { publish(q,blockIdx.x); }
+#endif
 __global__ void propagateErrors(Syntax q,Tick *refused) { refusal(q,blockIdx.x,refused); }
 #endif
 
@@ -108,8 +113,13 @@ template<class Profile> struct Pipeline {
         mirrorSites<<<(q.l.nodes+127)/128,128>>>(q,info.ptr);
         loadSchema<Profile><<<1,1>>>(q);
         signatures<Profile><<<n,1>>>(q);
+#ifdef GPU_WARP_PUBLISH
+        inferOwners<<<n,32>>>(q);
+        publishAdjustments<<<n,32>>>(q);
+#else
         inferOwners<Profile><<<n,1>>>(q);
         publishAdjustments<<<n,1>>>(q);
+#endif
         propagateErrors<<<n,1>>>(q,refused.ptr);
         lowerBodies<<<n,Lanes>>>(q,info.ptr,work.m,h,refused.ptr);
 #else
