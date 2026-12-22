@@ -438,6 +438,71 @@ library before crediting it with coverage across the library.
    The previous one-shot GPU setup alone exceeded 300 ms. Measure host
    work and any lifetime change before interpreting a kernel win.
 
+## Native code before host MIR
+
+The [first execution proof](hyp/evidence/E-d3614b8a-5114-43bc-a175-da399bc82f91.md)
+covered 347 of 2,190 expressions in nine local bodies through one
+typed submission. It left parsing, inference and captures on CPU.
+Verify every claimed increase against fresh inputs. A graph is not
+an executed function. Keep the 74 lowered owners, the emitted bodies,
+the constant dependencies, the dynamic probes and the importable
+library inventory separate. The [audit](hyp/evidence/E-c7c61fff-573f-4c9f-87e0-476dfaab9b2a.md)
+includes the six mutation controls and individual ABI probes.
+
+1. **Parallel compiler passes.** Use the exact same QIN5 bytes on the
+   existing and new schedulers in each trial. Preserve reachable PC
+   membership, live local dependencies, errors and native behavior.
+   Compare canonical instruction and edge sets if order changes. For
+   fixed layout require identical bytes. Include 40 input results,
+   both source versions and all nine symbol traps, bad borrow, missing
+   lookup, wrong core and whole-library attempts. Keep a single upload
+   and terminal return. For latency use core 6, one excluded warmup,
+   at least five measured repetitions and three shuffled process pairs
+   with one CPU implementation of each distinct algorithm. Record
+   one-shot and reuse separately. In the previous cold diagnostic,
+   visit, requests, select and sizeBodies consumed 5.15 of 5.60 ms
+   in kernels. Compare fresh traces separately from the warm 3.308 ms
+   GPU and 0.357 ms CPU medians. Check identical work and the critical
+   path before attributing a speedup to parallelism.
+2. **Larger graphs.** Starting at owner 62 (`first_token`), follow
+   local Call and Closure targets and local constant references in
+   expressions and patterns. The audit suggests 27 callable bodies
+   with 1,018 expressions plus owner 9 (`EOF_CHAR`). Check the graph
+   on fresh stock dumps, including code removed by optimization.
+   Change the sentinel and exercise lookahead and matching at EOF and
+   embedded NUL. Require finite execution under timeouts. Exercise
+   Unicode identifiers, nested comments, malformed literals, numbers,
+   lifetimes, raw strings and operators. Compare complete variants,
+   payloads and byte lengths through a separately compiled caller.
+   Check both unicode-xid predicates. Account for all imports, their
+   identity, compilation and execution. Trap the root, `advance_token`,
+   a cursor method and a literal helper in disposable binaries. Repeat
+   with a semantic edit, missing local definition, invalid loan and
+   stale dependency. Code for selected local callees must come from
+   the same resident compilation. Reject unsupported cases explicitly.
+3. **Earlier input and packing.** Profile expansion, declaration
+   export, inference, path rendering and writes separately. Use the
+   same release compiler and upstream sysroot. A compact encoding
+   must give the same downstream decisions on both source variants.
+   Keep a provider census and injected refusals for local type checking
+   on the resolved path and for THIR, MIR, loans and mono collection on
+   both paths. No answer tables from a prior compilation. Compare
+   adjusted types, selected methods, substitutions, captures, places
+   and control flow offline. Keep the independent CPU-equivalent
+   worker. Include diagnostics and native execution. Re-evaluate the
+   10.12 ms whole-graph budget using the same dependency ordering.
+4. **Delivery and quality.** Measure a normal Cargo dependency and
+   client from fresh targets and after edits. Record source identity,
+   archive membership, metadata origin, physical GPU requests, cold
+   and warm wall, pristine CPU results and native runtime. A private
+   ABI or foreign-item adaptation must be explicit. It cannot satisfy
+   the full lexer import criteria. Keep the earlier dispatch, stale
+   object, broken API and no-op controls. Test code quality separately
+   with the same driver, repeated originals and changed source. Retain
+   all timings, including the stock comparison. The first unescape
+   program took 8.76 ms versus 0.98 ms stock for 2,047 copies of 40
+   inputs. Report the 1.05 and 2× gates independently.
+
 ## Research records
 
 Use one directory per design under `candidates/`. Log compact samples and

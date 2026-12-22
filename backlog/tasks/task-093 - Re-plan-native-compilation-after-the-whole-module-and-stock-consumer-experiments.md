@@ -3,9 +3,11 @@ id: TASK-093
 title: >-
   Re-plan native compilation after the whole-module and stock consumer
   experiments
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T01:05:00Z'
+updated_date: '2026-12-22T01:49:00Z'
 labels:
   - research
   - wave7
@@ -26,3 +28,9 @@ Planning only. Re-invoke phase2-backlog-snowball with PRD.md, TESTING.md, Hyp an
 <!-- AC:BEGIN -->
 - [ ] #1 Update the grounding protocol and review one dependency-ordered wave including user journeys, final hardening and another self-describing planning handoff while experimental. Preserve the existing prerequisites for the deferred real generic workload.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Use phase2-backlog-snowball with PRD, TESTING and E-d3614b8a, E-c7c61fff, E-0e1ac76a. Prioritize task 067–069 coverage and the measured bottlenecks in the resident native path. Keep the existing dependencies of 073–076.
+<!-- SECTION:PLAN:END -->
