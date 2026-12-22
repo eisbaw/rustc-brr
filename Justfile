@@ -1156,3 +1156,8 @@ hir-fulfillment:
 [group('benchmarks')]
 hir-outlives:
     python3 -Bu candidates/hir-outlives/run_outlives.py
+
+# Batch structural declaration and body checks through one rustc proof barrier.
+[group('benchmarks')]
+hir-declarations:
+    python3 -Bu candidates/hir-declarations/run_declarations.py

@@ -239,6 +239,7 @@ def main(
     prefix="hir-reborrow-",
     extra_coverage=lambda s: (),
     report=None,
+    verify_products=None,
 ):
     os.sched_setaffinity(0, ex.POOL)
     ex.check(
@@ -297,6 +298,8 @@ def main(
             trials.append(sample)
     ex.check(all(ex.digest(worker / k) == v for k, v in hashes.items()), "worker drift")
     stats = summary(trials)
+    if verify_products:
+        verify_products(root)
     ex.save(
         root / "results.json",
         dict(
