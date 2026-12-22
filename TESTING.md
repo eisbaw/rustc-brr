@@ -821,3 +821,64 @@ The [active-set comparison](hyp/evidence/E-ba4b4836-355a-408e-bf88-3e4340c13dde.
 leaves 5,327 stock locations and 10,674 native instructions outside the
 loan checkpoints. Repeated source spans can conceal differences in loan
 identity. These remain open alongside original generic specialization.
+
+## Native consumer and original places
+
+The [clean Cargo replay](hyp/evidence/E-752b458f-4ab0-4f4a-8206-46deda4698eb.md)
+selects only the lexer. Use its [clean checkout recipe](candidates/lexer-replay/)
+and [receipt checks](candidates/lexer-audit/) as controls. The following
+ratios are medians of three paired release trials after warmup. Reader setup,
+the dependency pin and steady pool startup were measured separately.
+
+| HIR entry | Fresh vs stock | Steady vs stock | Steady vs same CPU | Program time vs stock | Projected steady gain with lexer service free |
+|---|---:|---:|---:|---:|---:|
+| Resolved | 0.740× | 1.402× | 0.949× | 2.034× | 1.864× |
+| Typed | 0.737× | 1.274× | 0.965× | 2.044× | 1.882× |
+
+The last column subtracts the full measured service interval while holding
+other work fixed. That projection leaves another 14.4 or 10.4 ms to remove
+for 2×. It does not predict the schedule after changing the consumer.
+The [eight-library workload](hyp/evidence/E-afac205b-bf99-4f12-8748-5aff1542098f.md)
+has independent work that the Cargo graph cannot supply.
+
+1. Select the real consuming binary as well as its dependency. Require the
+   actual compiler package, source, flags, archive and ELF inputs from Cargo.
+   Keep the pristine client and pristine archive as separate controls.
+   The paired fork's executable selector needs its own pinned upstream
+   metadata session. Verify the absolute pristine sysroot and dependency
+   identities. Reject wrong pins and preserve default fork isolation.
+   Exercise the same selector with the LLVM backend as a separate control.
+   Measure host type checking, MIR preparation, mono collection, scheduling,
+   native code emission, publication and linking at their actual boundaries.
+   Any later entry after CPU MIR must stay separate from the HIR coverage
+   count. Reject any selected unit falling back to LLVM. Demonstrate native
+   execution in both units with traps in disposable copies. Verify Unicode,
+   missing arguments and panic exit. Force a second untimed panic after
+   acquiring the input to observe cleanup. A missing or stale consumer
+   object must fail even when the lexer succeeds. Observe live GPU contexts and
+   transfers. Distinguish dependent units from simultaneous kernels.
+2. Recover the actual places used in borrows and assignments. Follow the
+   pinned rustc MIR builder and borrow checker. Give each native place a
+   base local and ordered projections, each event an owner and CFG position.
+   Compare to an independent stock dump only after native execution. A
+   collapsed sequence needs an explicit rule and a proof that no omitted
+   operation changes the observable loan, value or successor. Keep the
+   original and normalized counts. The 77 excess occurrences among repeated
+   origin keys need distinct identities. Every unpaired point without a
+   verified normalization remains a mismatch. Require failure on equal-span swaps,
+   wrong projections and lost kills even when aggregate counts match.
+3. Reuse this mapping for the original metadata work. The
+   [device export](hyp/evidence/E-0a5c1a13-4313-4453-a201-cfc535ab3cee.md)
+   agrees on body inventory, string content and selected substitutions.
+   Its sidecar never reached the stock reader. Require stock imports of the
+   original bodies and both consumers before crediting full publication.
+   The [instrumented checks](hyp/evidence/E-89caea08-c099-4421-860c-0e685b084b15.md)
+   establish reproducibility on those inputs only.
+4. Repeat the clean journey with a real change in native coverage and
+   identical launchers across process lifetimes. Add a consumer source
+   change to the library edit and API repair. The consumer-only edit must
+   rebuild just that binary. No-op builds must issue zero worker requests.
+   Compare both edits with clean edited references. Treat the three-pair
+   screen as exploratory. Use the same frozen suite and program-time
+   gates before making any recommendation. Keep itertools and the larger
+   dependency graphs deferred until the original prerequisites pass.
