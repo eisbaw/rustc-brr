@@ -131,7 +131,7 @@ int main() {
         header[1] * 4ULL != Prefix + header[2] || header[3] != ScopeBytes || header[4] || header[5])
         reject("bad analysis request");
     size_t bytes = header[1] * 4;
-    std::vector<U> raw(header[1] + (256 * SymbolBytes + 3) / 4);
+    std::vector<U> raw(header[1] + (ObjectCapacity * SymbolBytes + 3) / 4);
     char *buf = reinterpret_cast<char *>(raw.data());
     memcpy(buf, header, sizeof(header));
     if (!std::cin.read(buf + HeaderBytes, bytes - HeaderBytes) || std::cin.peek() != EOF)

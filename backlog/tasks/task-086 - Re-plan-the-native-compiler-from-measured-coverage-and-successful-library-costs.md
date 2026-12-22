@@ -3,10 +3,11 @@ id: TASK-086
 title: >-
   Re-plan the native compiler from measured coverage and successful library
   costs
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T00:11:00Z'
-updated_date: '2026-12-22T00:13:00Z'
+updated_date: '2026-12-22T01:03:00Z'
 labels:
   - research
   - wave6
@@ -27,3 +28,9 @@ Planning only. Re-invoke phase2-backlog-snowball with PRD.md, TESTING.md, Hyp re
 <!-- AC:BEGIN -->
 - [ ] #1 Update the testing protocol and review one dependency-ordered wave with explicit oracles, journeys and final hardening. Include another self-describing planning handoff while experimental. Preserve the prerequisite for the deferred itertools and metadata expansion. Keep execution separate.
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Use E-8a5980c4, E-20893f14 and E-23be38d7. Plan one testable native wave targeting broad region coverage, stock importability and startup. Retain the failed early cuts and conditional expansion.
+<!-- SECTION:PLAN:END -->

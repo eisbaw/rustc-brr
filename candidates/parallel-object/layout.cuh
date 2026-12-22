@@ -2,9 +2,7 @@
 #include "../resident-analysis/native.cuh"
 #include <cub/block/block_scan.cuh>
 
-// The trusted reader bounds both the body list and the import table at 256.
-// Each thread owns at most one entry in each list.
-constexpr U LayoutThreads = 256;
+constexpr U LayoutThreads = ObjectCapacity;
 struct Sizes {
     U text, definitions, local_names, relocations, imports, import_names, bad;
 

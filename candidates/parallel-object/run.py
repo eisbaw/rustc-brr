@@ -98,10 +98,9 @@ def fixture(folder, lexer):
     return path, count
 
 
-def compile_inputs(folder, source, count, deps):
+def compile_inputs(folder, source, count, deps, *, imports):
     flags = [source, "--crate-name", "lib", "--edition=2018", "--crate-type=rlib", "--emit=obj",
              "-Zcross-crate-inline-threshold=never", "-Csymbol-mangling-version=v0", *FLAGS]
-    imports = folder.name in IMPORTS
 
     def dep(name):
         return ["--extern", f"unicode_xid={deps[name]['path']}"] if imports else []
@@ -272,7 +271,7 @@ def main():
     for name in ["duplicate", "rustc_lexer", "identifier", "reverse", "8", "64", "192"]:
         folder = root / name
         source, count = fixture(folder, lexer)
-        row = results[name] = compile_inputs(folder, source, count, deps)
+        row = results[name] = compile_inputs(folder, source, count, deps, imports=name in IMPORTS)
         if name not in REFUSALS:
             row["execution"] = execute(folder, "stock", folder / "stock.o", count, deps)
         for mode in POLICIES:

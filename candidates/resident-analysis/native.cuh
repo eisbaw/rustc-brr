@@ -6,6 +6,9 @@
 // Six words cover the longest operation (external call with LR save/restore).
 // This makes each branch offset and output range independently computable.
 constexpr U Words = 6, Text = 1, Symbols = 2, Strings = 3, Relocs = 4;
+// One layout lane can own one body and one import. All consumers of the
+// bounded tables share this limit, including the host reader and planner.
+constexpr U ObjectCapacity = 256;
 struct Piece {
     U text;
 };
@@ -16,7 +19,7 @@ struct Elf {
 };
 struct Output {
     U size, bad;
-    Piece pieces[256];
+    Piece pieces[ObjectCapacity];
     Elf elf;
 };
 
@@ -85,7 +88,7 @@ HD void finish_elf(Output &out, U rela, U sym, U str, U cursor) {
 
 HD void plan(Image q, Result *r, const U *conflicts, Output &out) {
     U cursor = sizeof(Elf), count = 0;
-    U linked[256]{}, imported = 0, relocs = 0;
+    U linked[ObjectCapacity]{}, imported = 0, relocs = 0;
     for (U j = 0; j < q.count(); ++j) {
         auto &f = r[j];
         apply_conflict(f, conflicts + j * MaxOps);

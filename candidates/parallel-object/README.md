@@ -56,6 +56,24 @@ must still fail without an object, as must a pair of legal module-qualified
 functions whose short names collide. These are isolated object tests.
 Metadata, ordinary library imports and Cargo performance remain unmeasured.
 
+## Capacity and repeated imports
+
+On the same checkout, `nix-shell --run 'just parallel-capacity'` runs
+the [boundary probe](capacity.py). It pins the expected limit at 256
+independently of the shared `ObjectCapacity` in
+[native.cuh](../resident-analysis/native.cuh). Each body makes one
+call to unicode-xid. The first call uses the second import and subsequent
+calls alternate, reusing each symbol 128 times. The probe checks every
+relocation, compares ELF bytes and analysis records across the three
+schedules for each policy, then executes all 256 functions on eight
+Unicode scalars against pristine Rust. This stresses 256 bodies with two
+imports. It does not exercise 256 distinct imported definitions.
+
+The 257-body input must still compile with pristine Rust and reach
+both QIN boundaries. All six worker invocations must reject it at framing
+before setup and leave no object. The run writes `capacity.json` alongside
+the inputs and logs. These are correctness checks with fixed schedule order.
+
 ## Negative replay
 
 After a run, export `run` and use this replay from the repository root.

@@ -3,11 +3,11 @@ id: TASK-085
 title: >-
   Audit the new resident compiler boundaries and quantify remaining full-lexer
   gaps
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-22T00:11:00Z'
-updated_date: '2026-12-22T00:57:00Z'
+updated_date: '2026-12-22T01:03:00Z'
 labels:
   - research
   - wave6
@@ -29,8 +29,8 @@ Consolidate review in this task. Audit deferred findings, GPU synchronization, b
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Demonstrate an incorrect native result, stale dependency, and forced hidden provider are detected. Fix verified defects. Recheck controls, documentation and timing commands. Record unsupported cases and retest changed Hyp claims.
-- [ ] #2 Run the unmodified lexer through each available boundary and account separately for body coverage, active definitions, stock importability and observed cost. Compare measured packing and startup on the critical path to the four-crate 10.12 ms replay budget as a bound. Link missing work and schedule limits to TASK-067 through TASK-069.
+- [x] #1 Demonstrate an incorrect native result, stale dependency, and forced hidden provider are detected. Fix verified defects. Recheck controls, documentation and timing commands. Record unsupported cases and retest changed Hyp claims.
+- [x] #2 Run the unmodified lexer through each available boundary and account separately for body coverage, active definitions, stock importability and observed cost. Compare measured packing and startup on the critical path to the four-crate 10.12 ms replay budget as a bound. Link missing work and schedule limits to TASK-067 through TASK-069.
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -50,3 +50,9 @@ Architecture review found invalid by-ref bindings and refutable @ subpatterns go
 
 E-e0c7fb3a frozen four-unit Cargo graph clean and edited attempts. HIR4 selected library refuses the 2018 lexer before dispatch. Verify the supported edit controls separately from the graph failure. E-0559509c same-path executable swap detection belongs to the harness.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+E-20893f14 256 body bound, 2 alternating external symbols, all 2048 results per policy, all six 257 refusals. Untrusted corruption and 256 distinct imports not tested. E-3286aff6 issue reproduction, E-b8c105bf verified fixes, E-23be38d7 deliberate incorrect result detected on 35 rows. E-8a5980c4 revised HIR4 stale body and declaration rejects, forbidden mir_built, all lexer controls, active inventory and 10.12 ms replay bound. None of the early cuts publish a full library. 15/67 roots accepted somewhere, 136/2190 Expr under them. Post-MIR backend emits 86 definitions, stock caller E0514. Keep 067–069 incomplete and 073–076 deferred.
+<!-- SECTION:FINAL_SUMMARY:END -->

@@ -456,3 +456,8 @@ analysis-client:
 [group('benchmarks')]
 borrowed-aggregates:
     python3 -Bu candidates/borrowed-aggregates/run.py
+
+# Check repeated imports at the parallel ELF planner's capacity and reject overflow on GX10.
+[group('benchmarks')]
+parallel-capacity:
+    python3 -Bu candidates/parallel-object/capacity.py

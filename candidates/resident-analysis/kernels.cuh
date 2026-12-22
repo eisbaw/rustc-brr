@@ -77,7 +77,8 @@ __global__ void publish(Output *object, Output *reply) {
 // Trusted fork output. Bound reads even on accidental truncation or bad indices.
 bool valid(Image q, size_t len, U magic = Typed ? 0x334e4951 : 0x324e4951) {
     auto h = q.p;
-    if (len < 44 || h[0] != magic || !h[1] || !h[2] || !h[3] || !h[4] || h[4] > 256 || h[10] > 256 ||
+    if (len < 44 || h[0] != magic || !h[1] || !h[2] || !h[3] || !h[4] ||
+        h[4] > ObjectCapacity || h[10] > ObjectCapacity ||
         !h[7] || len > 16 * 1024 * 1024 ||
         len != 44 + 28ull * h[10] + 20ull * (uint64_t(h[1]) + h[2]) + (84ull + (Typed ? sizeof(HostType) : 0)) * h[3] + 28ull * h[4] +
                    12ull * (uint64_t(h[5]) + h[6]) + 16ull * h[8] + 4ull * h[9] + h[7])
