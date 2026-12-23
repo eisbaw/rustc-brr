@@ -10,13 +10,17 @@ and with g++ as the flat CPU control.
 On GX10, `crate.py` times clean release builds of the unmodified
 [fiat-crypto](https://crates.io/crates/fiat-crypto) 0.3.0 crate and compares
 errors for altered sources. `probe.py` runs a worker alone. `consumer.py`
-writes a program that calls every function and prints checksums.
+writes a program that calls every function and prints checksums. `scale.py` compares
+CUDA with the CPU control on growing copies of the crate.
 
 ## What it shows
 
 The large gain over stock rustc on this crate comes from the restricted
 compiler. The CPU control is as fast as CUDA, so this is no evidence for a GPU
 advantage. The crate suits it unusually well: branch-free integer code.
+
+With several copies of the crate, CUDA overtakes all CPU cores once startup is
+left out. A cold GPU lost at every size measured (`hyp search overtakes`).
 
 ## Limits
 
