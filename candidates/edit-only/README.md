@@ -43,6 +43,7 @@ steps lasted. `EDIT_ONLY_NO_SERVER=1` does without the background process.
 * `library.rs`: puts an object into a library archive.
 * `elf.rs`: reads object files and programs.
 * `memory.rs`: memory for a process that lives for one edit.
+* `clean.py`, `width.py`: time clean builds, by compiler setup and by number of cores.
 
 ## What makes a body plain
 
@@ -106,6 +107,7 @@ An edit may still bring an item into a body. Then there is a full build.
   source text.
 * In gdb, `step` into an edited function runs past it. `break` on the function or on
   a line in it works.
+* The note that a lint is "on by default" can be missing, or appear twice.
 * When an edit has an error, warnings about other functions are not shown, and a hint
   about a similar name can appear that stock would not give.
 * Link errors name this tool instead of `cc`.
