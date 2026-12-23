@@ -1,0 +1,5 @@
+A0=$(cd "$(dirname "$0")" && pwd); mkdir -p /tmp/eo-cg/official; cd /tmp/eo-cg; export RUSTC_BOOTSTRAP=1 MALLOC_CONF=thp:always,metadata_thp:always; O=~/topics/tenfold/official/root/bin/rustc; R=$(ls -d ~/.cargo/registry/src/*/regex-syntax-0.8*/ | head -1); A=$(ls -d ~/.cargo/registry/src/*/regex-automata-0.4*/ | head -1)
+a="--crate-name regex_syntax $R/src/lib.rs --edition 2021 --crate-type lib --emit=metadata --cap-lints allow --out-dir /tmp/eo-cg/official"; for f in std unicode unicode-age unicode-bool unicode-case unicode-gencat unicode-perl unicode-script unicode-segment; do a="$a --cfg feature=\"$f\""; done
+for i in 1 2 3; do taskset -c 5-9 $O $a -Ztime-passes 2> t$i; done; taskset -c 5-9 $O $a -Zself-profile=/tmp/eo-cg/prof -Zself-profile-events=default 2>/dev/null; ls prof | head -3
+sed 's/;.*)//' t3 | awk '/^time:/ && $2 + 0 >= 0.001 {print $2, $3}' | sort -rn | head -40 | paste - - - -
+timeout 80 valgrind --tool=cachegrind --cache-sim=yes --branch-sim=yes --D1=65536,4,64 --I1=65536,4,64 --LL=8388608,16,64 --cachegrind-out-file=/tmp/eo-cg/official.cg $O $a > vg8 2>&1; grep -E "I +refs|misses:|Mispredicts" vg8 | cut -c12-90; python3 "$A0/areas.py"
