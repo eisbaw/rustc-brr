@@ -138,6 +138,10 @@ struct Slot {
 #endif
             cudaGraph_t graph;
             check(cudaStreamEndCapture(main, &graph));
+#ifdef GRAPH_MAPPED
+            if (std::getenv("GRAPH_AUDIT_DELIVERY"))
+                audit_delivery(graph);
+#endif
             check(cudaGraphInstantiate(&executable, graph, 0));
             check(cudaGraphDestroy(graph));
         }

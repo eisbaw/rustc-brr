@@ -215,17 +215,32 @@ def profile(where, width, rounds, *, mapped=False):
         ).fetchone()
         copies = events("MEMCPY", "copyKind,bytes") if has_copies else []
         clears = events("MEMSET", "bytes")
-    write(where / "timeline.json", dict(kernels=kernels, copies=copies, clears=clears))
-    return timeline(kernels, copies, clears, width, rounds, mapped=mapped)
+    log = dict(kernels=kernels, copies=copies, clears=clears)
+    if mapped:
+        log["link_edges"] = delivery_edges(where)
+        require(log["link_edges"] == width, "missing captured delivery edge")
+    write(where / "timeline.json", log)
+    return timeline(**log, width=width, rounds=rounds, mapped=mapped)
 
 
-def timeline(kernels, copies, clears, width, rounds, *, mapped=False):
+def delivery_edges(where):
+    return (
+        (where / "stderr")
+        .read_bytes()
+        .splitlines()
+        .count(b"verified graph link_program -> deliver")
+    )
+
+
+def timeline(kernels, copies, clears, width, rounds, *, mapped=False, link_edges=0):
     all_events = kernels + copies + clears
     require(len({(r["globalPid"], r["contextId"]) for r in all_events}) == 1, "context")
     graphs = {r["graphNodeId"] >> 32 for r in all_events}
     require(len(graphs) == width and 0 not in graphs, graphs)
     durations = {}
     windows = [[] for _ in range(rounds)]
+    reset_overlap_ns = []
+    delivery_overlap_ns = []
     shape = {"source_graph::ingest": 133508, "source_graph::deliver": 115776}
     for graph in graphs:
         subset = [r for r in all_events if r["graphNodeId"] >> 32 == graph]
@@ -258,9 +273,47 @@ def timeline(kernels, copies, clears, width, rounds, *, mapped=False):
             require(a["start"] < a["end"] <= b["start"] < b["end"], "transfer order")
             windows[i].append((a["start"], a["end"], b["start"], b["end"]))
             batch = [
-                r for r in nodes if a["end"] <= r["start"] < r["end"] <= b["start"]
+                r for r in nodes if a["start"] <= r["start"] < r["end"] <= b["end"]
             ]
             require(len(batch) * rounds == len(nodes), "graph ordering")
+            # The first clear initializes Product, disjoint from the Request
+            # written by ingest. Nsight can report the two intervals overlapping.
+            # Keep all compiler kernels and other clears strictly after ingest.
+            reset = [r for r in batch if r.get("bytes") == 115776]
+            require(len(reset) == 1, "product reset")
+            first = reset[0]
+            require(
+                all(r["start"] >= a["end"] or (mapped and r is first) for r in batch)
+                and first["end"] <= min(r["start"] for r in batch if "name" in r),
+                "compiler before inputs ready",
+            )
+            reset_overlap_ns.append(
+                max(0, min(a["end"], first["end"]) - first["start"])
+            )
+            # A profiling timestamp is not a dependency edge. Only allow a
+            # reported linker tail on the delivery stream after checking the
+            # captured default dependency on every graph in this process.
+            links = [
+                r
+                for r in batch
+                if r.get("name", "").startswith("source_graph::link_program(")
+            ]
+            require(len(links) == 1, "link count")
+            link = links[0]
+            require(
+                all(r["end"] <= b["start"] for r in batch if r is not link)
+                and link["start"] < b["start"]
+                and (
+                    link["end"] <= b["start"]
+                    or (
+                        mapped
+                        and link_edges == width
+                        and link["streamId"] == b["streamId"]
+                    )
+                ),
+                "delivery before link",
+            )
+            delivery_overlap_ns.append(max(0, link["end"] - b["start"]))
             names = [r["name"].split("(")[0] for r in batch if "name" in r]
             require(
                 len(names) == 50
@@ -300,6 +353,8 @@ def timeline(kernels, copies, clears, width, rounds, *, mapped=False):
             )
         )
     return dict(
+        delivery_overlap_ns=delivery_overlap_ns,
+        reset_overlap_ns=reset_overlap_ns,
         schedule=schedule,
         graphs=len(graphs),
         copies=len(copies),
@@ -328,7 +383,10 @@ def run(
     for folder, case in zip(folders, cases, strict=True):
         shutil.copytree(source / case, folder)
     env = raw.ENV.copy()
+    env.pop("GRAPH_AUDIT_DELIVERY", None)
     prefix = guards(where, env) if trap else []
+    if trace and mapped:
+        env["GRAPH_AUDIT_DELIVERY"] = "1"
     if trace:
         prefix = [
             "nsys",

@@ -1414,3 +1414,13 @@ graph-mapped-worker: graph-ident-worker
 [group('benchmarks')]
 graph-mapped: graph-mapped-worker
     timeout 600s python3 -Bu candidates/graph-mapped/experiment.py
+
+# Retain a stable owner order while allocating records only for definitions.
+[group('benchmarks')]
+graph-owners-worker: graph-mapped-worker
+    mkdir -p runs/graph-owners
+    make -j2 -f candidates/graph-owners/Makefile
+
+[group('benchmarks')]
+graph-owners: graph-owners-worker
+    timeout 600s python3 -Bu candidates/graph-owners/experiment.py

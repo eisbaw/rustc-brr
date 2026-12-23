@@ -87,17 +87,31 @@ struct Result {
 struct Rank {
     int count, level;
 };
+#ifdef GRAPH_OWNER_POOL
+#include "../graph-owners/pool.cuh"
+#endif
 struct Arena {
     Result out;
     Token raw[MaxBytes], tokens[MaxTokens];
     Rank rank[MaxBytes], totals[MaxBytes / Tile];
     Link links[MaxTokens];
+#ifdef GRAPH_OWNER_POOL
+    OwnerPool pending;
+#else
     Body pending[MaxTokens];
+#endif
     U hidden[MaxTokens];
     U stop;
     Node nodes[MaxTokens];
     U resolved[MaxTokens];
     U floor[MaxBytes / 32];
+    DEVICE bool hasOwner(U token) const {
+#ifdef GRAPH_OWNER_POOL
+        return pending.contains(token);
+#else
+        return pending[token].kind != 0;
+#endif
+    }
 };
 DEVICE bool alpha(char c) { return ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || c == '_'; }
 DEVICE bool digit(char c) { return c >= '0' && c <= '9'; }

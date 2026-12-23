@@ -85,6 +85,15 @@ DEVICE bool publish_interface(Resolve q, graph::Module &g, const graph::Response
 #ifdef __CUDACC__
 __global__ void export_lexer(const Source *src, Arena *arena, graph::Module *g,
                              const graph::Response *r, Exports *api, Product *out) {
+#ifdef GRAPH_OWNER_POOL
+    if (arena->pending.count > MaxBodies) {
+        if (!threadIdx.x && !blockIdx.x) {
+            api->ready = 0;
+            out->owners = arena->pending.count;
+        }
+        return;
+    }
+#endif
     if (!threadIdx.x && !blockIdx.x)
         api->ready = publish_interface(Resolve{{{*src, *arena}}}, *g, *r, *api, *out);
     if (!r->object.error && r->object.inventory.error == ~Wide(0))
@@ -100,6 +109,13 @@ void compile(Compiler *c, Source *src, U n, Exports *api, Product *out) {
 #else
 void compile(Compiler *c, Source *src, U, Exports *api, Product *out) {
     c->run(*src, c->response);
+#ifdef GRAPH_OWNER_POOL
+    if (c->data->pending.count > MaxBodies) {
+        api->ready = 0;
+        out->owners = c->data->pending.count;
+        return;
+    }
+#endif
     api->ready = publish_interface(Resolve{{{*src, *c->data}}}, *c->g, c->response, *api, *out);
     if (api->ready)
         std::memcpy(out->image + Lexer / 4, c->response.object.elf.text, out->words * 4);

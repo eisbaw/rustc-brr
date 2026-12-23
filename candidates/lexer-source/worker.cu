@@ -44,7 +44,7 @@ template <bool Bodies> __global__ void tileRanks(Arena *a, U n) {
     U i = blockIdx.x * Tile + threadIdx.x;
     Rank v{};
     if (i < n)
-        v = Bodies ? Rank{int(a->pending[i + 1].kind != 0), 0} : weight(a->raw[i]);
+        v = Bodies ? Rank{int(a->hasOwner(i + 1)), 0} : weight(a->raw[i]);
     Rank end = prefix(v);
     if (i < n)
         a->rank[i] = {end.count - v.count, end.level - v.level};
@@ -73,7 +73,7 @@ template <bool Bodies> __global__ void materialize(Arena *a, U n) {
         return;
     Rank before = add(a->rank[i], a->totals[blockIdx.x]);
     if (Bodies) {
-        if (a->pending[i + 1].kind && before.count < int(MaxBodies))
+        if (a->hasOwner(i + 1) && before.count < int(MaxBodies))
             a->out.body[before.count + 1] = a->pending[i + 1];
     } else
         scatter(*a, i, before);
@@ -276,7 +276,12 @@ struct Driver {
         }
         a.out.tokens = before.count;
         if (indexed) {
+#ifdef GRAPH_OWNER_POOL
+            a.pending.count = 0;
+            std::memset(a.pending.slot, 0, sizeof(U) * (q.n() + 1));
+#else
             std::memset(a.pending, 0, sizeof(Body) * (q.n() + 1));
+#endif
             std::memset(a.hidden, 0, sizeof(U) * (q.n() + 1));
             std::memset(a.resolved, 0, sizeof(U) * (q.n() + 3));
             U parent = 0;
@@ -311,7 +316,7 @@ struct Driver {
             for (U i = 1; i <= q.n(); ++i)
                 q.discover(i);
             for (U i = 1; i <= q.n(); ++i)
-                if (a.pending[i].kind) {
+                if (a.hasOwner(i)) {
                     if (a.out.bodies == MaxBodies) {
                         reject(a.out, 0, Overflow);
                         a.out.bodies = 0;

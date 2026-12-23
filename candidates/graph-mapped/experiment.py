@@ -31,6 +31,11 @@ def fingerprint():
 
 def inventory(folder, width, mapped):
     log = json.loads((folder / "timeline.json").read_text())
+    if mapped:
+        require(
+            log.get("link_edges", 0) == graph.delivery_edges(folder),
+            "delivery trace mismatch",
+        )
     report = graph.timeline(**log, width=width, rounds=3, mapped=mapped)
     # Compare complete per-graph kernel identities and launch dimensions.
     # Source edits can change the number of tiles, so compare a multiset
@@ -63,10 +68,15 @@ def paired(root, width, expected):
     require(before == after, "changed compiler nodes")
     for kind, trace in (("DMA", old), ("mapped", new)):
         print(width, kind, trace["schedule"][1:], trace["bodies"])
+    return dict(measure(root, width, expected, prior), prior_trace=control)
+
+
+def measure(root, width, expected, baseline):
+    source = root / "inputs"
     pairs = []
     for i in range(6):
         row = {}
-        for label, worker in (("prior", prior), ("gpu", "gpu"))[
+        for label, worker in (("prior", baseline), ("gpu", "gpu"))[
             :: (-1 if i % 2 else 1)
         ]:
             value = graph.run(
@@ -89,7 +99,7 @@ def paired(root, width, expected):
         for dev in ("prior", "gpu")
     }
     print(width, summary, "paired new/prior", median(ratios), ratios)
-    return dict(pairs=pairs, ratios=ratios, summary=summary, prior_trace=control)
+    return dict(pairs=pairs, ratios=ratios, summary=summary)
 
 
 def main():

@@ -185,7 +185,12 @@ struct Parser : View {
         b.symbol_len = a.tokens[b.symbol].len;
         b.lo = at(b.first) - src.start[b.file];
         b.hi = at(b.last) + a.tokens[b.last].len - src.start[b.file];
+#ifdef GRAPH_OWNER_POOL
+        if (!a.pending.stage(i, b))
+            reject(a.out, 0, Overflow);
+#else
         a.pending[i] = b;
+#endif
     }
     DEVICE U contribution(const Body &b, U j) const {
         if (file(j) != b.file || a.hidden[j])
