@@ -44,20 +44,21 @@ several rounds is still running.**
 
 The raw data are in [the records](hyp/data/D-88ab6adb-7357-4358-b6ae-d6f460410a3e.md).
 
-Times are in seconds, on a small workstation with 20 Arm cores (a GX10). "Official" is Rust 1.100.0 with default settings. "Tuned" is the same compiler with
-the mold linker, huge pages, 8 frontend threads and only line tables as debug information. "Ours" is our compiler with the
-same settings as "tuned". The edit is in the body of a function in a library.
+The numbers say how many times as fast a build is, on a small workstation with 20 Arm cores (a GX10). "Official" is Rust 1.100.0
+with default settings. "Tuned" is the same compiler with the mold linker, huge pages, 8 frontend threads and only line tables as
+debug information. "Ours" is our compiler with the same settings as "tuned", so the last column shows what the compiler
+adds, Headstart included. Below 1x is slower. The edit is in the body of a function in a library.
 
-| Project | Scenario | Official | Tuned | Ours |
+| Project | Scenario | Tuned against official | Ours against official | **Ours against tuned** |
 | --- | --- | ---: | ---: | ---: |
-| ripgrep | build from nothing | 4.56 | 2.59 | 2.16 |
-| ripgrep | check after an edit | 0.25 | 0.22 | 0.23 |
-| rust-analyzer | build from nothing | 40.98 | 22.59 | 17.41 |
-| rust-analyzer | build after an edit | 11.95 | 5.51 | 1.93 |
-| ruff | build from nothing | 30.32 | 25.34 | 29.30 |
-| ruff | build after an edit | 6.51 | 4.37 | 2.56 |
-| uv | check from nothing | 23.06 | 22.91 | 26.00 |
-| uv | build after an edit | 10.00 | 3.72 | 1.30 |
+| ripgrep | build from nothing | 1.76x | 2.1x | **1.20x** |
+| ripgrep | check after an edit | 1.13x | 1.11x | **0.99x** |
+| rust-analyzer | build from nothing | 1.81x | 2.4x | **1.30x** |
+| rust-analyzer | build after an edit | 2.2x | 6.2x | **2.9x** |
+| ruff | build from nothing | 1.20x | 1.03x | **0.86x** |
+| ruff | build after an edit | 1.49x | 2.5x | **1.71x** |
+| uv | check from nothing | 1.01x | 0.89x | **0.88x** |
+| uv | build after an edit | 2.7x | 7.7x | **2.9x** |
 
 In short: the gains after an edit are large in the bigger projects. From nothing, we are ahead of the tuned official compiler
 only for ripgrep and rust-analyzer. For ruff and uv we are level or behind.
