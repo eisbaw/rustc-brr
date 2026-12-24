@@ -40,11 +40,16 @@ The work changes rustc and what is around it. It runs on the processor, on Linux
 * **A control.** A second compiler is built and trained in the same way without any patch. It shows what is due to the training.
 * **The same results.** After an edit, programs, messages and metadata have to match a build from nothing. For rust-analyzer, ruff and
   uv the machine code was compared after each of eight real commits. The one known difference is which library holds
-  the copy of a few shared generic functions in uv. The code of these copies is the same.
+  the copy of a few shared generic functions in uv. The code of these copies is the same. All this compares builds of one setup with
+  each other. It does not show that programs from different setups behave the same: those of "ours + Cranelift" need more stack.
 
 ## Results so far
 
 How many times as fast as the official compiler? 2x is half the time, and below 1x is slower. The best value of each row is bold.
+
+**"Ours + Cranelift" has a known problem:** the programs that it builds need more stack, and with deep recursion they can overflow it. That
+happened with rust-analyzer. All numbers of "ours + Cranelift" were measured with the setting that causes this. The
+[main limits](#try-it) say how to avoid it.
 
 Medians of 3 rounds, with more for full builds: 7 for ruff and uv, and with ours + Cranelift 7 for ripgrep and rust-analyzer and 11 for ruff and
 uv. We added rounds because the first three varied a lot in ruff and uv. The last four of ours + Cranelift are from a separate series, right after
@@ -99,7 +104,8 @@ The library gets a new public function, and uses it. Without our wrapper, Cargo 
 * **+ Cranelift**: with Cranelift, also not our work, instead of LLVM. The stable release has no Cranelift, so the first two columns with it use
   the official build of a newer commit. In an earlier and less careful series, that commit was 2% to 9% slower in full builds with LLVM, so
   its Cranelift may be a little better than it looks here. On the other hand, it cannot unwind: a panic always ends the program, even inside
-  `catch_unwind`. In ours, panics work as usual, which costs time.
+  `catch_unwind`. In ours, panics work as usual, which costs time. Ours also uses a faster register allocator, which is the cause of the
+  problem with the stack; the first two columns with Cranelift do not.
 
 What we see in them:
 
@@ -135,6 +141,12 @@ that it compares are in [setups.py](candidates/suite/setups.py), with paths that
 The main limits:
 
 * It is a research patch for one fixed commit of Headstart and the nightly state of rustc that belongs to it.
+* **Programs built with "ours + Cranelift" need more stack.** Its register allocator gives each value that does not stay in a register its own
+  place on the stack, and never uses a place again. In a small recursive function on x86-64, a call needs 1265 bytes instead of 801 (LLVM:
+  817). A rust-analyzer built this way overflows its stack when it analyses its own crate `syntax`: it was aborted in all 4 runs, with
+  four slightly different builds. With the official build of Cranelift, and with our compiler and LLVM, the analysis ends normally. To avoid
+  this, use LLVM, or leave out `-Zcranelift-single-pass-regalloc` (`+single` in [setups.py](candidates/suite/setups.py)). Generating code
+  then takes longer, see [candidates/cranelift](candidates/cranelift/README.md). A fix is being tested.
 * The suite was only measured on Linux on 64-bit Arm. Windows and macOS are not tested.
 * The reuse of macro output needs a promise from you: the macros that you list read nothing but their input and the environment
   variables of Cargo. If that is wrong, a program can silently keep old output.
