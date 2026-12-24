@@ -32,7 +32,8 @@ The current work changes rustc and what is around it:
 * It can also reuse the output of procedural macros that you declare safe for that.
 * All of this builds on [Headstart](https://github.com/PowderworksCode/headstart), a project by others, which starts dependent crates before
   their dependencies are completely checked.
-* A change to Cargo that starts the longest chain of units first is in the works and not part of this repository yet.
+* [candidates/critical-path](candidates/critical-path/README.md) is a patch for Cargo that starts the longest chain of units first,
+  with times that it remembers from earlier builds.
 
 ## How we measure
 

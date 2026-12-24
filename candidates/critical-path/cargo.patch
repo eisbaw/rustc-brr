@@ -1,0 +1,654 @@
+diff --git a/doc/book/src/reference/unstable.md b/doc/book/src/reference/unstable.md
+index 667fd10..a57ca87 100644
+--- a/doc/book/src/reference/unstable.md
++++ b/doc/book/src/reference/unstable.md
+@@ -101,6 +101,7 @@ Each new feature described below should explain how to use it.
+     * [json-target-spec](#json-target-spec) --- Allows the use of `.json` custom target specs.
+     * [hint-msrv](#hint-msrv) --- Allows Cargo to set `-Zhint-msrv`
+     * [headstart](#headstart) --- Starts dependent crates on their dependencies' early metadata.
++    * [critical-path](#critical-path) --- Starts the units first that the rest of the build waits for longest.
+ * rustdoc
+     * [rustdoc-map](#rustdoc-map) --- Provides mappings for documentation to link to external sites like [docs.rs](https://docs.rs/).
+     * [scrape-examples](#scrape-examples) --- Shows examples within documentation.
+@@ -2064,6 +2065,27 @@ option:
+ hint-msrv = true
+ ```
+ 
++## critical-path
++* Tracking Issue: None yet
++
++Without this flag, Cargo starts the unit first that the most other units depend
++on. A build script that compiles a large C library for a single crate then comes
++late, and the whole build can end up waiting for it.
++
++With `-Z critical-path`, Cargo starts the unit first from which the longest path
++leads to the end of the build. It remembers how long units took in earlier
++builds, in the file `.unit-times` in Cargo's home directory, by the name, version
++and kind of a unit. So the times also help after `cargo clean`, in another
++checkout, and in other projects with the same dependencies. For units without a
++time it guesses. The times only change the order in which units start. The file
++can be deleted at any time.
++
++```toml
++# .cargo/config.toml
++[unstable]
++critical-path = true
++```
++
+ ## headstart
+ * Tracking Issue: None yet
+ 
+diff --git a/src/compiler/job_queue/mod.rs b/src/compiler/job_queue/mod.rs
+index a03ad21..62732dc 100644
+--- a/src/compiler/job_queue/mod.rs
++++ b/src/compiler/job_queue/mod.rs
+@@ -62,13 +62,12 @@
+ //! the graph until we finalize it. When the graph gets finalized, it finds the
+ //! sum of the cost of each dependencies of each node, including transitively.
+ //! The sum of dependency cost turns out to be the cost of each given node.
++//! The cost is just passed as a fixed placeholder in [`JobQueue::enqueue`].
+ //!
+-//! At the time being, the cost is just passed as a fixed placeholder in
+-//! [`JobQueue::enqueue`]. In the future, we could explore more possibilities
+-//! around it. For instance, we start persisting timing information for each
+-//! build somewhere. For a subsequent build, we can look into the historical
+-//! data and perform a PGO-like optimization to prioritize jobs, making a build
+-//! fully pipelined.
++//! With `-Zcritical-path`, the longest path to the end of the build decides
++//! instead, with the times that [`UnitTimes`] keeps from earlier builds. One
++//! thing is missing in these paths: with `-Zheadstart`, a unit that links
++//! starts on metadata, but then waits for the rlibs.
+ //!
+ //! ## Message queue
+ //!
+@@ -112,6 +111,7 @@
+ 
+ mod job;
+ mod job_state;
++mod unit_times;
+ 
+ use crate::util::data_structures::{HashMap, HashSet};
+ use std::cell::RefCell;
+@@ -130,6 +130,7 @@ use tracing::{debug, trace};
+ pub use self::job::Freshness::{self, Dirty, Fresh};
+ pub use self::job::{Job, Work};
+ pub use self::job_state::JobState;
++use self::unit_times::UnitTimes;
+ use super::BuildContext;
+ use super::BuildRunner;
+ use super::CompileMode;
+@@ -162,6 +163,7 @@ pub struct JobQueue<'gctx> {
+     queue: DependencyQueue<Unit, Artifact, Job>,
+     counts: HashMap<PackageId, usize>,
+     timings: Timings<'gctx>,
++    times: UnitTimes,
+ }
+ 
+ /// This structure is backed by the `DependencyQueue` type and manages the
+@@ -188,6 +190,7 @@ struct DrainState<'gctx> {
+     progress: Progress<'gctx>,
+     next_id: u32,
+     timings: Timings<'gctx>,
++    times: UnitTimes,
+ 
+     /// Map from unit index to unit, for looking up dependency information.
+     index_to_unit: HashMap<UnitIndex, Unit>,
+@@ -441,6 +444,7 @@ impl<'gctx> JobQueue<'gctx> {
+             queue: DependencyQueue::new(),
+             counts: HashMap::default(),
+             timings: Timings::new(bcx),
++            times: UnitTimes::new(bcx),
+         }
+     }
+ 
+@@ -524,10 +528,9 @@ impl<'gctx> JobQueue<'gctx> {
+             }
+         }
+ 
+-        // For now we use a fixed placeholder value for the cost of each unit, but
+-        // in the future this could be used to allow users to provide hints about
+-        // relative expected costs of units, or this could be automatically set in
+-        // a smarter way using timing data from a previous compilation.
++        // A fixed placeholder for the cost of each unit: without `-Zcritical-path`,
++        // what the most units depend on comes first.
++        self.times.add(unit, job.freshness());
+         self.queue.queue(unit.clone(), job, queue_deps, 100);
+         *self.counts.entry(unit.pkg.package_id()).or_insert(0) += 1;
+         Ok(())
+@@ -541,6 +544,10 @@ impl<'gctx> JobQueue<'gctx> {
+     #[tracing::instrument(skip_all)]
+     pub fn execute(mut self, build_runner: &mut BuildRunner<'_, '_>) -> CargoResult<()> {
+         self.queue.queue_finished();
++        if self.times.enabled() {
++            self.queue
++                .prefer_longest_path(|unit, artifact| self.times.expected(unit, artifact), &Artifact::All);
++        }
+ 
+         let progress =
+             Progress::with_style("Building", ProgressStyle::Ratio, build_runner.bcx.gctx);
+@@ -562,6 +569,7 @@ impl<'gctx> JobQueue<'gctx> {
+             progress,
+             next_id: 0,
+             timings: self.timings,
++            times: self.times,
+             index_to_unit: build_runner
+                 .bcx
+                 .unit_to_index
+@@ -689,6 +697,7 @@ impl<'gctx> DrainState<'gctx> {
+                     .gctx
+                     .shell()
+                     .verbose(|c| c.status("Running", &cmd))?;
++                self.times.start(id, &self.active[&id]);
+                 self.timings
+                     .unit_start(build_runner, id, self.active[&id].clone());
+             }
+@@ -814,9 +823,11 @@ impl<'gctx> DrainState<'gctx> {
+             }
+             Message::Paused(id) => {
+                 self.paused.insert(id);
++                self.times.pause(id);
+             }
+             Message::Resumed(id) => {
+                 self.paused.remove(&id);
++                self.times.resume(id);
+             }
+         }
+ 
+@@ -1086,6 +1097,7 @@ impl<'gctx> DrainState<'gctx> {
+             }
+         }
+         self.progress.clear();
++        self.times.save();
+ 
+         let mut global_stats = GlobalDiagnosticStats::new();
+         drop(unused_dependencies::lint_build_results(
+@@ -1468,6 +1480,7 @@ impl<'gctx> DrainState<'gctx> {
+                 unit.show_warnings(build_runner.bcx.gctx),
+             )?;
+         }
++        self.times.finish(id, artifact);
+         let unblocked = self.queue.finish(unit, &artifact);
+         match artifact {
+             Artifact::All => self.timings.unit_finished(build_runner, id, unblocked),
+diff --git a/src/compiler/job_queue/unit_times.rs b/src/compiler/job_queue/unit_times.rs
+new file mode 100644
+index 0000000..d7838dd
+--- /dev/null
++++ b/src/compiler/job_queue/unit_times.rs
+@@ -0,0 +1,236 @@
++//! How long units took in earlier builds (`-Zcritical-path`).
++//!
++//! Cargo starts the unit first that the rest of the build has to wait for longest. For that it needs to know how long units take.
++//! The times are kept in Cargo's home directory for the name, version and kind of a unit, so they also help after `cargo clean`,
++//! in another checkout, and in other projects with the same dependencies. They only change the order, never the result, so
++//! nothing here is an error: a file that is missing or damaged means that there are no times.
++
++use std::fs;
++use std::path::{Path, PathBuf};
++use std::time::{Duration, Instant};
++
++use cargo_util::paths;
++use tracing::debug;
++
++use super::{Artifact, Freshness, JobId};
++use crate::compiler::{BuildContext, CompileMode, Unit};
++use crate::util::data_structures::{HashMap, HashSet};
++use crate::util::hex::hash_u64;
++use crate::workspace::TargetKind;
++
++/// More are not kept; the oldest go first.
++const MOST: usize = 20_000;
++/// Bytes. A larger file is not ours.
++const LARGEST: u64 = 10_000_000;
++
++/// Milliseconds from the start of a unit, without pauses.
++#[derive(Clone, Copy, Debug, PartialEq)]
++struct Times {
++    /// Until dependents that only need metadata can start.
++    metadata: u32,
++    all: u32,
++}
++
++struct Running {
++    /// Its own keys, not those that only help while there is no time.
++    keys: [u64; 2],
++    start: Instant,
++    paused: Option<Instant>,
++    pauses: Duration,
++    metadata: Option<u32>,
++}
++
++impl Running {
++    fn elapsed(&self) -> u32 {
++        let pauses = self.pauses + self.paused.map_or(Duration::ZERO, |p| p.elapsed());
++        self.start.elapsed().saturating_sub(pauses).as_millis() as u32
++    }
++}
++
++pub struct UnitTimes {
++    enabled: bool,
++    file: Option<PathBuf>,
++    headstart: bool,
++    known: HashMap<u64, Times>,
++    keys: HashMap<Unit, [u64; 4]>,
++    running: HashMap<JobId, Running>,
++    new: Vec<(u64, Times)>,
++}
++
++impl UnitTimes {
++    /// Without `-Zcritical-path`, this does nothing.
++    pub fn new(bcx: &BuildContext<'_, '_>) -> UnitTimes {
++        let unstable = bcx.gctx.cli_unstable();
++        let enabled = unstable.critical_path;
++        let file = enabled
++            .then(|| bcx.gctx.home().as_path_unlocked().join(".unit-times"))
++            .filter(|file| match fs::metadata(file) {
++                // Reading a pipe or a device could take forever.
++                Ok(metadata) => metadata.is_file() && metadata.len() < LARGEST,
++                Err(_) => !file.is_symlink(),
++            });
++        UnitTimes {
++            enabled,
++            known: file.as_deref().map(read).into_iter().flatten().collect(),
++            file,
++            headstart: unstable.headstart,
++            keys: HashMap::default(),
++            running: HashMap::default(),
++            new: Vec::new(),
++        }
++    }
++
++    pub fn enabled(&self) -> bool {
++        self.enabled
++    }
++
++    pub fn add(&mut self, unit: &Unit, freshness: &Freshness) {
++        let Freshness::Dirty(reason) = freshness else {
++            return;
++        };
++        if !self.enabled {
++            return;
++        }
++        let key = |version: &str, again: bool| {
++            hash_u64((
++                unit.pkg.name(),
++                version,
++                unit.target.description_named(),
++                format!("{:?}", unit.mode),
++                unit.profile.opt_level,
++                self.headstart, // metadata comes earlier with it
++                again,
++            ))
++        };
++        // Another build in the same directory is often much shorter: only a few functions have changed, or make finds its old files.
++        let (version, again) = (unit.pkg.version().to_string(), !reason.is_fresh_build());
++        let keys = [
++            key(&version, again),
++            key("any", again),
++            key(&version, false),
++            key("any", false),
++        ];
++        self.keys.insert(unit.clone(), keys);
++    }
++
++    /// The expected time until this unit has produced `artifact`.
++    pub fn expected(&self, unit: &Unit, artifact: &Artifact) -> usize {
++        let Some(keys) = self.keys.get(unit) else {
++            return 0; // it is fresh
++        };
++        let known = keys.iter().find_map(|key| self.known.get(key));
++        let times = known.copied().unwrap_or_else(|| guess(unit));
++        match artifact {
++            Artifact::Metadata => times.metadata as usize,
++            Artifact::All => times.all as usize,
++        }
++    }
++
++    pub fn start(&mut self, id: JobId, unit: &Unit) {
++        if let Some(&[key, any, ..]) = self.keys.get(unit) {
++            let running = Running {
++                keys: [key, any],
++                start: Instant::now(),
++                paused: None,
++                pauses: Duration::ZERO,
++                metadata: None,
++            };
++            self.running.insert(id, running);
++        }
++    }
++
++    /// Waiting for a dependency is not work.
++    pub fn pause(&mut self, id: JobId) {
++        if let Some(running) = self.running.get_mut(&id) {
++            running.paused.get_or_insert_with(Instant::now);
++        }
++    }
++
++    pub fn resume(&mut self, id: JobId) {
++        if let Some(running) = self.running.get_mut(&id) {
++            running.pauses += running.paused.take().map_or(Duration::ZERO, |p| p.elapsed());
++        }
++    }
++
++    pub fn finish(&mut self, id: JobId, artifact: Artifact) {
++        match artifact {
++            Artifact::Metadata => {
++                if let Some(running) = self.running.get_mut(&id) {
++                    running.metadata.get_or_insert(running.elapsed());
++                }
++            }
++            Artifact::All => {
++                if let Some(running) = self.running.remove(&id) {
++                    let all = running.elapsed();
++                    let metadata = running.metadata.unwrap_or(all).min(all);
++                    self.new.extend(running.keys.map(|key| (key, Times { metadata, all })));
++                }
++            }
++        }
++    }
++
++    pub fn save(&self) {
++        let Some(file) = self.file.as_ref().filter(|_| !self.new.is_empty()) else {
++            return;
++        };
++        // Another Cargo may have written the file since this one has read it.
++        let mut seen = HashSet::default();
++        let text: String = (self.new.iter().rev().copied())
++            .chain(read(file))
++            .filter(|(key, _)| seen.insert(*key))
++            .take(MOST)
++            .map(|(key, times)| format!("{key:016x} {} {}\n", times.metadata, times.all))
++            .collect();
++        if let Err(error) = paths::write_atomic(file, text) {
++            debug!("the times of the units are not kept: {error:?}");
++        }
++    }
++}
++
++/// The newest first.
++fn read(file: &Path) -> Vec<(u64, Times)> {
++    parse(&fs::read_to_string(file).unwrap_or_default())
++}
++
++fn parse(text: &str) -> Vec<(u64, Times)> {
++    let line = |line: &str| {
++        let (key, times) = line.split_once(' ')?;
++        let (metadata, all) = times.split_once(' ')?;
++        let times = Times {
++            metadata: metadata.parse().ok()?,
++            all: all.parse().ok()?,
++        };
++        Some((u64::from_str_radix(key, 16).ok()?, times))
++    };
++    text.lines().filter_map(line).collect()
++}
++
++/// For a unit that was never built here.
++fn guess(unit: &Unit) -> Times {
++    let (metadata, all) = match unit.mode {
++        // With `links`, it probably compiles a C library. Too early is cheap if it does not, too late is expensive if it does.
++        CompileMode::RunCustomBuild if unit.pkg.manifest().links().is_some() => (20_000, 20_000),
++        CompileMode::RunCustomBuild => (100, 100),
++        _ if matches!(unit.target.kind(), TargetKind::CustomBuild) => (300, 300),
++        _ => (500, 1000),
++    };
++    Times { metadata, all }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::{Times, parse};
++
++    #[test]
++    fn damaged_lines_are_left_out() {
++        let times = Times {
++            metadata: 3,
++            all: 7,
++        };
++        assert_eq!(
++            parse("000000000000000a 3 7\nxyz 3 7\n0b 3\n\n0c 3 -7\n000000000000000d 3 7"),
++            vec![(10, times), (13, times)]
++        );
++        assert_eq!(parse(""), vec![]);
++    }
++}
+diff --git a/src/util/dependency_queue.rs b/src/util/dependency_queue.rs
+index 1f5aebe..228e6c6 100644
+--- a/src/util/dependency_queue.rs
++++ b/src/util/dependency_queue.rs
+@@ -145,6 +145,37 @@ impl<N: Hash + Eq + Clone, E: Eq + Hash + Clone, V> DependencyQueue<N, E, V> {
+         }
+     }
+ 
++    /// To be called after `queue_finished`, whose priority then only decides between equal paths: the node comes first from which
++    /// the longest path leads to the end. `time` says how long a node takes to produce something, `whole` stands for all of it.
++    pub fn prefer_longest_path(&mut self, time: impl Fn(&N, &E) -> usize, whole: &E) {
++        fn path<N: Hash + Eq + Clone, E: Hash + Eq>(
++            node: &N,
++            map: &HashMap<N, HashMap<E, HashSet<N>>>,
++            time: &impl Fn(&N, &E) -> usize,
++            whole: &E,
++            done: &mut HashMap<N, usize>,
++        ) -> usize {
++            if let Some(&known) = done.get(node) {
++                return known;
++            }
++            let mut longest = time(node, whole);
++            for (edge, dependents) in map.get(node).into_iter().flatten() {
++                for dependent in dependents {
++                    longest = longest.max(time(node, edge) + path(dependent, map, time, whole, done));
++                }
++            }
++            done.insert(node.clone(), longest);
++            longest
++        }
++        let mut done = HashMap::default();
++        for node in self.dep_map.keys() {
++            path(node, &self.reverse_dep_map, &time, whole, &mut done);
++        }
++        for (node, priority) in &mut self.priority {
++            *priority = (done[node].min(usize::MAX >> 20) << 20) + (*priority).min((1 << 20) - 1);
++        }
++    }
++
+     /// Dequeues a package that is ready to be built.
+     ///
+     /// A package is ready to be built when it has 0 un-built dependencies. If
+@@ -201,6 +232,39 @@ impl<N: Hash + Eq + Clone, E: Eq + Hash + Clone, V> DependencyQueue<N, E, V> {
+ mod test {
+     use super::DependencyQueue;
+ 
++    #[test]
++    fn longest_path_first() {
++        let mut q = DependencyQueue::new();
++
++        // 1 has more dependents, but the build has to wait longer for 5, and 6 only needs the first part of 1.
++        q.queue(1, (), vec![], 100);
++        q.queue(2, (), vec![(1, "start")], 100);
++        q.queue(3, (), vec![(1, "start")], 100);
++        q.queue(4, (), vec![(2, "all"), (3, "all"), (5, "all")], 100);
++        q.queue(5, (), vec![], 100);
++        q.queue(6, (), vec![(1, "start")], 100);
++        q.queue_finished();
++        let time = |node: &i32, edge: &&str| match (*node, *edge) {
++            (5, _) => 50,
++            (1, "start") => 10,
++            (1, _) => 45,
++            _ => 5,
++        };
++        q.prefer_longest_path(time, &"all");
++
++        let mut order = Vec::new();
++        while let Some((node, (), _)) = q.dequeue() {
++            order.push(node);
++            q.finish(&node, &"start");
++            q.finish(&node, &"all");
++        }
++        // 5: 50 + 5. 1: 45 alone, 10 + 5 + 5 by the longest path behind it. 2 and 3: 5 + 5. 4 and 6: 5.
++        assert_eq!(order[..2], [5, 1]);
++        assert_eq!(order.len(), 6);
++        assert!(order.iter().position(|n| *n == 2) < order.iter().position(|n| *n == 6));
++        assert!(order.iter().position(|n| *n == 3) < order.iter().position(|n| *n == 6));
++    }
++
+     #[test]
+     fn deep_first_equal_cost() {
+         let mut q = DependencyQueue::new();
+diff --git a/src/workspace/features.rs b/src/workspace/features.rs
+index 90a71b8..35b8fe3 100644
+--- a/src/workspace/features.rs
++++ b/src/workspace/features.rs
+@@ -893,6 +893,7 @@ unstable_cli_options!(
+     build_std_features: Option<Vec<String>>  = ("Configure features enabled for the standard library itself when building the standard library"),
+     checksum_freshness: bool = ("Use a checksum to determine if output is fresh rather than filesystem mtime"),
+     codegen_backend: bool = ("Enable the `codegen-backend` option in profiles in .cargo/config.toml file"),
++    critical_path: bool = ("Start the units first that the rest of the build waits for longest, by the times of earlier builds"),
+     direct_minimal_versions: bool = ("Resolve minimal dependency versions instead of maximum (direct dependencies only)"),
+     dual_proc_macros: bool = ("Build proc-macros for both the host and the target"),
+     feature_unification: bool = ("Enable new feature unification modes in workspaces"),
+@@ -1443,6 +1444,7 @@ impl CliUnstable {
+                     |v| parse_gitoxide(v.split(',')),
+                 )?
+             }
++            "critical-path" => self.critical_path = parse_empty(k, v)?,
+             "headstart" => self.headstart = parse_empty(k, v)?,
+             "host-config" => self.host_config = parse_empty(k, v)?,
+             "json-target-spec" => self.json_target_spec = parse_empty(k, v)?,
+diff --git a/tests/testsuite/cargo/z_help/stdout.term.svg b/tests/testsuite/cargo/z_help/stdout.term.svg
+index 86b68bd..356199b 100644
+--- a/tests/testsuite/cargo/z_help/stdout.term.svg
++++ b/tests/testsuite/cargo/z_help/stdout.term.svg
+@@ -1,4 +1,4 @@
+-<svg width="1255px" height="992px" xmlns="http://www.w3.org/2000/svg">
++<svg width="1255px" height="1010px" xmlns="http://www.w3.org/2000/svg">
+   <style>
+     .fg { fill: #AAAAAA }
+     .bg { fill: #000000 }
+@@ -44,85 +44,87 @@
+ </tspan>
+     <tspan x="10px" y="262px"><tspan>    -Z codegen-backend             Enable the `codegen-backend` option in profiles in .cargo/config.toml file</tspan>
+ </tspan>
+-    <tspan x="10px" y="280px"><tspan>    -Z direct-minimal-versions     Resolve minimal dependency versions instead of maximum (direct dependencies only)</tspan>
++    <tspan x="10px" y="280px"><tspan>    -Z critical-path               Start the units first that the rest of the build waits for longest, by the times of earlier builds</tspan>
+ </tspan>
+-    <tspan x="10px" y="298px"><tspan>    -Z dual-proc-macros            Build proc-macros for both the host and the target</tspan>
++    <tspan x="10px" y="298px"><tspan>    -Z direct-minimal-versions     Resolve minimal dependency versions instead of maximum (direct dependencies only)</tspan>
+ </tspan>
+-    <tspan x="10px" y="316px"><tspan>    -Z feature-unification         Enable new feature unification modes in workspaces</tspan>
++    <tspan x="10px" y="316px"><tspan>    -Z dual-proc-macros            Build proc-macros for both the host and the target</tspan>
+ </tspan>
+-    <tspan x="10px" y="334px"><tspan>    -Z fine-grain-locking          Use fine grain locking instead of locking the entire build cache</tspan>
++    <tspan x="10px" y="334px"><tspan>    -Z feature-unification         Enable new feature unification modes in workspaces</tspan>
+ </tspan>
+-    <tspan x="10px" y="352px"><tspan>    -Z fix-edition                 Permanently unstable edition migration helper</tspan>
++    <tspan x="10px" y="352px"><tspan>    -Z fine-grain-locking          Use fine grain locking instead of locking the entire build cache</tspan>
+ </tspan>
+-    <tspan x="10px" y="370px"><tspan>    -Z gc                          Track cache usage and "garbage collect" unused files</tspan>
++    <tspan x="10px" y="370px"><tspan>    -Z fix-edition                 Permanently unstable edition migration helper</tspan>
+ </tspan>
+-    <tspan x="10px" y="388px"><tspan>    -Z git                         Enable support for shallow git fetch operations</tspan>
++    <tspan x="10px" y="388px"><tspan>    -Z gc                          Track cache usage and "garbage collect" unused files</tspan>
+ </tspan>
+-    <tspan x="10px" y="406px"><tspan>    -Z gitoxide                    Use gitoxide for the given git interactions, or all of them if no argument is given</tspan>
++    <tspan x="10px" y="406px"><tspan>    -Z git                         Enable support for shallow git fetch operations</tspan>
+ </tspan>
+-    <tspan x="10px" y="424px"><tspan>    -Z headstart                   Start dependent crates on their dependencies' early metadata, written before function bodies are checked</tspan>
++    <tspan x="10px" y="424px"><tspan>    -Z gitoxide                    Use gitoxide for the given git interactions, or all of them if no argument is given</tspan>
+ </tspan>
+-    <tspan x="10px" y="442px"><tspan>    -Z hint-msrv                   Enable passing `package.rust-version` to rustc for lints</tspan>
++    <tspan x="10px" y="442px"><tspan>    -Z headstart                   Start dependent crates on their dependencies' early metadata, written before function bodies are checked</tspan>
+ </tspan>
+-    <tspan x="10px" y="460px"><tspan>    -Z host-config                 Enable the `[host]` section in the .cargo/config.toml file</tspan>
++    <tspan x="10px" y="460px"><tspan>    -Z hint-msrv                   Enable passing `package.rust-version` to rustc for lints</tspan>
+ </tspan>
+-    <tspan x="10px" y="478px"><tspan>    -Z json-target-spec            Enable `.json` target spec files</tspan>
++    <tspan x="10px" y="478px"><tspan>    -Z host-config                 Enable the `[host]` section in the .cargo/config.toml file</tspan>
+ </tspan>
+-    <tspan x="10px" y="496px"><tspan>    -Z minimal-versions            Resolve minimal dependency versions instead of maximum</tspan>
++    <tspan x="10px" y="496px"><tspan>    -Z json-target-spec            Enable `.json` target spec files</tspan>
+ </tspan>
+-    <tspan x="10px" y="514px"><tspan>    -Z msrv-policy                 Enable rust-version aware policy within cargo</tspan>
++    <tspan x="10px" y="514px"><tspan>    -Z minimal-versions            Resolve minimal dependency versions instead of maximum</tspan>
+ </tspan>
+-    <tspan x="10px" y="532px"><tspan>    -Z mtime-on-use                Configure Cargo to update the mtime of used files</tspan>
++    <tspan x="10px" y="532px"><tspan>    -Z msrv-policy                 Enable rust-version aware policy within cargo</tspan>
+ </tspan>
+-    <tspan x="10px" y="550px"><tspan>    -Z no-index-update             Do not update the registry index even if the cache is outdated</tspan>
++    <tspan x="10px" y="550px"><tspan>    -Z mtime-on-use                Configure Cargo to update the mtime of used files</tspan>
+ </tspan>
+-    <tspan x="10px" y="568px"><tspan>    -Z panic-abort-tests           Enable support to run tests with -Cpanic=abort</tspan>
++    <tspan x="10px" y="568px"><tspan>    -Z no-index-update             Do not update the registry index even if the cache is outdated</tspan>
+ </tspan>
+-    <tspan x="10px" y="586px"><tspan>    -Z panic-immediate-abort       Enable setting `panic = "immediate-abort"` in profiles</tspan>
++    <tspan x="10px" y="586px"><tspan>    -Z panic-abort-tests           Enable support to run tests with -Cpanic=abort</tspan>
+ </tspan>
+-    <tspan x="10px" y="604px"><tspan>    -Z prerelease                  Allow selecting pre-release versions with `update --precise`</tspan>
++    <tspan x="10px" y="604px"><tspan>    -Z panic-immediate-abort       Enable setting `panic = "immediate-abort"` in profiles</tspan>
+ </tspan>
+-    <tspan x="10px" y="622px"><tspan>    -Z profile-hint-mostly-unused  Enable the `hint-mostly-unused` setting in profiles to mark a crate as mostly unused.</tspan>
++    <tspan x="10px" y="622px"><tspan>    -Z prerelease                  Allow selecting pre-release versions with `update --precise`</tspan>
+ </tspan>
+-    <tspan x="10px" y="640px"><tspan>    -Z profile-rustflags           Enable the `rustflags` option in profiles in .cargo/config.toml file</tspan>
++    <tspan x="10px" y="640px"><tspan>    -Z profile-hint-mostly-unused  Enable the `hint-mostly-unused` setting in profiles to mark a crate as mostly unused.</tspan>
+ </tspan>
+-    <tspan x="10px" y="658px"><tspan>    -Z public-dependency           Respect a dependency's `public` field in Cargo.toml to control public/private dependencies</tspan>
++    <tspan x="10px" y="658px"><tspan>    -Z profile-rustflags           Enable the `rustflags` option in profiles in .cargo/config.toml file</tspan>
+ </tspan>
+-    <tspan x="10px" y="676px"><tspan>    -Z publish-timeout             Enable the `publish.timeout` key in .cargo/config.toml file</tspan>
++    <tspan x="10px" y="676px"><tspan>    -Z public-dependency           Respect a dependency's `public` field in Cargo.toml to control public/private dependencies</tspan>
+ </tspan>
+-    <tspan x="10px" y="694px"><tspan>    -Z root-dir                    Set the root directory relative to which paths are printed (defaults to workspace root)</tspan>
++    <tspan x="10px" y="694px"><tspan>    -Z publish-timeout             Enable the `publish.timeout` key in .cargo/config.toml file</tspan>
+ </tspan>
+-    <tspan x="10px" y="712px"><tspan>    -Z rustc-unicode               Enable `rustc`'s unicode error format in Cargo's error messages</tspan>
++    <tspan x="10px" y="712px"><tspan>    -Z root-dir                    Set the root directory relative to which paths are printed (defaults to workspace root)</tspan>
+ </tspan>
+-    <tspan x="10px" y="730px"><tspan>    -Z rustdoc-depinfo             Use dep-info files in rustdoc rebuild detection</tspan>
++    <tspan x="10px" y="730px"><tspan>    -Z rustc-unicode               Enable `rustc`'s unicode error format in Cargo's error messages</tspan>
+ </tspan>
+-    <tspan x="10px" y="748px"><tspan>    -Z rustdoc-map                 Allow passing external documentation mappings to rustdoc</tspan>
++    <tspan x="10px" y="748px"><tspan>    -Z rustdoc-depinfo             Use dep-info files in rustdoc rebuild detection</tspan>
+ </tspan>
+-    <tspan x="10px" y="766px"><tspan>    -Z rustdoc-mergeable-info      Use rustdoc mergeable cross-crate-info files</tspan>
++    <tspan x="10px" y="766px"><tspan>    -Z rustdoc-map                 Allow passing external documentation mappings to rustdoc</tspan>
+ </tspan>
+-    <tspan x="10px" y="784px"><tspan>    -Z rustdoc-scrape-examples     Allows Rustdoc to scrape code examples from reverse-dependencies</tspan>
++    <tspan x="10px" y="784px"><tspan>    -Z rustdoc-mergeable-info      Use rustdoc mergeable cross-crate-info files</tspan>
+ </tspan>
+-    <tspan x="10px" y="802px"><tspan>    -Z sbom                        Enable the `sbom` option in build config in .cargo/config.toml file</tspan>
++    <tspan x="10px" y="802px"><tspan>    -Z rustdoc-scrape-examples     Allows Rustdoc to scrape code examples from reverse-dependencies</tspan>
+ </tspan>
+-    <tspan x="10px" y="820px"><tspan>    -Z script                      Enable support for single-file, `.rs` packages</tspan>
++    <tspan x="10px" y="820px"><tspan>    -Z sbom                        Enable the `sbom` option in build config in .cargo/config.toml file</tspan>
+ </tspan>
+-    <tspan x="10px" y="838px"><tspan>    -Z section-timings             Enable support for extended compilation sections in --timings output</tspan>
++    <tspan x="10px" y="838px"><tspan>    -Z script                      Enable support for single-file, `.rs` packages</tspan>
+ </tspan>
+-    <tspan x="10px" y="856px"><tspan>    -Z target-applies-to-host      Enable the `target-applies-to-host` key in the .cargo/config.toml file</tspan>
++    <tspan x="10px" y="856px"><tspan>    -Z section-timings             Enable support for extended compilation sections in --timings output</tspan>
+ </tspan>
+-    <tspan x="10px" y="874px"><tspan>    -Z trim-paths                  Enable the `trim-paths` option in profiles</tspan>
++    <tspan x="10px" y="874px"><tspan>    -Z target-applies-to-host      Enable the `target-applies-to-host` key in the .cargo/config.toml file</tspan>
+ </tspan>
+-    <tspan x="10px" y="892px"><tspan>    -Z unstable-options            Allow the usage of unstable options</tspan>
++    <tspan x="10px" y="892px"><tspan>    -Z trim-paths                  Enable the `trim-paths` option in profiles</tspan>
+ </tspan>
+-    <tspan x="10px" y="910px">
++    <tspan x="10px" y="910px"><tspan>    -Z unstable-options            Allow the usage of unstable options</tspan>
+ </tspan>
+-    <tspan x="10px" y="928px"><tspan>Run with `cargo -Z [FLAG] [COMMAND]`</tspan>
++    <tspan x="10px" y="928px">
+ </tspan>
+-    <tspan x="10px" y="946px">
++    <tspan x="10px" y="946px"><tspan>Run with `cargo -Z [FLAG] [COMMAND]`</tspan>
+ </tspan>
+-    <tspan x="10px" y="964px"><tspan>See https://doc.rust-lang.org/nightly/cargo/reference/unstable.html for more information about these flags.</tspan>
++    <tspan x="10px" y="964px">
+ </tspan>
+-    <tspan x="10px" y="982px">
++    <tspan x="10px" y="982px"><tspan>See https://doc.rust-lang.org/nightly/cargo/reference/unstable.html for more information about these flags.</tspan>
++</tspan>
++    <tspan x="10px" y="1000px">
+ </tspan>
+   </text>
+ 

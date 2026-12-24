@@ -18,15 +18,16 @@ def tasks(project, d):
     if project == 'rust-analyzer':
         f = (r/'crates/hir-ty/src/infer.rs').read_text(); return [(w, [w], f) for w in ('parse', 'symbols', 'highlight')] + [('analysis', ['analysis-stats', '--no-sysroot', '--disable-proc-macros', '--disable-build-scripts', str(r/'crates/syntax')], None), ('diagnostics', ['diagnostics', '--disable-proc-macros', '--disable-build-scripts', str(r/'crates/stdx')], None)]
     wheels(d/'w'); py = shutil.which('python3'); common = ['--offline', '--no-index', '--find-links', str(d/'w'), '--cache-dir', str(d/'cache'), '--python', py]
-    return [('resolve', ['pip', 'compile', '-', *common], 'a\n'), ('resolve, conflict', ['pip', 'compile', '-', *common], 'a\nb>=2\nc>=1.2\n'), ('hashes', ['pip', 'compile', '--generate-hashes', '-', *common], 'a\nc==1.0\n'), ('install', ['pip', 'install', 'a', '--target', str(d/'out'), *common], None), ('tree', ['pip', 'list', '--path', str(d/'out'), '--offline'], None), ('versions', ['python', 'list', '--offline', '--only-installed'], None)]
-def clean(t): return re.sub(r'"(secs|nanos)":\d+', 'N', re.sub(r'\d+(\.\d+)?\s?(ms|µs|ns|s|gb|mb|kb|b|ginstr|minstr|ginstrs)\b', 'N', re.sub(r'\d+%|\(\d+/s\)', 'N', t), flags=re.I))
+    return [('resolve', ['pip', 'compile', '-', *common], 'a\n'), ('resolve, conflict', ['pip', 'compile', '-', *common], 'a\nb>=2\nc>=1.2\n'), ('hashes', ['pip', 'compile', '--generate-hashes', '-', *common], 'a\nc==1.0\n'), ('install', ['pip', 'install', 'a', '--target', str(d/'out'), *common], None), ('list', ['pip', 'list', '--target', str(d/'out'), '--offline', '--python', py], None), ('versions', ['python', 'list', '--offline', '--only-installed'], None)]
+def clean(t): t = re.sub(r'\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)', 'TIME', t); return re.sub(r'"(secs|nanos)":\d+', 'N', re.sub(r'\d+(\.\d+)?\s?(ms|µs|ns|s|gb|mb|kb|b|ginstr|minstr|ginstrs)\b', 'N', re.sub(r'\d+%|\(\d+/s\)', 'N', t), flags=re.I))
 def run(project, setup):
     x = bench.TARGETS/re.sub(r'\W+', '-', setup)/project/'debug'/bench.PROJECTS[project][1]; out = {}
     with tempfile.TemporaryDirectory(prefix='works') as d:
         d = pathlib.Path(d)
         for name, args, stdin in tasks(project, d):
             p = subprocess.run([x, *args], input=stdin, capture_output=True, text=True, errors='replace', cwd=d, timeout=900, env={k: v for k, v in os.environ.items() if not k.startswith(('UV_', 'RUFF_', 'CARGO', 'RUST'))} | {'PATH': f'{bench.OFFICIAL}:' + os.environ['PATH'], 'CARGO_HOME': str(bench.B/'cargo-home'), 'CARGO_NET_OFFLINE': 'true', 'NO_COLOR': '1'})
-            out[name] = p.returncode, *(clean(t).replace(str(d), 'DIR') for t in (p.stdout, p.stderr))
+            out[name] = p.returncode, *(
+                '\n'.join(sorted(o.split('\n'))) if name == 'fix' else o for o in (clean(t.replace(str(d), 'DIR')) for t in (p.stdout, p.stderr)))  # ruff writes the differences of files in any order
     return out
 for project in sys.argv[1].split(','):
     a, b = (run(project, s) for s in sys.argv[2:4])
