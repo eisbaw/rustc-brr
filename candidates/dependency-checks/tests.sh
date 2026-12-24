@@ -3,6 +3,8 @@
 set -u; R=$(realpath "$1"); D=$(mktemp -d); trap 'rm -r "$D"' EXIT; cd "$D" || exit 1; bad=0
 # shellcheck disable=SC2206
 F=(--edition=2024 -Zunstable-options --jobs-frontend=8 -Zskip-dep-borrowck -Zskip-dep-checks ${FLAGS:-}); export RUSTC_BOOTSTRAP=1
+# shellcheck disable=SC2086
+echo 'fn main() {}' > empty.rs; "$R" "${F[@]}" empty.rs || { echo "this compiler does not work at all" >&2; exit 1; }
 # name, whether a dependency with this error passes, and the source
 t() { printf '%s\n' "$3" > "$1.rs"
   for c in "" --cap-lints=warn --cap-lints=allow; do want=1; [ "$c" = --cap-lints=allow ] && [ "$2" = passes ] && want=0
@@ -15,6 +17,11 @@ t unsafety passes 'pub fn f(p: *const u8) -> u8 { *p }'
 t opaque fails 'pub fn it() -> impl Iterator<Item = u32> { let v = vec![1u32]; v.iter().map(|y| y + 1) }'
 t assertion fails 'const _: () = assert!(std::mem::size_of::<usize>() == 3, "never");'
 t private fails 'mod m { pub struct S { x: u32 } impl S { pub fn new() -> S { S { x: 1 } } } } pub fn f() -> u32 { m::S::new().x }'
+t private-literal fails 'mod m { pub struct S { x: u32 } } pub fn f() -> m::S { m::S { x: 1 } }'
+t private-pattern fails 'mod m { pub struct S { x: u32 } impl S { pub fn new() -> S { S { x: 1 } } } } pub fn f() -> u32 { let m::S { x } = m::S::new(); x }'
+t private-type fails 'mod m { struct P; pub trait T { type A; } impl T for u8 { type A = P; } }'
+t supertrait passes 'pub trait A {} pub trait B: A {} impl B for u8 {}'
+t moved passes 'pub fn f(s: String) -> (String, String) { (s, s) }'
 t types fails 'pub fn f() -> u8 { "a" }'
 t arms fails 'pub fn f(x: Option<u8>) -> u8 { match x { Some(y) => y } }'
 t coherence fails 'pub trait T {} impl<X> T for X {} impl T for u8 {}'

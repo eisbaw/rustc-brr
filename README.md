@@ -20,15 +20,16 @@ The work changes rustc and what is around it. It runs on the processor, on Linux
 * [candidates/critical-path](candidates/critical-path/README.md) is a patch for Cargo that starts the longest chain of units first,
   with times that it remembers from earlier builds.
 * [candidates/cranelift](candidates/cranelift/README.md) is about Cranelift, a code generator by others that can replace LLVM. It holds
-  an analysis and a patch that lets rustc generate code on all threads.
+  an analysis and a patch that lets every frontend thread of rustc generate code, with LLVM as well.
+* [candidates/dependency-checks](candidates/dependency-checks/README.md) leaves out checks of crates from crates.io that can only report errors, such
+  as the borrow checker. This is off by default and not in the numbers below: if a dependency does have such an error, nobody tells you.
+  Your own code is still checked in full.
 
 ## How we measure
 
-* [candidates/dependency-checks](candidates/dependency-checks/README.md) leaves out checks of crates from crates.io that can only report errors, such
-  as the borrow checker. Your own code is still checked in full.
 * **Hypotheses first.** Each idea is written down in [hyp](hyp) as plain Markdown, with a condition that would refute it, before
-  it is measured. Evidence and judgments are linked to it. At the time of writing, 168 hypotheses are supported, 91 falsified
-  and 44 not tested yet. Another 4 are weakened and 2 inconclusive. "Supported" often only means that something is possible,
+  it is measured. Evidence and judgments are linked to it. At the time of writing, 170 hypotheses are supported, 94 falsified
+  and 42 not tested yet. Another 4 are weakened and 2 inconclusive. "Supported" often only means that something is possible,
   not that it makes a build faster.
 * **Real projects.** The [suite](candidates/suite) uses ripgrep, rust-analyzer, ruff and uv.
 * **Fixed scenarios.** Builds and checks from nothing, and after defined edits. Every edit puts a new text into the
@@ -57,6 +58,19 @@ No build folder exists. Everything is compiled, dependencies included.
 | rust-analyzer | 1.01x | 1.87x | 1.86x | 2.4x | **2.6x** |
 | ruff | 1.01x | 1.20x | 1.56x | 1.03x | **1.59x** |
 | uv | 1.03x | 1.29x | 1.33x | 1.32x | **1.43x** |
+
+Since then, full builds have become faster. This table compares our setup with itself, with and without the
+[newest changes](candidates/cranelift/README.md), in medians of 3 to 4 rounds. These gains are not in the tables on this page:
+
+| Project | Ours | Ours + Cranelift |
+| --- | ---: | ---: |
+| ripgrep | 1.11x | 1.11x |
+| rust-analyzer | 1.09x | 1.09x |
+| ruff | 1.05x | **1.17x** |
+| uv | 1.11x | 1.02x |
+
+Most of it comes from generating code on several threads. With Cranelift, a faster register allocator is switched on as well, which Cranelift
+already had. With Cranelift, builds after an edit take about as long as before. With LLVM, some take longer, by up to 10%.
 
 ### Edit inside a function of a library
 
@@ -96,6 +110,9 @@ What we see in them:
   our work, already give 1.3x to 1.9x. On top of that, our setup adds a lot in ripgrep and rust-analyzer, little in uv, and next to nothing in ruff.
 * Without Cranelift, our full build of ruff is slower than the tuned compiler. Our setup runs more compilers at the same time and needs more
   memory, and it had to wait for memory there. Another program takes up most of the memory of this machine.
+* Huge pages, one of the settings, can backfire. On fresh memory, they had made builds about 10% faster. After this machine had run for four weeks, they made
+  full builds 1.2x to 1.5x slower, because the kernel looked in vain for free blocks of 2 MB ([data](candidates/suite/results/huge-pages.txt)).
+  The next series does without them.
 * After an edit, "tuned" already saves more seconds than all that comes after it. In the three larger projects, ours, with Headstart, is then
   1.8x to 3x as fast as "tuned" when the edit is inside a function, and 1.4x to 3x when it changes the interface. In ripgrep it is hardly faster.
 * Cranelift alone changes little in the official compiler for the three larger projects. After an edit in ruff, it was even slower.

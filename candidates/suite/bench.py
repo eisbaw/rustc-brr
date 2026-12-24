@@ -29,7 +29,7 @@ OFFICIAL = B/'1.100.0/bin'; J = '-Zunstable-options --jobs-frontend=8'
 SETUPS = {  # environment, extra arguments for Cargo
     'stock': ({}, []),
     'mold': ({'RUSTFLAGS': '-Clink-arg=-fuse-ld=mold'}, []),
-    'tuned': ({'RUSTFLAGS': f'-Clink-arg=-fuse-ld=mold {J}', 'RUSTC_BOOTSTRAP': '1', 'MALLOC_CONF': 'thp:always,metadata_thp:always', 'CARGO_PROFILE_DEV_DEBUG': 'line-tables-only'}, []),
+    'tuned': ({'RUSTFLAGS': f'-Clink-arg=-fuse-ld=mold {J}', 'RUSTC_BOOTSTRAP': '1', 'CARGO_PROFILE_DEV_DEBUG': 'line-tables-only'}, []),
 }
 SETUPS['tuned, no incremental'] = ({**SETUPS['tuned'][0], 'CARGO_INCREMENTAL': '0'}, [])
 extra = pathlib.Path(__file__).with_name('setups.py')

@@ -44,15 +44,23 @@ index dc4b6a6..25d1807 100644
      let errors = wfcx.evaluate_obligations_error_on_ambiguity();
      if let TraitErrors::HasErrors(errors) = errors {
 diff --git a/compiler/rustc_interface/src/passes.rs b/compiler/rustc_interface/src/passes.rs
-index 90c8811..a9046cb 100644
+index 90c8811..f6ee64a 100644
 --- a/compiler/rustc_interface/src/passes.rs
 +++ b/compiler/rustc_interface/src/passes.rs
-@@ -1268,6 +1268,9 @@ fn analysis(tcx: TyCtxt<'_>, (): ()) {
+@@ -1268,6 +1268,17 @@ fn analysis(tcx: TyCtxt<'_>, (): ()) {
      }
  
      let sess = tcx.sess;
 +    if sess.skips_checks() {
-+        return; // The rest is lints and privacy.
++        // The rest is lints. Privacy in struct literals and patterns, and private types in
++        // interfaces, are errors that nothing before this point reports.
++        sess.time("privacy_checking_modules", || {
++            tcx.par_hir_for_each_module(|module| {
++                tcx.ensure_ok().check_mod_privacy(module);
++                tcx.ensure_ok().check_private_in_public(module);
++            });
++        });
++        return;
 +    }
      sess.time("misc_checking_3", || {
          par_fns(&mut [
@@ -118,15 +126,16 @@ index 402fd97..3d4e163 100644
          "forward proc_macro::Span's `Debug` impl to `Span`"),
      /// o/w tests have closure@path
 diff --git a/compiler/rustc_session/src/session.rs b/compiler/rustc_session/src/session.rs
-index f068aaa..00eff3b 100644
+index f068aaa..99cab90 100644
 --- a/compiler/rustc_session/src/session.rs
 +++ b/compiler/rustc_session/src/session.rs
-@@ -655,6 +655,22 @@ impl Session {
+@@ -654,6 +654,23 @@ impl Session {
+         guar
      }
  
-     /// Returns true if the crate is a testing one.
-+    /// Whether this crate comes from a registry or from git: Cargo caps the lints of exactly those
-+    /// at `allow`. They have passed all checks at their author, with a compiler of that time.
++    /// Whether this crate comes from a registry or from git. Cargo caps the lints of those at
++    /// `allow`. It does the same for the crate that `cargo fix` works on, and `RUSTFLAGS` can do it
++    /// for all crates.
 +    pub fn is_dependency(&self) -> bool {
 +        self.opts.lint_cap == Some(lint::Allow)
 +    }
@@ -141,6 +150,6 @@ index f068aaa..00eff3b 100644
 +        self.opts.unstable_opts.skip_dep_checks && self.is_dependency()
 +    }
 +
+     /// Returns true if the crate is a testing one.
      pub fn is_test_crate(&self) -> bool {
          self.opts.test
-     }

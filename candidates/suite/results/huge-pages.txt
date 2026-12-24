@@ -1,0 +1,8 @@
+rust-analyzer without  15.19 s, 173 s of processor time, waits [0.12, 0.01], GPU 0 %, {'thp_fault_alloc': 2447, 'thp_fault_fallback': 0, 'compact_stall': 0, 'compact_fail': 0, 'pswpin': 7331, 'pswpout': 0}
+rust-analyzer with     18.42 s, 215 s of processor time, waits [0.35, 2.98], GPU 0 %, {'thp_fault_alloc': 19354, 'thp_fault_fallback': 2886, 'compact_stall': 13400, 'compact_fail': 12410, 'pswpin': 37481, 'pswpout': 83176}
+uv without  26.51 s, 389 s of processor time, waits [0.4, 0.01], GPU 0 %, {'thp_fault_alloc': 4913, 'thp_fault_fallback': 0, 'compact_stall': 0, 'compact_fail': 0, 'pswpin': 18948, 'pswpout': 0}
+uv with     39.07 s, 475 s of processor time, waits [6.59, 10.38], GPU 0 %, {'thp_fault_alloc': 41655, 'thp_fault_fallback': 5103, 'compact_stall': 24159, 'compact_fail': 22584, 'pswpin': 56293, 'pswpout': 76145}
+rust-analyzer with     18.70 s, 227 s of processor time, waits [0.27, 3.59], GPU 0 %, {'thp_fault_alloc': 19655, 'thp_fault_fallback': 2874, 'compact_stall': 13011, 'compact_fail': 12029, 'pswpin': 11414, 'pswpout': 21174}
+rust-analyzer without  15.06 s, 172 s of processor time, waits [0.06, 0.0], GPU 0 %, {'thp_fault_alloc': 2445, 'thp_fault_fallback': 0, 'compact_stall': 0, 'compact_fail': 0, 'pswpin': 9441, 'pswpout': 0}
+uv with     33.16 s, 477 s of processor time, waits [0.57, 5.84], GPU 0 %, {'thp_fault_alloc': 42642, 'thp_fault_fallback': 4196, 'compact_stall': 20374, 'compact_fail': 18558, 'pswpin': 34536, 'pswpout': 38533}
+uv without  26.61 s, 389 s of processor time, waits [0.17, 0.0], GPU 0 %, {'thp_fault_alloc': 4879, 'thp_fault_fallback': 0, 'compact_stall': 0, 'compact_fail': 0, 'pswpin': 8600, 'pswpout': 0}

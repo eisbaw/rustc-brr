@@ -46,6 +46,21 @@ Builds and checks of ripgrep and rust-analyzer, which compile no large C library
 Expected were 15 % for the check of uv and 8 % for the build of ruff (H-c71de01a, falsified). At first the guess for a C library
 was 5 s, and without times the check of uv gained nothing.
 
+## Not waiting for C libraries does not help
+
+In ruff and uv, Rust crates wait 12 to 14 s for build scripts that compile C libraries. Cargo could let them start with what the script printed last
+time, and check it at the end. Before building that, we measured what it could give at most: `no_wait.py` puts the libraries of an earlier build in
+place and runs the same scripts next to the build, under one job server. It was no faster (medians of 5 rounds,
+[raw data](../suite/results/no-wait.jsonl)):
+
+| | as usual | nobody waits |
+|---|---:|---:|
+| ruff build | 16.2 | 17.2 |
+| uv build | 26.8 | 28.4 |
+
+The processors have enough other work while the scripts run. The emulation costs a little itself, as two Cargos do not know each other's priorities, so
+a small gain is not excluded.
+
 ## Limits
 
 * With `-Zheadstart`, a unit that links starts on metadata and then waits for the rlibs. This wait is missing in the paths.
