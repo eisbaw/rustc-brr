@@ -16,6 +16,8 @@ FLAGS = '-Zinterface-hash -Zstable-impl-numbers -Zparallel-metadata -Zearly-coll
 PURE = 'tracing_attributes,salsa_macros,macros,serde_derive,thiserror_impl,clap_derive,async_trait,tokio_macros,ruff_macros,uv_macros,strum_macros,schemars_derive,rkyv_derive,bytecheck_derive,get_size_derive2,is_macro,displaydoc'
 VARIANTS = {  # what a "+..." after the name adds: flags or variables
   'exit': '-Zfast-exit', 'meta': '-Zmetadata-beside-lints', 'macros': f'-Zcache-macros-of={PURE}', 'share': '-Zshare-async-methods', 'clif': '-Zcodegen-backend=cranelift',
+  'o0': '-Copt-level=0',  # whatever the project says
+  'nice': {'RUSTC_WRAPPER': str(B/'cutoff-nice')},  # a script: exec nice -n 5 .../cutoff-ours "$@"
   'mopt': {'CARGO_PROFILE_DEV_BUILD_OVERRIDE_OPT_LEVEL': '1'},
 }
 # What "+no-..." takes away, to see what each part gives: a flag of rustc, the wrapper, or early metadata.
@@ -32,7 +34,10 @@ class Setups(dict):
         name, *plus = key.split('+'); env = {**s['tuned'][0], 'RUSTC': str(COMPILERS[name])}; args = []
         if plus == ['hs']: env['BENCH_CARGO'] = str(CARGO); args = ['-Zheadstart']
         elif plus:
-            assert plus[0] == 'all', key; more = [VARIANTS[p] for p in plus[1:] if p not in WITHOUT]; [env.update(m) for m in more if isinstance(m, dict)]; env['RUSTFLAGS'] += ''.join(' ' + f for f in [FLAGS] + [m for m in more if isinstance(m, str)]); env['RUSTC_WRAPPER'] = str(B/('cutoff' if name == 'fork' else 'cutoff-ours')); env['BENCH_CARGO'] = str(CARGO); args = ['-Zheadstart']
+            assert plus[0] == 'all' and all(p in VARIANTS or p in WITHOUT or re.fullmatch(r'(units|threads)\d+', p) for p in plus[1:]), key; more = [VARIANTS[p] for p in plus[1:] if p in VARIANTS]; [env.update(m) for m in more if isinstance(m, dict)]; env['RUSTFLAGS'] += ''.join(' ' + f for f in [FLAGS] + [m for m in more if isinstance(m, str)]); env.setdefault('RUSTC_WRAPPER', str(B/('cutoff' if name == 'fork' else 'cutoff-ours'))); env['BENCH_CARGO'] = str(CARGO); args = ['-Zheadstart']
+            for p in plus:  # +units64, +threads4
+                if p.startswith('units'): env['CARGO_PROFILE_DEV_CODEGEN_UNITS'] = p[5:]
+                if p.startswith('threads'): env['RUSTFLAGS'] = env['RUSTFLAGS'].replace(J, J[:-1] + p[7:])
             for p in set(plus) & WITHOUT.keys():
                 if p == 'no-skip': del env['RUSTC_WRAPPER']
                 elif p == 'no-hs': args = []

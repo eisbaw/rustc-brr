@@ -18,7 +18,7 @@ the linker, hist/ clones with history for replay.py. setups.py next to this file
 Edits start from the original file. So that no scenario also takes back what the one before it did, there is a build in between that does not count.
 The setups take turns, in another order in each round and scenario.
 """
-import argparse, collections, json, os, pathlib, random, re, shutil, statistics, subprocess, sys, threading, time
+import argparse, collections, json, os, pathlib, random, re, resource, shutil, statistics, subprocess, sys, threading, time
 B = pathlib.Path(os.environ.get('RUSTBENCH', pathlib.Path.home()/'topics/rustbench')); SRC, WORK, TARGETS = B/'src', B/'work', B/'targets'
 PROJECTS = {  # package, program, (library file, function), (top file, function)
     'ripgrep': ('ripgrep', 'rg', ('crates/ignore/src/walk.rs', 'pub fn build(&self) -> Walk {'), ('crates/core/main.rs', 'fn run(result: crate::flags::ParseResult<HiArgs>) -> anyhow::Result<ExitCode> {')),
@@ -35,6 +35,9 @@ SETUPS['tuned, no incremental'] = ({**SETUPS['tuned'][0], 'CARGO_INCREMENTAL': '
 extra = pathlib.Path(__file__).with_name('setups.py')
 if extra.exists(): exec(extra.read_text())
 count = int(time.time()) % 10**8 * 10
+def cpu():
+    """Seconds of processor time of all processes that have ended below this one."""
+    r = resource.getrusage(resource.RUSAGE_CHILDREN); return r.ru_utime + r.ru_stime
 class Tree:
     """A copy of the project for one setup, so that edits and caches of setups never meet."""
     def __init__(s, project, setup):
@@ -44,7 +47,7 @@ class Tree:
         e, s.args = SETUPS[setup]; s.env = {**{k: v for k, v in os.environ.items() if not k.startswith(('CARGO', 'RUST', 'MALLOC_CONF', 'LD_'))}, 'CARGO_HOME': str(B/'cargo-home'), 'PATH': f'{OFFICIAL}:{B/"mold/bin"}:' + os.environ['PATH'], **{k: v.format(target=s.target) for k, v in e.items()}}
     def cargo(s, what, target):
         if 'BENCH_FORGET' in s.env: pathlib.Path(s.env['CARGO_HOME'], '.unit-times').unlink(missing_ok=True)
-        a = s.env.get('BENCH_CARGO', 'cargo'); e = {**s.env, 'CARGO_TARGET_DIR': str(target)}; t = time.time(); r = subprocess.run([a, what, '--offline', '-q', '-p', s.package, '--bin', s.program, *s.args], cwd=s.dir, env=e, capture_output=True, text=True, errors='replace'); w = time.time() - t
+        a = s.env.get('BENCH_CARGO', 'cargo'); e = {**s.env, 'CARGO_TARGET_DIR': str(target)}; c = cpu(); t = time.time(); r = subprocess.run([a, what, '--offline', '-q', '-p', s.package, '--bin', s.program, *s.args], cwd=s.dir, env=e, capture_output=True, text=True, errors='replace'); w = time.time() - t; s.cpu = cpu() - c
         assert r.returncode == 0, f'{s.p}, {s.setup}, {what}: ' + r.stderr[-3000:]; return w
     def edit(s, where, public, lines=False):
         global count
@@ -126,7 +129,7 @@ if __name__ == '__main__':
                 want = gpu.wait(most=5400)  # all setups are compared in the same state
                 for s in random.Random(f'{i} {p} {c}').sample(S, len(S)):
                     w, state, load, slow, again = gpu.measured(lambda: trees[p, s].do(c), want, 1 if c == 'first' else 6)  # the first edit after a clean build also saves state for later ones, so it cannot be repeated
-                    open(out, 'a').write(json.dumps({'project': p, 'scenario': c, 'setup': s, 'round': i, 'seconds': round(w, 4), 'load': os.getloadavg()[0], 'state': state if state == want else 'between', 'gpu': load, 'latency': slow, 'repeated': again, 'at': time.strftime('%F %T')}) + '\n'); print(f'{p} {c} {s}: {w:.2f} s, GPU {state} ({load} %, {slow} ns)' + (f', {again} runs before' if again else ''), flush=True)
+                    open(out, 'a').write(json.dumps({'project': p, 'scenario': c, 'setup': s, 'round': i, 'seconds': round(w, 4), 'cpu': round(trees[p, s].cpu, 2), 'load': os.getloadavg()[0], 'state': state if state == want else 'between', 'gpu': load, 'latency': slow, 'repeated': again, 'at': time.strftime('%F %T')}) + '\n'); print(f'{p} {c} {s}: {w:.2f} s, GPU {state} ({load} %, {slow} ns)' + (f', {again} runs before' if again else ''), flush=True)
     for t in trees.values(): t.restore()
     gpu.p.kill()
     show([out])

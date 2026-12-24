@@ -19,7 +19,7 @@ def tasks(project, d):
         f = (r/'crates/hir-ty/src/infer.rs').read_text(); return [(w, [w], f) for w in ('parse', 'symbols', 'highlight')] + [('analysis', ['analysis-stats', '--no-sysroot', '--disable-proc-macros', '--disable-build-scripts', str(r/'crates/syntax')], None), ('diagnostics', ['diagnostics', '--disable-proc-macros', '--disable-build-scripts', str(r/'crates/stdx')], None)]
     wheels(d/'w'); py = shutil.which('python3'); common = ['--offline', '--no-index', '--find-links', str(d/'w'), '--cache-dir', str(d/'cache'), '--python', py]
     return [('resolve', ['pip', 'compile', '-', *common], 'a\n'), ('resolve, conflict', ['pip', 'compile', '-', *common], 'a\nb>=2\nc>=1.2\n'), ('hashes', ['pip', 'compile', '--generate-hashes', '-', *common], 'a\nc==1.0\n'), ('install', ['pip', 'install', 'a', '--target', str(d/'out'), *common], None), ('tree', ['pip', 'list', '--path', str(d/'out'), '--offline'], None), ('versions', ['python', 'list', '--offline', '--only-installed'], None)]
-def clean(t): return re.sub(r'\d+(\.\d+)?\s?(ms|µs|ns|s|gb|mb|kb|b|ginstr|minstr|ginstrs)\b', 'N', re.sub(r'\d+%|\(\d+/s\)', 'N', t), flags=re.I)
+def clean(t): return re.sub(r'"(secs|nanos)":\d+', 'N', re.sub(r'\d+(\.\d+)?\s?(ms|µs|ns|s|gb|mb|kb|b|ginstr|minstr|ginstrs)\b', 'N', re.sub(r'\d+%|\(\d+/s\)', 'N', t), flags=re.I))
 def run(project, setup):
     x = bench.TARGETS/re.sub(r'\W+', '-', setup)/project/'debug'/bench.PROJECTS[project][1]; out = {}
     with tempfile.TemporaryDirectory(prefix='works') as d:

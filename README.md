@@ -2,7 +2,7 @@
 
 rustc-brr is a collection of experiments to make Rust compile faster. They cover two situations: the loop of editing,
 compiling and running, and builds from nothing. The subject is compile time. The speed of the generated program is
-not a goal here, only something that must not get worse.
+not a goal, and some experiments give it up on purpose.
 
 This is research code. It is not a toolchain to use for daily work.
 
@@ -55,6 +55,8 @@ The current work changes rustc and what is around it:
 
 **These numbers are PRELIMINARY: one measurement each, and without the new order of units in Cargo. A comparison with
 several rounds is still running.**
+
+The raw data are in [the records](hyp/data/D-88ab6adb-7357-4358-b6ae-d6f460410a3e.md).
 
 Times are in seconds on the GX10. "Official" is Rust 1.100.0 with default settings. "Tuned" is the same compiler with
 the mold linker, huge pages, 8 frontend threads and only line tables as debug information. "Ours" is our compiler with the
