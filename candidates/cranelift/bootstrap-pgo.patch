@@ -1,0 +1,57 @@
+diff -ru a/src/bootstrap/src/core/build_steps/compile.rs b/src/bootstrap/src/core/build_steps/compile.rs
+--- a/src/bootstrap/src/core/build_steps/compile.rs
++++ b/src/bootstrap/src/core/build_steps/compile.rs
+@@ -1796,6 +1796,7 @@
+             .arg("--manifest-path")
+             .arg(builder.src.join("compiler/rustc_codegen_cranelift/Cargo.toml"));
+         apply_dylib_lto(builder, &build_compiler, &mut cargo);
++        apply_pgo(builder, &mut cargo, build_compiler, &builder.config.cranelift_pgo);
+ 
+         let _guard = builder.msg(
+             Kind::Build,
+diff -ru a/src/bootstrap/src/core/config/config.rs b/src/bootstrap/src/core/config/config.rs
+--- a/src/bootstrap/src/core/config/config.rs
++++ b/src/bootstrap/src/core/config/config.rs
+@@ -233,6 +233,7 @@
+     pub rustdoc_pgo: PgoConfig,
+     pub cargo_pgo: PgoConfig,
+     pub clippy_pgo: PgoConfig,
++    pub cranelift_pgo: PgoConfig,
+ 
+     pub stdlib_semver_baseline: Option<String>,
+ 
+@@ -675,6 +676,7 @@
+             rustdoc: pgo_rustdoc,
+             cargo: pgo_cargo,
+             clippy: pgo_clippy,
++            cranelift: pgo_cranelift,
+             llvm: pgo_llvm,
+         } = toml_pgo.unwrap_or_default();
+ 
+@@ -732,6 +734,7 @@
+         let pgo_rustdoc = init_pgo(pgo_rustdoc, "rustdoc");
+         let pgo_cargo = init_pgo(pgo_cargo, "cargo");
+         let pgo_clippy = init_pgo(pgo_clippy, "clippy");
++        let pgo_cranelift = init_pgo(pgo_cranelift, "cranelift");
+ 
+         let bootstrap_override_lld = rust_bootstrap_override_lld.unwrap_or_default();
+ 
+@@ -1417,6 +1420,7 @@
+             ci_env,
+             clippy_info,
+             clippy_pgo: pgo_clippy,
++            cranelift_pgo: pgo_cranelift,
+             cmd: flags_cmd,
+             codegen_tests: rust_codegen_tests.unwrap_or(true),
+             color: flags_color,
+diff -ru a/src/bootstrap/src/core/config/toml/pgo.rs b/src/bootstrap/src/core/config/toml/pgo.rs
+--- a/src/bootstrap/src/core/config/toml/pgo.rs
++++ b/src/bootstrap/src/core/config/toml/pgo.rs
+@@ -27,6 +27,7 @@
+         rustdoc: Option<PgoConfig> = "rustdoc",
+         cargo: Option<PgoConfig> = "cargo",
+         clippy: Option<PgoConfig> = "clippy",
++        cranelift: Option<PgoConfig> = "cranelift",
+         llvm: Option<PgoConfig> = "llvm",
+     }
+ }

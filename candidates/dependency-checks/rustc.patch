@@ -1,0 +1,146 @@
+diff --git a/compiler/rustc_borrowck/src/lib.rs b/compiler/rustc_borrowck/src/lib.rs
+index c35c7ab..e1f340a 100644
+--- a/compiler/rustc_borrowck/src/lib.rs
++++ b/compiler/rustc_borrowck/src/lib.rs
+@@ -139,6 +139,11 @@ fn mir_borrowck(
+         debug!("Skipping borrowck because of injected body");
+         let opaque_types = Default::default();
+         Ok(tcx.arena.alloc(opaque_types))
++    } else if tcx.sess.skips_borrowck() && tcx.opaque_types_defined_by(def).is_empty() {
++        // Without opaque types, only errors and lints come out of this.
++        debug!("Skipping borrowck because of a dependency");
++        let opaque_types = Default::default();
++        Ok(tcx.arena.alloc(opaque_types))
+     } else {
+         let tainted_by_errors = Default::default();
+         let mut root_cx = BorrowCheckRootCtxt::new(tcx, def, None, &tainted_by_errors);
+diff --git a/compiler/rustc_hir_analysis/src/check/compare_impl_item.rs b/compiler/rustc_hir_analysis/src/check/compare_impl_item.rs
+index 204b6f9..57ac232 100644
+--- a/compiler/rustc_hir_analysis/src/check/compare_impl_item.rs
++++ b/compiler/rustc_hir_analysis/src/check/compare_impl_item.rs
+@@ -38,6 +38,10 @@ pub(super) fn compare_impl_item(
+     tcx: TyCtxt<'_>,
+     impl_item_def_id: LocalDefId,
+ ) -> Result<(), ErrorGuaranteed> {
++    if tcx.sess.skips_checks() {
++        return Ok(());
++    }
++
+     let impl_item = tcx.associated_item(impl_item_def_id);
+     let trait_item = tcx.associated_item(impl_item.expect_trait_impl()?);
+     let impl_trait_ref =
+diff --git a/compiler/rustc_hir_analysis/src/check/wfcheck.rs b/compiler/rustc_hir_analysis/src/check/wfcheck.rs
+index dc4b6a6..25d1807 100644
+--- a/compiler/rustc_hir_analysis/src/check/wfcheck.rs
++++ b/compiler/rustc_hir_analysis/src/check/wfcheck.rs
+@@ -176,6 +176,9 @@ where
+         wfcx.check_false_global_bounds()
+     }
+     f(&mut wfcx)?;
++    if tcx.sess.skips_checks() {
++        return Ok(()); // The types of all signatures are there now. What is left only proves them.
++    }
+ 
+     let errors = wfcx.evaluate_obligations_error_on_ambiguity();
+     if let TraitErrors::HasErrors(errors) = errors {
+diff --git a/compiler/rustc_interface/src/passes.rs b/compiler/rustc_interface/src/passes.rs
+index 90c8811..a9046cb 100644
+--- a/compiler/rustc_interface/src/passes.rs
++++ b/compiler/rustc_interface/src/passes.rs
+@@ -1268,6 +1268,9 @@ fn analysis(tcx: TyCtxt<'_>, (): ()) {
+     }
+ 
+     let sess = tcx.sess;
++    if sess.skips_checks() {
++        return; // The rest is lints and privacy.
++    }
+     sess.time("misc_checking_3", || {
+         par_fns(&mut [
+             &mut || {
+diff --git a/compiler/rustc_mir_build/src/check_unsafety.rs b/compiler/rustc_mir_build/src/check_unsafety.rs
+index e83c356..edec776 100644
+--- a/compiler/rustc_mir_build/src/check_unsafety.rs
++++ b/compiler/rustc_mir_build/src/check_unsafety.rs
+@@ -1067,6 +1067,9 @@ pub(crate) fn check_unsafety(tcx: TyCtxt<'_>, def: LocalDefId) {
+         // We don't have other use for the THIR. Steal it to reduce memory usage.
+         &thir.steal()
+     };
++    if tcx.sess.skips_checks() {
++        return; // but not before the THIR is free
++    }
+ 
+     let hir_id = tcx.local_def_id_to_hir_id(def);
+     let safety_context = tcx.hir_fn_sig_by_hir_id(hir_id).map_or(SafetyContext::Safe, |fn_sig| {
+diff --git a/compiler/rustc_mir_transform/src/known_panics_lint.rs b/compiler/rustc_mir_transform/src/known_panics_lint.rs
+index e25ed11..fe78e70 100644
+--- a/compiler/rustc_mir_transform/src/known_panics_lint.rs
++++ b/compiler/rustc_mir_transform/src/known_panics_lint.rs
+@@ -31,7 +31,7 @@ pub(super) struct KnownPanicsLint;
+ 
+ impl<'tcx> crate::MirLint<'tcx> for KnownPanicsLint {
+     fn run_lint(&self, tcx: TyCtxt<'tcx>, body: &Body<'tcx>) {
+-        if body.tainted_by_errors.is_some() {
++        if body.tainted_by_errors.is_some() || tcx.sess.skips_checks() {
+             return;
+         }
+ 
+diff --git a/compiler/rustc_mir_transform/src/liveness.rs b/compiler/rustc_mir_transform/src/liveness.rs
+index 7725daa..5d8fb9b 100644
+--- a/compiler/rustc_mir_transform/src/liveness.rs
++++ b/compiler/rustc_mir_transform/src/liveness.rs
+@@ -52,6 +52,11 @@ struct Access {
+ 
+ #[tracing::instrument(level = "debug", skip(tcx), ret)]
+ pub(crate) fn check_liveness<'tcx>(tcx: TyCtxt<'tcx>, def_id: LocalDefId) -> DenseBitSet<FieldIdx> {
++    // The result is only for the lint of the closure's parent.
++    if tcx.sess.skips_checks() {
++        return DenseBitSet::new_empty(0);
++    }
++
+     // Don't run on synthetic MIR, as that will ICE trying to access HIR.
+     if tcx.is_synthetic_mir(def_id) {
+         return DenseBitSet::new_empty(0);
+diff --git a/compiler/rustc_session/src/options.rs b/compiler/rustc_session/src/options.rs
+index 402fd97..3d4e163 100644
+--- a/compiler/rustc_session/src/options.rs
++++ b/compiler/rustc_session/src/options.rs
+@@ -2928,6 +2928,12 @@ written to standard error output)"),
+         to rust's source base directory. only meant for testing purposes"),
+     small_data_threshold: Option<usize> = (None, parse_opt_number, [TRACKED],
+         "Set the threshold for objects to be stored in a \"small data\" section"),
++    skip_dep_borrowck: bool = (false, parse_bool, [TRACKED],
++        "in crates with `--cap-lints allow` (dependencies from a registry or git), do not borrow-check functions \
++        that define no opaque type; borrow errors there are not reported (default: no)"),
++    skip_dep_checks: bool = (false, parse_bool, [TRACKED],
++        "in crates with `--cap-lints allow` (dependencies from a registry or git), leave out the analyses that only \
++        report something: proofs of well-formedness, comparison of impls with their trait, unsafety, privacy, lints; errors there are not reported (default: no)"),
+     span_debug: bool = (false, parse_bool, [UNTRACKED],
+         "forward proc_macro::Span's `Debug` impl to `Span`"),
+     /// o/w tests have closure@path
+diff --git a/compiler/rustc_session/src/session.rs b/compiler/rustc_session/src/session.rs
+index f068aaa..00eff3b 100644
+--- a/compiler/rustc_session/src/session.rs
++++ b/compiler/rustc_session/src/session.rs
+@@ -655,6 +655,22 @@ impl Session {
+     }
+ 
+     /// Returns true if the crate is a testing one.
++    /// Whether this crate comes from a registry or from git: Cargo caps the lints of exactly those
++    /// at `allow`. They have passed all checks at their author, with a compiler of that time.
++    pub fn is_dependency(&self) -> bool {
++        self.opts.lint_cap == Some(lint::Allow)
++    }
++
++    /// Whether to leave out the borrow checker where its result is not needed.
++    pub fn skips_borrowck(&self) -> bool {
++        self.opts.unstable_opts.skip_dep_borrowck && self.is_dependency()
++    }
++
++    /// Whether to leave out the analyses that can do nothing but report something.
++    pub fn skips_checks(&self) -> bool {
++        self.opts.unstable_opts.skip_dep_checks && self.is_dependency()
++    }
++
+     pub fn is_test_crate(&self) -> bool {
+         self.opts.test
+     }

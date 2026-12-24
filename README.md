@@ -24,6 +24,8 @@ The work changes rustc and what is around it. It runs on the processor, on Linux
 
 ## How we measure
 
+* [candidates/dependency-checks](candidates/dependency-checks/README.md) leaves out checks of crates from crates.io that can only report errors, such
+  as the borrow checker. Your own code is still checked in full.
 * **Hypotheses first.** Each idea is written down in [hyp](hyp) as plain Markdown, with a condition that would refute it, before
   it is measured. Evidence and judgments are linked to it. At the time of writing, 168 hypotheses are supported, 91 falsified
   and 44 not tested yet. Another 4 are weakened and 2 inconclusive. "Supported" often only means that something is possible,

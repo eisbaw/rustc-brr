@@ -14,7 +14,7 @@ Scenarios: clean   cargo build with nothing built
            save    cargo check after the change of "body", as an editor does when a file is saved
 Every edit is new, puts a text into the program, and the harness looks for that text in the result. Times are wall-clock.
 Everything is in the directory RUSTBENCH (~/topics/rustbench): src/ has the projects, cargo-home/ their dependencies, 1.100.0/ the official toolchain, mold/
-the linker, hist/ clones with history for replay.py. setups.py next to this file has the other compilers. tmp/clock is clock.c: cc -O2 clock.c (64-bit Arm).
+the linker (the program itself: the package mold of nixpkgs is a shell script around it, which takes 20 ms per link), hist/ clones with history for replay.py. setups.py next to this file has the other compilers. tmp/clock is clock.c: cc -O2 clock.c (64-bit Arm).
 Edits start from the original file. So that no scenario also takes back what the one before it did, there is a build in between that does not count.
 The setups take turns, in another order in each round and scenario.
 """
@@ -33,6 +33,7 @@ SETUPS = {  # environment, extra arguments for Cargo
 }
 SETUPS['tuned, no incremental'] = ({**SETUPS['tuned'][0], 'CARGO_INCREMENTAL': '0'}, [])
 extra = pathlib.Path(__file__).with_name('setups.py')
+assert not (m := B/'mold/bin/ld.mold').exists() or m.open('rb').read(2) != b'#!', f'{m} is a script around the linker'
 if extra.exists(): exec(extra.read_text())
 count = int(time.time()) % 10**8 * 10
 def cpu():
