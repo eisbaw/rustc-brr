@@ -151,3 +151,8 @@ robust gain for a complete build of real packages.
 Results and instructions are in [docs/gpu-experiments.md](docs/gpu-experiments.md).
 Clone without `--recursive`. The submodule of the GPU work points to a commit that is not on GitHub, only in a bundle in this
 repository. [docs/gpu-experiments.md](docs/gpu-experiments.md#start-here) says how to restore it.
+
+## License
+
+[MIT](LICENSE). The patches quote a few lines of the projects that they change. rustc, its Cranelift backend and Cargo are under MIT or
+Apache-2.0. Headstart is not part of this repository and had no license of its own when this was written.
