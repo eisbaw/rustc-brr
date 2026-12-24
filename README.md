@@ -42,7 +42,7 @@ The work changes rustc and what is around it. It runs on the processor, on Linux
 **These numbers are PRELIMINARY: one measurement each, and without the new order of units in Cargo. A comparison with
 several rounds is still running.**
 
-The raw data are in [the records](hyp/data/D-88ab6adb-7357-4358-b6ae-d6f460410a3e.md).
+The raw data, in seconds, are in [first-round.jsonl](candidates/suite/results/first-round.jsonl).
 
 The numbers say how many times as fast a build is, on a small workstation with 20 Arm cores (a GX10). "Official" is Rust 1.100.0
 with default settings. "Tuned" is the same compiler with the mold linker, huge pages, 8 frontend threads and only line tables as
@@ -83,12 +83,16 @@ The main limits:
 | Path | Content |
 | --- | --- |
 | [candidates](candidates) | One directory for each experiment, many with a README |
-| [hyp](hyp) | Hypotheses, conditions that refute them, evidence and raw data |
+| [hyp](hyp) | Hypotheses, conditions that refute them, and evidence |
 | [backlog](backlog) | Tasks |
 | [tools](tools), [benchmarks](benchmarks/README.md) | Scripts and the five small packages for the GPU experiments |
 | [docs/gpu-experiments.md](docs/gpu-experiments.md) | Results and instructions for the GPU experiments |
 | [RESEARCH.md](RESEARCH.md), [PRD.md](PRD.md), [TESTING.md](TESTING.md) | Aim, plan and test notes of the GPU work |
 | [cruft](cruft) | Abandoned code |
+
+The raw files behind the evidence (`hyp/assets`) are left out of the public history, because some of them name addresses and
+identifiers of the machines. So `hyp check` reports them as missing, a few scripts of the GPU work do not run without them, and
+commit hashes in older records are those of the private history.
 
 The [Nix](https://nixos.org) shell in `shell.nix` provides the tools. `nix-shell --run "just e2e"` compiles and runs a small program
 to check the environment. It does not test the experiments.
