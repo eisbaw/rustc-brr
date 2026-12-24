@@ -6,13 +6,19 @@
 
 Scenarios: clean   cargo build with nothing built
            check   cargo check with nothing built
+           first   the first build after "clean" with an edit like "body". It also saves state that later ones use. Only right after "clean"
            body    cargo build after a change in a function body of a library that others use, on the same line
            lines   the same, but the body also gets one more line each time, so everything below it moves
            iface   cargo build after a new public function in that library, which the same body calls
            top     cargo build after a change in a function body of the topmost crate
+           save    cargo check after the change of "body", as an editor does when a file is saved
 Every edit is new, puts a text into the program, and the harness looks for that text in the result. Times are wall-clock.
+Everything is in the directory RUSTBENCH (~/topics/rustbench): src/ has the projects, cargo-home/ their dependencies, 1.100.0/ the official toolchain, mold/
+the linker, hist/ clones with history for replay.py. setups.py next to this file has the other compilers. tmp/clock is clock.c: cc -O2 clock.c (64-bit Arm).
+Edits start from the original file. So that no scenario also takes back what the one before it did, there is a build in between that does not count.
+The setups take turns, in another order in each round and scenario.
 """
-import argparse, collections, json, os, pathlib, re, shutil, statistics, subprocess, sys, time
+import argparse, collections, json, os, pathlib, random, re, shutil, statistics, subprocess, sys, threading, time
 B = pathlib.Path(os.environ.get('RUSTBENCH', pathlib.Path.home()/'topics/rustbench')); SRC, WORK, TARGETS = B/'src', B/'work', B/'targets'
 PROJECTS = {  # package, program, (library file, function), (top file, function)
     'ripgrep': ('ripgrep', 'rg', ('crates/ignore/src/walk.rs', 'pub fn build(&self) -> Walk {'), ('crates/core/main.rs', 'fn run(result: crate::flags::ParseResult<HiArgs>) -> anyhow::Result<ExitCode> {')),
@@ -26,7 +32,7 @@ SETUPS = {  # environment, extra arguments for Cargo
     'tuned': ({'RUSTFLAGS': f'-Clink-arg=-fuse-ld=mold {J}', 'RUSTC_BOOTSTRAP': '1', 'MALLOC_CONF': 'thp:always,metadata_thp:always', 'CARGO_PROFILE_DEV_DEBUG': 'line-tables-only'}, []),
 }
 SETUPS['tuned, no incremental'] = ({**SETUPS['tuned'][0], 'CARGO_INCREMENTAL': '0'}, [])
-extra = B/'setups.py'
+extra = pathlib.Path(__file__).with_name('setups.py')
 if extra.exists(): exec(extra.read_text())
 count = int(time.time()) % 10**8 * 10
 class Tree:
@@ -34,8 +40,10 @@ class Tree:
     def __init__(s, project, setup):
         s.p, s.setup = project, setup; s.package, s.program, s.lib, s.top = PROJECTS[project]; slug = re.sub(r'\W+', '-', setup); s.dir = WORK/slug/project; s.target = TARGETS/slug/project
         s.dir.parent.mkdir(parents=True, exist_ok=True); subprocess.run(['rsync', '-a', '--delete', '--exclude=/target', f'{SRC/project}/', f'{s.dir}/'], check=True)
+        s.state = None  # which edit the library has in s.target: unknown
         e, s.args = SETUPS[setup]; s.env = {**{k: v for k, v in os.environ.items() if not k.startswith(('CARGO', 'RUST', 'MALLOC_CONF', 'LD_'))}, 'CARGO_HOME': str(B/'cargo-home'), 'PATH': f'{OFFICIAL}:{B/"mold/bin"}:' + os.environ['PATH'], **{k: v.format(target=s.target) for k, v in e.items()}}
     def cargo(s, what, target):
+        if 'BENCH_FORGET' in s.env: pathlib.Path(s.env['CARGO_HOME'], '.unit-times').unlink(missing_ok=True)
         a = s.env.get('BENCH_CARGO', 'cargo'); e = {**s.env, 'CARGO_TARGET_DIR': str(target)}; t = time.time(); r = subprocess.run([a, what, '--offline', '-q', '-p', s.package, '--bin', s.program, *s.args], cwd=s.dir, env=e, capture_output=True, text=True, errors='replace'); w = time.time() - t
         assert r.returncode == 0, f'{s.p}, {s.setup}, {what}: ' + r.stderr[-3000:]; return w
     def edit(s, where, public, lines=False):
@@ -45,33 +53,80 @@ class Tree:
         t = t.replace(fn, f'{fn}\n {body}' + '\n' * (count % 1000 if lines else 0)); t += f'\n/// Added by the benchmark.\npub fn bench_probe_{count}(x: usize) -> usize {{ x + std::hint::black_box("{mark}").len() }}\n' if public else ''
         p.write_text(t); return mark
     def restore(s):
-        for f, _ in (s.lib, s.top): (s.dir/f).write_text((SRC/s.p/f).read_text())
+        for f, _ in (s.lib, s.top):
+            if (s.dir/f).read_bytes() != (SRC/s.p/f).read_bytes(): (s.dir/f).write_bytes((SRC/s.p/f).read_bytes())  # the same text with a new time would count as a change
     def proven(s, mark=None):
         x = s.target/'debug'/s.program; r = subprocess.run([x, '--version'], capture_output=True, text=True, timeout=60); assert r.returncode == 0 and r.stdout, (s.p, s.setup, r)
         if mark: assert mark.encode() in x.read_bytes(), f'{s.p}, {s.setup}: the edit {mark} is not in the program'
     def do(s, scenario):
         if scenario in ('clean', 'check'):
-            s.restore(); d = s.target if scenario == 'clean' else s.target.with_name(s.target.name + '-check'); shutil.rmtree(d, ignore_errors=True); w = s.cargo('build' if scenario == 'clean' else 'check', d)
-            if scenario == 'clean': s.proven()
+            s.restore(); d = s.target if scenario == 'clean' else s.target.with_name(s.target.name + '-check'); shutil.rmtree(d, ignore_errors=True); os.sync(); w = s.cargo('build' if scenario == 'clean' else 'check', d)
+            if scenario == 'clean': s.proven(); s.state = 'clean'
             else: shutil.rmtree(d, ignore_errors=True)
             return w
-        if not (s.target/'debug'/s.program).exists(): s.restore(); s.cargo('build', s.target)
+        if scenario == 'save':
+            d = s.target.with_name(s.target.name + '-save')
+            if not d.exists(): s.restore(); s.cargo('check', d); s.edit(s.lib, False); s.cargo('check', d); os.sync()  # the first edit also saves state for later ones
+            s.edit(s.lib, False); a = time.time(); w = s.cargo('check', d); crate = s.lib[0].split('/')[1].replace('-', '_')
+            assert any(f.stat().st_mtime >= a for f in (d/'debug/incremental').glob(f'{crate}-*/s-*')), f'{s.p}, {s.setup}: {crate} was not checked'; return w
+        if not (s.target/'debug'/s.program).exists(): s.restore(); s.cargo('build', s.target); s.state = 'clean'
+        assert scenario != 'first' or s.state == 'clean', '"first" has to come after "clean"'
+        if s.state is None or scenario != 'top' and s.state in {'lines': ('iface',)}.get(scenario, ('iface', 'lines')): s.edit(s.lib, False); s.cargo('build', s.target); os.sync()
+        if scenario != 'top': s.state = scenario
         mark = s.edit(s.top if scenario == 'top' else s.lib, scenario == 'iface', scenario == 'lines'); w = s.cargo('build', s.target); s.proven(mark); return w
+class Gpu:
+    """The load of the GPU and the latency of the memory. They share the memory: while the GPU works, a compiler takes about 1.5 times as long."""
+    # latency() needs clock.c, compiled to tmp/clock.
+    IDLE, SLOW, BUSY = 10, 150, 60  # percent, mean during a measurement; ns after it (idle: about 120); percent
+    def __init__(s):
+        s.seen = collections.deque(maxlen=20000); s.p = subprocess.Popen(['nvidia-smi', '--query-gpu=utilization.gpu', '--format=csv,noheader,nounits', '-lms', '250'], stdout=subprocess.PIPE, text=True)
+        threading.Thread(target=lambda: [s.seen.append((time.time(), float(l))) for l in s.p.stdout], daemon=True).start()
+    def latency(s): return int(subprocess.run([B/'tmp/clock', '0', '15', '96'], capture_output=True, text=True).stdout.split()[-2])
+    def mean(s, a, b): x = [u for t, u in list(s.seen) if a <= t <= b]; return statistics.mean(x) if x else None
+    @staticmethod
+    def state(load, slow): return 'idle' if load < Gpu.IDLE and slow <= Gpu.SLOW else 'busy' if load >= Gpu.BUSY else 'between'
+    def wait(s, want=None, most=90, span=4):
+        """Waits until the machine is in the state WANT, or in any clear state; returns the state."""
+        end = time.time() + most
+        while True:
+            m = s.mean(time.time() - span, time.time()); now = 'between' if m is None else s.state(m, s.latency())
+            if now == want or (want is None and now != 'between') or time.time() > end: return now
+            time.sleep(.25)
+    def measured(s, run, want, times=6):
+        """Runs until the machine was in the state WANT the whole time, and writes the output of earlier runs to the disk before, not during a run; returns the seconds, the state, the load, the latency after it, and how many runs before did not count."""
+        for i in range(times):
+            os.sync(); s.wait(want); a = time.time(); w = run(); load = s.mean(a, time.time()); load = 50 if load is None else load; slow = s.latency()
+            if s.state(load, slow) == want: break
+        return w, s.state(load, slow), round(load, 1), slow, i
 def show(files):
-    r = collections.defaultdict(list); setups = []
-    for f in files:
-        for l in open(f): x = json.loads(l); r[x['project'], x['scenario'], x['setup']].append(x['seconds']); setups += [x['setup']] if x['setup'] not in setups else []
-    print(f'{"project":15}{"scenario":10}' + ''.join(f'{s[:24]:>28}' for s in setups))
-    for p, c in dict.fromkeys(k[:2] for k in r):
-        b = r.get((p, c, setups[0])); print(f'{p:15}{c:10}' + ''.join(f'{f"{statistics.median(v):.2f} ({min(v):.2f}-{max(v):.2f})" + (f" {statistics.median(b) / statistics.median(v):4.2f}x" if b else ""):>28}' if (v := r.get((p, c, s))) else ' ' * 28 for s in setups))
+    """One table for each state of the GPU. x = how many times as fast as the first setup: the median of the ratios within a round."""
+    r = collections.defaultdict(dict); setups = []; states = collections.Counter()
+    for n, f in enumerate(files):
+        for i, l in enumerate(open(f)):
+            x = json.loads(l); state = x.get('state') or Gpu.state(x.get('gpu', 0), x.get('latency', 0)); states[state] += 1
+            r[state, x['project'], x['scenario'], x['setup']][n, x.get('round', i)] = x['seconds']; setups += [x['setup']] if x['setup'] not in setups else []
+    for state in ('idle', 'busy'):
+        if not states[state]: continue
+        print(f'GPU {state}, {states[state]} measurements\n{"project":15}{"scenario":9}' + ''.join(f'{s[:26]:>30}' for s in setups))
+        for p, c in dict.fromkeys(k[1:3] for k in r if k[0] == state):
+            b = r.get((state, p, c, setups[0]), {}); line = f'{p:15}{c:9}'
+            for s in setups:
+                v = r.get((state, p, c, s), {}); both = [b[k] / v[k] for k in v if k in b]
+                line += f'{(f"{statistics.median(v.values()):.2f} ({min(v.values()):.2f}-{max(v.values()):.2f})" + (f" {statistics.median(both):4.2f}x{len(both)}" if both else "")) if v else "":>30}'
+            print(line)
+    if states['between']: print(f'{states["between"]} measurements left out: the GPU was neither idle nor busy')
 if __name__ == '__main__':
-    a = argparse.ArgumentParser(); a.add_argument('what', choices=['run', 'show']); a.add_argument('names', nargs='+'); a.add_argument('-s', default='clean,check,body,lines,iface,top'); a.add_argument('-n', type=int, default=3); a.add_argument('-o'); o = a.parse_args()
+    a = argparse.ArgumentParser(); a.add_argument('what', choices=['run', 'show']); a.add_argument('names', nargs='+'); a.add_argument('-s', default='clean,check,first,body,lines,iface,top,save'); a.add_argument('-n', type=int, default=3); a.add_argument('-o'); o = a.parse_args()
     if o.what == 'show': show(o.names); sys.exit()
     P, S = o.names[0].split(','), o.names[1].split(','); out = pathlib.Path(o.o or B/'results'/time.strftime('%m%d-%H%M%S.jsonl')); out.parent.mkdir(exist_ok=True); trees = {(p, s): Tree(p, s) for p in P for s in S}
+    gpu = Gpu()
     for i in range(o.n):
         for p in P:
             for c in o.s.split(','):
-                for s in S[i % len(S):] + S[:i % len(S)]:
-                    w = trees[p, s].do(c); open(out, 'a').write(json.dumps({'project': p, 'scenario': c, 'setup': s, 'seconds': round(w, 4), 'load': os.getloadavg()[0], 'at': time.strftime('%F %T')}) + '\n'); print(f'{p} {c} {s}: {w:.2f} s', flush=True)
+                want = gpu.wait(most=5400)  # all setups are compared in the same state
+                for s in random.Random(f'{i} {p} {c}').sample(S, len(S)):
+                    w, state, load, slow, again = gpu.measured(lambda: trees[p, s].do(c), want, 1 if c == 'first' else 6)  # the first edit after a clean build also saves state for later ones, so it cannot be repeated
+                    open(out, 'a').write(json.dumps({'project': p, 'scenario': c, 'setup': s, 'round': i, 'seconds': round(w, 4), 'load': os.getloadavg()[0], 'state': state if state == want else 'between', 'gpu': load, 'latency': slow, 'repeated': again, 'at': time.strftime('%F %T')}) + '\n'); print(f'{p} {c} {s}: {w:.2f} s, GPU {state} ({load} %, {slow} ns)' + (f', {again} runs before' if again else ''), flush=True)
     for t in trees.values(): t.restore()
+    gpu.p.kill()
     show([out])

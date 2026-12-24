@@ -3,3 +3,4 @@
 /runs/
 /target/
 __pycache__/
+/candidates/interface-hash/cutoff

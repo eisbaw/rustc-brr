@@ -1,0 +1,41 @@
+# Setups for bench.py. NAME is a compiler with the settings of "tuned", NAME+all has all our flags, the wrapper, and Headstart's Cargo; NAME+hs only what Headstart has:
+# its Cargo, and early metadata.
+CARGO = pathlib.Path.home()/'topics/cargo-path/target/release/cargo'  # Headstart's, with candidates/critical-path/cargo.patch
+COMPILERS = {
+  'base': B/'base/bin/rustc',  # the official build of the upstream commit that ours starts from (rustc's CI keeps it): what is upstream's doing and what is ours?
+  'ctl': B/'fork-ctl/rustc/build-pgo/host/stage2/bin/rustc',  # that commit without any patch, but built and trained like ours: what is due to the training?
+  'fork': B/'fork/rustc/build/host/stage1/bin/rustc',  # not optimized with profiles, so compare it only with itself
+  'ours': B/'fork-pgo/rustc/build-pgo/host/stage2/bin/rustc',  # built like the official one (candidates/interface-hash/optimized.sh), so it can be compared with that
+  'bolt': B/'ours-bolt/bin/rustc',  # the same after BOLT (H-284bbe36)
+  'native': B/'fork-pgo/rustc/build-native/host/stage2/bin/rustc',  # compiled for the processor it runs on
+  'ours-2': B/'ours-2/bin/rustc',  # from before the lock-free interners (H-23a2608a)
+}
+FLAGS = '-Zinterface-hash -Zstable-impl-numbers -Zparallel-metadata -Zearly-collection'
+# Macros of crates that the four projects use and that read nothing but their input and the environment (their sources were searched for files, clocks, commands and state).
+# Not: xflags_macros (writes files), const_random_macro (random), jiff_static and zerocopy_derive (files), rustversion (made by a build script). -Zcache-proc-macros is wrong (H-04396444).
+PURE = 'tracing_attributes,salsa_macros,macros,serde_derive,thiserror_impl,clap_derive,async_trait,tokio_macros,ruff_macros,uv_macros,strum_macros,schemars_derive,rkyv_derive,bytecheck_derive,get_size_derive2,is_macro,displaydoc'
+VARIANTS = {  # what a "+..." after the name adds: flags or variables
+  'exit': '-Zfast-exit', 'meta': '-Zmetadata-beside-lints', 'macros': f'-Zcache-macros-of={PURE}', 'share': '-Zshare-async-methods', 'clif': '-Zcodegen-backend=cranelift',
+  'mopt': {'CARGO_PROFILE_DEV_BUILD_OVERRIDE_OPT_LEVEL': '1'},
+}
+# What "+no-..." takes away, to see what each part gives: a flag of rustc, the wrapper, or early metadata.
+WITHOUT = {'no-parallel': ' -Zparallel-metadata', 'no-collection': ' -Zearly-collection', 'no-meta': ' ' + VARIANTS['meta'], 'no-macros': ' ' + VARIANTS['macros'], 'no-exit': ' ' + VARIANTS['exit'], 'no-skip': None, 'no-hs': None}
+VARIANTS['best'] = ' '.join(VARIANTS[v] for v in ('meta', 'macros', 'exit'))
+def home(name):
+    """A home directory of its own for Cargo, as that is where the times are, with the same packages."""
+    h = B/f'cargo-home-{name}'; h.mkdir(exist_ok=True); [(h/f.name).symlink_to(f) for f in (B/'cargo-home').iterdir() if f.name in ('registry', 'git', 'config.toml') and not (h/f.name).exists()]; return h
+class Setups(dict):
+    """The four of bench.py, NAME, NAME+hs, and NAME+all[+VARIANT...][+no-PART], the last two also with +path or +unknown at the end"""
+    def __missing__(s, key):
+        for more in ('+path', '+unknown'):  # Cargo starts the units of the longest path first, with times of earlier builds, or always as if it had never built anything
+            if key.endswith(more): env, args = s[key.removesuffix(more)]; s[key] = {**env, 'CARGO_HOME': str(home(more[1:])), **({'BENCH_FORGET': '1'} if more == '+unknown' else {})}, [*args, '-Zcritical-path']; return s[key]
+        name, *plus = key.split('+'); env = {**s['tuned'][0], 'RUSTC': str(COMPILERS[name])}; args = []
+        if plus == ['hs']: env['BENCH_CARGO'] = str(CARGO); args = ['-Zheadstart']
+        elif plus:
+            assert plus[0] == 'all', key; more = [VARIANTS[p] for p in plus[1:] if p not in WITHOUT]; [env.update(m) for m in more if isinstance(m, dict)]; env['RUSTFLAGS'] += ''.join(' ' + f for f in [FLAGS] + [m for m in more if isinstance(m, str)]); env['RUSTC_WRAPPER'] = str(B/('cutoff' if name == 'fork' else 'cutoff-ours')); env['BENCH_CARGO'] = str(CARGO); args = ['-Zheadstart']
+            for p in set(plus) & WITHOUT.keys():
+                if p == 'no-skip': del env['RUSTC_WRAPPER']
+                elif p == 'no-hs': args = []
+                else: assert WITHOUT[p] in env['RUSTFLAGS'], key; env['RUSTFLAGS'] = env['RUSTFLAGS'].replace(WITHOUT[p], '')
+        s[key] = env, args; return s[key]
+SETUPS = Setups(SETUPS)
