@@ -1,0 +1,70 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 8f2fb7e..05e2cc9 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -8,7 +8,7 @@ crate-type = ["dylib"]
+ 
+ [dependencies]
+ # These have to be in sync with each other
+-cranelift-codegen = { version = "0.135.0", default-features = false, features = ["std", "timing", "unwind", "all-native-arch"] }
++cranelift-codegen = { version = "0.135.0", default-features = false, features = ["std", "timing", "unwind", "all-native-arch", "incremental-cache"] }
+ cranelift-frontend = { version = "0.135.0" }
+ cranelift-module = { version = "0.135.0" }
+ cranelift-native = { version = "0.135.0" }
+diff --git a/src/base.rs b/src/base.rs
+index e752189..112c152 100644
+--- a/src/base.rs
++++ b/src/base.rs
+@@ -190,6 +190,33 @@ pub(crate) fn compile_fn(
+         })
+     };
+ 
++    // Experiment: which functions are the same as others? One line for each: key, number of instructions
++    static KEYS: std::sync::OnceLock<Option<std::fs::File>> = std::sync::OnceLock::new();
++    if let Some(mut f) = KEYS
++        .get_or_init(|| {
++            let p = std::env::var_os("CG_CLIF_KEYS")?;
++            std::fs::OpenOptions::new().append(true).create(true).open(p).ok()
++        })
++        .as_ref()
++    {
++        let key = cranelift_codegen::incremental_cache::compute_cache_key(module.isa(), &context.func);
++        let insts = context.func.dfg.num_insts();
++        use std::hash::{Hash, Hasher};
++        struct Text(String);
++        impl Hasher for Text {
++            fn finish(&self) -> u64 {
++                0
++            }
++            fn write(&mut self, b: &[u8]) {
++                b.iter().for_each(|b| self.0.push_str(&format!("{b:02x}")));
++            }
++        }
++        let mut text = Text(String::new());
++        key.hash(&mut text);
++        let key = text.0;
++        let _ = std::io::Write::write_all(&mut f, format!("{key} {insts} {}\n", std::process::id()).as_bytes());
++    }
++
+     // Define function
+     prof.generic_activity("define function").run(|| {
+         context.want_disasm = should_write_ir;
+diff --git a/src/lib.rs b/src/lib.rs
+index a30dd1c..7d883ee 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -317,6 +317,14 @@ fn build_isa(sess: &Session, jit: bool) -> Arc<dyn TargetIsa + 'static> {
+         }
+     }
+ 
++    // Experiments
++    if let Ok(a) = env::var("CG_CLIF_REGALLOC") {
++        flags_builder.set("regalloc_algorithm", &a).unwrap();
++    }
++    if let Ok(o) = env::var("CG_CLIF_OPT") {
++        flags_builder.set("opt_level", &o).unwrap();
++    }
++
+     if let target_lexicon::OperatingSystem::Windows = target_tuple.operating_system {
+         // FIXME remove dependency on this from the Rust ABI. cc bytecodealliance/wasmtime#9510
+         flags_builder.enable("enable_multi_ret_implicit_sret").unwrap();

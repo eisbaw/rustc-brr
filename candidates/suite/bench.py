@@ -38,6 +38,22 @@ count = int(time.time()) % 10**8 * 10
 def cpu():
     """Seconds of processor time of all processes that have ended below this one."""
     r = resource.getrusage(resource.RUSAGE_CHILDREN); return r.ru_utime + r.ru_stime
+def stalled():
+    """Seconds in which at least one process waited for the disk, or for memory, since the start of the machine."""
+    return [int(re.search(r'some.*total=(\d+)', pathlib.Path('/proc/pressure', w).read_text())[1]) / 1e6 for w in ('io', 'memory')]
+def files(*paths): return (f for d in paths for f in ([d] if d.is_file() else d.rglob('*')) if f.is_file() and not f.is_symlink())
+def warm(*paths):
+    """Reads all files below PATHS, so that they are in memory, as for somebody who works with one setup. Without this, a build after those of other setups would measure the disk."""
+    for f in files(*paths):
+        with open(f, 'rb', buffering=0) as x:
+            while x.read(1 << 22): pass
+def forget(*paths):
+    """Takes all files below PATHS out of memory. If the files of many setups stay there, little memory is free, and compilers that ask for huge pages wait for it."""
+    os.sync()  # only what is on the disk can go
+    for f in files(*paths):
+        try: x = os.open(f, os.O_RDONLY)
+        except FileNotFoundError: continue
+        os.posix_fadvise(x, 0, 0, os.POSIX_FADV_DONTNEED); os.close(x)
 class Tree:
     """A copy of the project for one setup, so that edits and caches of setups never meet."""
     def __init__(s, project, setup):
@@ -47,8 +63,13 @@ class Tree:
         e, s.args = SETUPS[setup]; s.env = {**{k: v for k, v in os.environ.items() if not k.startswith(('CARGO', 'RUST', 'MALLOC_CONF', 'LD_'))}, 'CARGO_HOME': str(B/'cargo-home'), 'PATH': f'{OFFICIAL}:{B/"mold/bin"}:' + os.environ['PATH'], **{k: v.format(target=s.target) for k, v in e.items()}}
     def cargo(s, what, target):
         if 'BENCH_FORGET' in s.env: pathlib.Path(s.env['CARGO_HOME'], '.unit-times').unlink(missing_ok=True)
-        a = s.env.get('BENCH_CARGO', 'cargo'); e = {**s.env, 'CARGO_TARGET_DIR': str(target)}; c = cpu(); t = time.time(); r = subprocess.run([a, what, '--offline', '-q', '-p', s.package, '--bin', s.program, *s.args], cwd=s.dir, env=e, capture_output=True, text=True, errors='replace'); w = time.time() - t; s.cpu = cpu() - c
+        a = s.env.get('BENCH_CARGO', 'cargo'); e = {**s.env, 'CARGO_TARGET_DIR': str(target)}; c = cpu(); p = stalled(); t = time.time(); r = subprocess.run([a, what, '--offline', '-q', '-p', s.package, '--bin', s.program, *s.args], cwd=s.dir, env=e, capture_output=True, text=True, errors='replace'); w = time.time() - t; s.window = t, t + w; s.cpu = cpu() - c; s.stalls = [round(y - x, 2) for x, y in zip(p, stalled())]
         assert r.returncode == 0, f'{s.p}, {s.setup}, {what}: ' + r.stderr[-3000:]; return w
+    def inputs(s):
+        """What every build from nothing reads: the compiler with its libraries, the project, and the sources of its packages."""
+        rustc = s.env.get('RUSTC', f'{OFFICIAL}/rustc'); names = set(re.findall(r'name = "([^"]+)"\nversion = "([^"]+)"\nsource = "registry', (s.dir/'Cargo.lock').read_text()))
+        return [pathlib.Path(subprocess.run([rustc, '--print', 'sysroot'], capture_output=True, text=True, check=True).stdout.strip(), 'lib'), s.dir, *(d for r in (B/'cargo-home/registry/src').iterdir() for n, v in names if (d := r/f'{n}-{v}').is_dir())]
+    def leave(s): forget(s.inputs()[0], *(d for d in s.target.parent.glob(s.target.name + '*')))
     def edit(s, where, public, lines=False):
         global count
         count += 1; f, fn = where; p = s.dir/f; t = (SRC/s.p/f).read_text(); assert t.count(fn) == 1, (s.p, f, t.count(fn)); mark = f'bench-probe-{count}'
@@ -63,19 +84,20 @@ class Tree:
         if mark: assert mark.encode() in x.read_bytes(), f'{s.p}, {s.setup}: the edit {mark} is not in the program'
     def do(s, scenario):
         if scenario in ('clean', 'check'):
-            s.restore(); d = s.target if scenario == 'clean' else s.target.with_name(s.target.name + '-check'); shutil.rmtree(d, ignore_errors=True); os.sync(); w = s.cargo('build' if scenario == 'clean' else 'check', d)
+            s.restore(); d = s.target if scenario == 'clean' else s.target.with_name(s.target.name + '-check'); shutil.rmtree(d, ignore_errors=True); warm(*s.inputs()); os.sync(); w = s.cargo('build' if scenario == 'clean' else 'check', d)
             if scenario == 'clean': s.proven(); s.state = 'clean'
             else: shutil.rmtree(d, ignore_errors=True)
             return w
         if scenario == 'save':
             d = s.target.with_name(s.target.name + '-save')
             if not d.exists(): s.restore(); s.cargo('check', d); s.edit(s.lib, False); s.cargo('check', d); os.sync()  # the first edit also saves state for later ones
-            s.edit(s.lib, False); a = time.time(); w = s.cargo('check', d); crate = s.lib[0].split('/')[1].replace('-', '_')
+            warm(*s.inputs(), d); s.edit(s.lib, False); a = time.time(); w = s.cargo('check', d); crate = s.lib[0].split('/')[1].replace('-', '_')
             assert any(f.stat().st_mtime >= a for f in (d/'debug/incremental').glob(f'{crate}-*/s-*')), f'{s.p}, {s.setup}: {crate} was not checked'; return w
         if not (s.target/'debug'/s.program).exists(): s.restore(); s.cargo('build', s.target); s.state = 'clean'
         assert scenario != 'first' or s.state == 'clean', '"first" has to come after "clean"'
         if s.state is None or scenario != 'top' and s.state in {'lines': ('iface',)}.get(scenario, ('iface', 'lines')): s.edit(s.lib, False); s.cargo('build', s.target); os.sync()
         if scenario != 'top': s.state = scenario
+        warm(*s.inputs(), s.target)  # whoever edits has just built
         mark = s.edit(s.top if scenario == 'top' else s.lib, scenario == 'iface', scenario == 'lines'); w = s.cargo('build', s.target); s.proven(mark); return w
 class Gpu:
     """The load of the GPU and the latency of the memory. They share the memory: while the GPU works, a compiler takes about 1.5 times as long."""
@@ -95,10 +117,10 @@ class Gpu:
             m = s.mean(time.time() - span, time.time()); now = 'between' if m is None else s.state(m, s.latency())
             if now == want or (want is None and now != 'between') or time.time() > end: return now
             time.sleep(.25)
-    def measured(s, run, want, times=6):
+    def measured(s, tree, scenario, want, times=6):
         """Runs until the machine was in the state WANT the whole time, and writes the output of earlier runs to the disk before, not during a run; returns the seconds, the state, the load, the latency after it, and how many runs before did not count."""
         for i in range(times):
-            os.sync(); s.wait(want); a = time.time(); w = run(); load = s.mean(a, time.time()); load = 50 if load is None else load; slow = s.latency()
+            os.sync(); s.wait(want); w = tree.do(scenario); load = s.mean(*tree.window); load = 50 if load is None else load; slow = s.latency()
             if s.state(load, slow) == want: break
         return w, s.state(load, slow), round(load, 1), slow, i
 def show(files):
@@ -121,15 +143,15 @@ def show(files):
 if __name__ == '__main__':
     a = argparse.ArgumentParser(); a.add_argument('what', choices=['run', 'show']); a.add_argument('names', nargs='+'); a.add_argument('-s', default='clean,check,first,body,lines,iface,top,save'); a.add_argument('-n', type=int, default=3); a.add_argument('-o'); o = a.parse_args()
     if o.what == 'show': show(o.names); sys.exit()
-    P, S = o.names[0].split(','), o.names[1].split(','); out = pathlib.Path(o.o or B/'results'/time.strftime('%m%d-%H%M%S.jsonl')); out.parent.mkdir(exist_ok=True); trees = {(p, s): Tree(p, s) for p in P for s in S}
+    P, S = o.names[0].split(','), o.names[1].split(','); out = pathlib.Path(o.o or B/'results'/time.strftime('%m%d-%H%M%S.jsonl')); out.parent.mkdir(exist_ok=True); trees = {(p, s): Tree(p, s) for p in P for s in S}; forget(TARGETS, *{t.inputs()[0] for t in trees.values()})
     gpu = Gpu()
     for i in range(o.n):
         for p in P:
             for c in o.s.split(','):
                 want = gpu.wait(most=5400)  # all setups are compared in the same state
                 for s in random.Random(f'{i} {p} {c}').sample(S, len(S)):
-                    w, state, load, slow, again = gpu.measured(lambda: trees[p, s].do(c), want, 1 if c == 'first' else 6)  # the first edit after a clean build also saves state for later ones, so it cannot be repeated
-                    open(out, 'a').write(json.dumps({'project': p, 'scenario': c, 'setup': s, 'round': i, 'seconds': round(w, 4), 'cpu': round(trees[p, s].cpu, 2), 'load': os.getloadavg()[0], 'state': state if state == want else 'between', 'gpu': load, 'latency': slow, 'repeated': again, 'at': time.strftime('%F %T')}) + '\n'); print(f'{p} {c} {s}: {w:.2f} s, GPU {state} ({load} %, {slow} ns)' + (f', {again} runs before' if again else ''), flush=True)
+                    w, state, load, slow, again = gpu.measured(trees[p, s], c, want, 1 if c == 'first' else 6)  # the first edit after a clean build also saves state for later ones, so it cannot be repeated
+                    open(out, 'a').write(json.dumps({'project': p, 'scenario': c, 'setup': s, 'round': i, 'seconds': round(w, 4), 'cpu': round(trees[p, s].cpu, 2), 'stalls': trees[p, s].stalls, 'load': os.getloadavg()[0], 'state': state if state == want else 'between', 'gpu': load, 'latency': slow, 'repeated': again, 'at': time.strftime('%F %T')}) + '\n'); print(f'{p} {c} {s}: {w:.2f} s, GPU {state} ({load} %, {slow} ns)' + (f', {again} runs before' if again else ''), flush=True); trees[p, s].leave()
     for t in trees.values(): t.restore()
     gpu.p.kill()
     show([out])

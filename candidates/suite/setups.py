@@ -16,6 +16,7 @@ FLAGS = '-Zinterface-hash -Zstable-impl-numbers -Zparallel-metadata -Zearly-coll
 PURE = 'tracing_attributes,salsa_macros,macros,serde_derive,thiserror_impl,clap_derive,async_trait,tokio_macros,ruff_macros,uv_macros,strum_macros,schemars_derive,rkyv_derive,bytecheck_derive,get_size_derive2,is_macro,displaydoc'
 VARIANTS = {  # what a "+..." after the name adds: flags or variables
   'exit': '-Zfast-exit', 'meta': '-Zmetadata-beside-lints', 'macros': f'-Zcache-macros-of={PURE}', 'share': '-Zshare-async-methods', 'clif': '-Zcodegen-backend=cranelift',
+  'complete': '-Zcomplete-units', 'single': '-Zcranelift-single-pass-regalloc', 'noopt': '-Zcranelift-no-opt', 'mir0': '-Zmir-opt-level=0',  # candidates/cranelift
   'o0': '-Copt-level=0',  # whatever the project says
   'nice': {'RUSTC_WRAPPER': str(B/'cutoff-nice')},  # a script: exec nice -n 5 .../cutoff-ours "$@"
   'mopt': {'CARGO_PROFILE_DEV_BUILD_OVERRIDE_OPT_LEVEL': '1'},
@@ -45,3 +46,7 @@ class Setups(dict):
                 else: assert WITHOUT[p] in env['RUSTFLAGS'], key; env['RUSTFLAGS'] = env['RUSTFLAGS'].replace(WITHOUT[p], '')
         s[key] = env, args; return s[key]
 SETUPS = Setups(SETUPS)
+# Baselines with the official Cranelift backend, default settings otherwise. The stable release has none, so it is rustc's own build of the commit that ours starts from,
+# and the same compiler with LLVM. As shipped, this backend cannot unwind: a panic ends the program, also inside catch_unwind.
+SETUPS['stock-nightly'] = ({'RUSTC': str(COMPILERS['base'])}, [])
+SETUPS['stock-clif'] = ({'RUSTC': str(COMPILERS['base']), 'RUSTFLAGS': VARIANTS['clif']}, [])

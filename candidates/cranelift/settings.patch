@@ -1,0 +1,50 @@
+diff --git a/compiler/rustc_codegen_cranelift/Cargo.toml b/compiler/rustc_codegen_cranelift/Cargo.toml
+index ca03be20c..4cc5c497e 100644
+--- a/compiler/rustc_codegen_cranelift/Cargo.toml
++++ b/compiler/rustc_codegen_cranelift/Cargo.toml
+@@ -46,7 +46,8 @@ smallvec = "1.8.1"
+ unstable-features = ["jit", "inline_asm_sym"]
+ jit = ["cranelift-jit", "libloading"]
+ inline_asm_sym = []
+-unwinding = [] # Not yet included in unstable-features for performance reasons
++unwinding = []
++default = ["unwinding"]
+ 
+ [package.metadata.rust-analyzer]
+ rustc_private = true
+diff --git a/compiler/rustc_codegen_cranelift/src/lib.rs b/compiler/rustc_codegen_cranelift/src/lib.rs
+index 28f9d5c..9dae676 100644
+--- a/compiler/rustc_codegen_cranelift/src/lib.rs
++++ b/compiler/rustc_codegen_cranelift/src/lib.rs
+@@ -303,8 +303,15 @@ fn build_isa(sess: &Session, jit: bool) -> Arc<dyn TargetIsa + 'static> {
+             .unwrap();
+     }
+ 
++    if sess.opts.unstable_opts.cranelift_single_pass_regalloc {
++        flags_builder.set("regalloc_algorithm", "single_pass").unwrap();
++    }
++
+     use rustc_session::config::OptLevel;
+     match sess.opts.optimize {
++        _ if sess.opts.unstable_opts.cranelift_no_opt => {
++            flags_builder.set("opt_level", "none").unwrap();
++        }
+         OptLevel::No => {
+             flags_builder.set("opt_level", "none").unwrap();
+         }
+diff --git a/compiler/rustc_session/src/options.rs b/compiler/rustc_session/src/options.rs
+index 9ec0754..402fd97 100644
+--- a/compiler/rustc_session/src/options.rs
++++ b/compiler/rustc_session/src/options.rs
+@@ -2457,6 +2457,11 @@ options! {
+         "emit runtime checks for contract pre- and post-conditions (default: no)"),
+     coverage_options: CoverageOptions = (CoverageOptions::default(), parse_coverage_options, [TRACKED],
+         "control details of coverage instrumentation"),
++    cranelift_no_opt: bool = (false, parse_bool, [TRACKED],
++        "with Cranelift, leave out its optimizer also when `-Copt-level` is above 0 (default: no)"),
++    cranelift_single_pass_regalloc: bool = (false, parse_bool, [TRACKED],
++        "with Cranelift, allocate registers in a single pass: faster builds, larger and slower programs \
++        (default: no)"),
+     crate_attr: Vec<String> = (Vec::new(), parse_string_push, [TRACKED],
+         "inject the given attribute in the crate"),
+     cross_crate_inline_threshold: InliningThreshold = (InliningThreshold::Sometimes(100), parse_inlining_threshold, [TRACKED],
