@@ -1,7 +1,7 @@
 # Native Cargo confirmation on GX10
 
 Run in the project Nix shell after [preparing the stage 1 pair](../crate-batch/README.md#measurement),
-[frozen inputs](../../benchmarks/README.md) and [measureme tools](../../README.md#performance-control).
+[frozen inputs](../../benchmarks/README.md) and [measureme tools](../../docs/gpu-experiments.md#performance-control).
 Use an idle machine with no other experiment running.
 
 ```sh

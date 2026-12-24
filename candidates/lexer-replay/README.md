@@ -2,7 +2,7 @@
 
 Start with a clean clone of the parent revision on GX10, without recursive
 submodules. Set `LEXER_CACHE` to the absolute path of the prepared
-[release pair's runs directory](../../README.md) if it differs
+[release pair's runs directory](../../docs/gpu-experiments.md) if it differs
 from `$HOME/topics/rust_gpu_accel/runs`. The offline registry must already
 contain the frozen dependencies. From the new checkout run
 

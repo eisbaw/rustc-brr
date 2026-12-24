@@ -1,7 +1,7 @@
 # Cargo coverage and native quality on GX10
 
 Run `just coverage-model` alone in the GX10 Nix shell after
-[preparing both compilers](../../README.md#run-the-whole-crate-checks).
+[preparing both compilers](../../docs/gpu-experiments.md#run-the-whole-crate-checks).
 This diagnostic requires measureme, Nsight Systems and the registry inputs
 used by [whole-batch](../whole-batch/README.md). Keep the original
 [confirmation](../whole-confirmation/README.md) for clean build speed and

@@ -36,7 +36,7 @@ Use `edit()` for the two patches. Inspect Cargo's fresh flags on every trial. Re
 
 ## Capture a CPU baseline on GX10
 
-Follow the [control setup](../README.md#performance-control), including the pinned measureme tools in `runs/measureme`.
+Follow the [control setup](../docs/gpu-experiments.md#performance-control), including the pinned measureme tools in `runs/measureme`.
 Build `library` in full. Building only `library/std` omits the `proc_macro` dependency of derive-json.
 Keep the timing and diagnostic runs sequential, using fresh directory names for each attempt.
 

@@ -1,7 +1,7 @@
 # Runtime MIR for the original lexer exports
 
 Run `nix-shell --run 'just lexer-runtime-mir'` on GX10 after preparing the
-[compiler pair](../../README.md) and pinning the checked out sources. The
+[compiler pair](../../docs/gpu-experiments.md) and pinning the checked out sources. The
 private reader also runs offline with
 `python3 -B candidates/lexer-runtime-mir/parity.py runs/<directory>`.
 It needs the captured THIR, MIR, import dumps and client outputs.

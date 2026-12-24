@@ -1,7 +1,7 @@
 # Original lexer MIR and the compiler benchmark
 
 The frozen Cargo package named `compiler` counts identifiers with
-`rustc_lexer`. Prepare the [paired stage 1 toolchains](../../README.md)
+`rustc_lexer`. Prepare the [paired stage 1 toolchains](../../docs/gpu-experiments.md)
 and offline registry on GX10. For one fresh target, then the full experiment, run
 
 ```sh

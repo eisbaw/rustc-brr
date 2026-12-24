@@ -1,7 +1,7 @@
 # Register allocation for whole libraries
 
 Run `just whole-regalloc` in the GX10 Nix shell after
-[preparing both compilers and registry inputs](../../README.md#run-the-whole-crate-checks).
+[preparing both compilers and registry inputs](../../docs/gpu-experiments.md#run-the-whole-crate-checks).
 The allocator runs by default in both selectors. Setting `GPU_STACK_ONLY`
 to **any** value, including `0`, selects the older spill-everything control.
 Use separate fresh targets. This worker setting is outside Cargo's freshness

@@ -69,7 +69,7 @@ libraries. The original optimizer and stateful modes use different MIR
 boundaries. [GPU4](candidates/typed-mir/README.md) combines both at the early
 cut and checks unwinding. On GX10 in the prepared Nix shell run `just whole-check whole-backend`
 then `just resident-opt whole-memory typed-mir`. See the
-[setup instructions](README.md#run-the-whole-crate-checks) for prerequisites. Keep the Cargo profile
+[setup instructions](docs/gpu-experiments.md#run-the-whole-crate-checks) for prerequisites. Keep the Cargo profile
 override for Unicode and the abort-only Adler case out of the frozen suite.
 
 * For each selected crate reconcile rustc's inventory across all codegen
@@ -171,7 +171,7 @@ Never execute a deliberately memory-unsafe object.
 * Use `just whole-source`, `just whole-hir`, `just whole-instances`,
   `just whole-lexer`, `just whole-cargo`, `just whole-audit` and
   `just whole-batch` on GX10. Run `just whole-confirmation` separately
-  with no other jobs from this project. Follow the [setup](README.md).
+  with no other jobs from this project. Follow the [setup](docs/gpu-experiments.md).
   Direct GPU rlibs require `-Cembed-bitcode=no`. Keep the exact SRC1
   command separate. A probe that fails due to invalid flags cannot test
   a code generation error.

@@ -91,7 +91,7 @@ Each block owns a fixed arena with 192 expression slots (including the failure s
 
 ## Generated native checks
 
-On GX10, prepare the [matched release compilers](../../README.md#performance-control)
+On GX10, prepare the [matched release compilers](../../docs/gpu-experiments.md#performance-control)
 and run `just worker batch` and `just differential` in the project Nix shell.
 The [generator](../../tools/differential.py) defaults to seed 520023. Use
 `just differential --seed 42` to change the arithmetic constants and comparison

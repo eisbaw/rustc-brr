@@ -2,7 +2,7 @@
 
 This candidate targets the frozen four-package Cargo benchmark called
 `compiler`. Its binary counts identifiers with rustc_lexer. It does not
-build rustc itself. Prepare and pin the [paired release toolchains](../../README.md)
+build rustc itself. Prepare and pin the [paired release toolchains](../../docs/gpu-experiments.md)
 and offline registry first. From the synchronized checkout on GX10 run
 
 ```sh

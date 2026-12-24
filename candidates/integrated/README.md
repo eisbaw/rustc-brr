@@ -4,7 +4,7 @@ Hyp `H-a432aed0` freezes the workload policy and `P-0f067758` defines
 the outcome. The [suite](../../benchmarks/README.md) fixes the five
 packages, arguments, edits and build settings. This experiment targets
 fork `4b0cdece6`. Preserve the same [performance builds](../crate-batch/README.md)
-and [Nix environment](../../README.md). Sync and pin the source inputs
+and [Nix environment](../../docs/gpu-experiments.md). Sync and pin the source inputs
 from the local Nix shell. On GX10 inside the project Nix shell run
 
 ```sh

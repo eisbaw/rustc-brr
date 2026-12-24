@@ -44,7 +44,7 @@ is retried on LLVM.
 
 ## Measurement
 
-Sync the pinned fork and prepare the [performance control](../../README.md#performance-control).
+Sync the pinned fork and prepare the [performance control](../../docs/gpu-experiments.md#performance-control).
 On GX10, `just candidate` clones the fork on first use and runs the same stage 1
 bootstrap command as the control. Run it in the Nix shell after each fork change.
 It requires the release checkout to match the pinned fork before and after the
