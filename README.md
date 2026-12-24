@@ -28,13 +28,13 @@ The work changes rustc and what is around it. It runs on the processor, on Linux
 ## How we measure
 
 * **Hypotheses first.** Each idea is written down in [hyp](hyp) as plain Markdown, with a condition that would refute it, before
-  it is measured. Evidence and judgments are linked to it. At the time of writing, 170 hypotheses are supported, 94 falsified
-  and 42 not tested yet. Another 4 are weakened and 2 inconclusive. "Supported" often only means that something is possible,
+  it is measured. Evidence and judgments are linked to it. At the time of writing, 170 hypotheses are supported, 97 falsified
+  and 46 not tested yet. Another 5 are weakened and 4 inconclusive. "Supported" often only means that something is possible,
   not that it makes a build faster.
 * **Real projects.** The [suite](candidates/suite) uses ripgrep, rust-analyzer, ruff and uv.
 * **Fixed scenarios.** Builds and checks from nothing, and after defined edits. Every edit puts a new text into the
   program, and the harness looks for that text in the result.
-* **Taking turns.** The compared setups alternate, in another random order in each round and scenario.
+* **Taking turns.** The compared setups alternate, in a random order in each round and scenario.
 * **A fair compiler.** The compiler under test is built like the official one for 64-bit Arm, with thin LTO and profile
   guidance. The profile comes from crates that are not in the suite.
 * **A control.** A second compiler is built and trained in the same way without any patch. It shows what is due to the training.
@@ -46,7 +46,15 @@ The work changes rustc and what is around it. It runs on the processor, on Linux
 
 How many times as fast as the official compiler? 2x is half the time, and below 1x is slower. The best value of each row is bold.
 
-**These numbers are preliminary: every build was timed once.** More rounds follow. Differences of less than about 10% mean nothing yet.
+Medians of 3 rounds, with more for full builds: 7 for ruff and uv, and with ours + Cranelift 7 for ripgrep and rust-analyzer and 11 for ruff and
+uv. We added rounds because the first three varied a lot in ruff and uv. The last four of ours + Cranelift are from a separate series, right after
+the others. One build of the official compiler in uv is left out because a file search ran beside it. It would change two values by 0.01x.
+
+Another program holds most of the memory of this machine and uses its GPU. Builds only count if the GPU was idle, because it shares the memory.
+Little memory is left for files on their way to the disk, and the disk is slow at times. In more than a third of all full builds, and in 27 of 45
+of those of uv, something waited for it for more than 3% of the time. That hits the fastest setups most: with ours + Cranelift, the slowest full
+build took 1.3 times as long as the fastest in ruff, and 1.5 times in uv, while those of the official compiler differ by at most 7%. So the values
+for full builds of uv are the least certain ones. After an edit, the rounds mostly differ by less than 5%, in ripgrep by up to 14%.
 
 ### Full build from nothing
 
@@ -54,23 +62,10 @@ No build folder exists. Everything is compiled, dependencies included.
 
 | Project | Official + Cranelift | Tuned | Tuned + Cranelift | Ours | Ours + Cranelift |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| ripgrep | 1.15x | 1.65x | 1.82x | 2.0x | **2.3x** |
-| rust-analyzer | 1.01x | 1.87x | 1.86x | 2.4x | **2.6x** |
-| ruff | 1.01x | 1.20x | 1.56x | 1.03x | **1.59x** |
-| uv | 1.03x | 1.29x | 1.33x | 1.32x | **1.43x** |
-
-Since then, full builds have become faster. This table compares our setup with itself, with and without the
-[newest changes](candidates/cranelift/README.md), in medians of 3 to 4 rounds. These gains are not in the tables on this page:
-
-| Project | Ours | Ours + Cranelift |
-| --- | ---: | ---: |
-| ripgrep | 1.11x | 1.11x |
-| rust-analyzer | 1.09x | 1.09x |
-| ruff | 1.05x | **1.17x** |
-| uv | 1.11x | 1.02x |
-
-Most of it comes from generating code on several threads. With Cranelift, a faster register allocator is switched on as well, which Cranelift
-already had. With Cranelift, builds after an edit take about as long as before. With LLVM, some take longer, by up to 10%.
+| ripgrep | 1.15x | 1.58x | 1.67x | 2.2x | **2.4x** |
+| rust-analyzer | 0.99x | 1.72x | 1.69x | 2.5x | **2.7x** |
+| ruff | 1.03x | 1.17x | 1.45x | 1.10x | **1.88x** |
+| uv | 1.01x | 1.20x | 1.27x | 1.29x | **1.42x** |
 
 ### Edit inside a function of a library
 
@@ -78,10 +73,10 @@ The usual step while developing: change a line in a library that many crates use
 
 | Project | Official + Cranelift | Tuned | Tuned + Cranelift | Ours | Ours + Cranelift |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| ripgrep | 1.22x | 2.3x | 2.2x | 2.4x | **2.7x** |
-| rust-analyzer | 1.10x | 2.1x | 2.1x | **6.2x** | 5.9x |
-| ruff | 0.86x | 1.50x | 1.49x | **2.7x** | 2.6x |
-| uv | 1.15x | 3.0x | 2.8x | **8.1x** | 8.1x |
+| ripgrep | 1.32x | 2.2x | 2.3x | 2.3x | **2.4x** |
+| rust-analyzer | 1.16x | 1.90x | 1.85x | 5.0x | **5.3x** |
+| ruff | 0.90x | 1.41x | 1.35x | 2.2x | **2.2x** |
+| uv | 1.14x | 2.6x | 2.5x | 7.2x | **7.2x** |
 
 ### Change of the interface of a library
 
@@ -89,37 +84,47 @@ The library gets a new public function, and uses it. Without our wrapper, Cargo 
 
 | Project | Official + Cranelift | Tuned | Tuned + Cranelift | Ours | Ours + Cranelift |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| ripgrep | 1.34x | 2.2x | 2.3x | 2.4x | **2.6x** |
-| rust-analyzer | 1.09x | 2.0x | 2.1x | 5.4x | **5.7x** |
-| ruff | 1.02x | 1.48x | 1.71x | 2.1x | **2.3x** |
-| uv | 1.08x | 2.6x | 2.5x | **7.8x** | 7.4x |
+| ripgrep | 1.36x | 2.1x | 2.2x | 2.3x | **2.5x** |
+| rust-analyzer | 1.12x | 1.89x | 1.83x | 4.9x | **5.3x** |
+| ruff | 1.03x | 1.36x | 1.60x | 2.0x | **2.4x** |
+| uv | 1.10x | 2.5x | 2.3x | 7.0x | **7.1x** |
 
 * **Official**, which is 1x: Rust 1.100.0 with default settings.
-* **Tuned**: the same compiler with the mold linker, huge pages, 8 frontend threads, and only line tables as debug information. This needs none
-  of our work, only a nightly compiler or `RUSTC_BOOTSTRAP=1`.
+* **Tuned**: the same compiler with the mold linker, 8 frontend threads, and only line tables as debug information, so a debugger shows lines
+  but no variables. This needs none of our work, only a nightly compiler or `RUSTC_BOOTSTRAP=1`. On x86-64 Linux, Rust already uses a faster
+  linker (lld) by default, so mold will give less there than here on 64-bit Arm.
 * **Ours**: our compiler, wrapper and Cargo with the settings of "tuned". This includes [Headstart](https://github.com/PowderworksCode/headstart),
-  which is not our work. Cargo also knows from earlier builds how long each crate takes, even for a full build.
+  which is not our work. Cargo also knows from earlier builds how long each crate takes, even for a full build. And the output of macros is
+  reused for a list of crates that we have checked by hand ([setups.py](candidates/suite/setups.py)); see the limits below.
 * **+ Cranelift**: with Cranelift, also not our work, instead of LLVM. The stable release has no Cranelift, so the first two columns with it use
-  the official build of a newer commit. In an earlier and less careful series, that commit was 4% to 10% slower in full builds with LLVM, so
+  the official build of a newer commit. In an earlier and less careful series, that commit was 2% to 9% slower in full builds with LLVM, so
   its Cranelift may be a little better than it looks here. On the other hand, it cannot unwind: a panic always ends the program, even inside
   `catch_unwind`. In ours, panics work as usual, which costs time.
 
 What we see in them:
 
-* For full builds, our setup with Cranelift is the fastest in all four projects, at 1.4x to 2.6x. The settings and Cranelift alone, without any of
-  our work, already give 1.3x to 1.9x. On top of that, our setup adds a lot in ripgrep and rust-analyzer, little in uv, and next to nothing in ruff.
-* Without Cranelift, our full build of ruff is slower than the tuned compiler. Our setup runs more compilers at the same time and needs more
-  memory, and it had to wait for memory there. Another program takes up most of the memory of this machine.
-* Huge pages, one of the settings, can backfire. On fresh memory, they had made builds about 10% faster. After this machine had run for four weeks, they made
-  full builds 1.2x to 1.5x slower, because the kernel looked in vain for free blocks of 2 MB ([data](candidates/suite/results/huge-pages.txt)).
-  The next series does without them.
-* After an edit, "tuned" already saves more seconds than all that comes after it. In the three larger projects, ours, with Headstart, is then
-  1.8x to 3x as fast as "tuned" when the edit is inside a function, and 1.4x to 3x when it changes the interface. In ripgrep it is hardly faster.
-* Cranelift alone changes little in the official compiler for the three larger projects. After an edit in ruff, it was even slower.
+* For full builds, our setup with Cranelift is the fastest in all four projects, at 1.4x to 2.7x. The settings and Cranelift alone, without any of
+  our work, already give 1.3x to 1.7x. On top of that, our setup, which includes Headstart, is 1.6x as fast in rust-analyzer, 1.5x in ripgrep,
+  1.3x in ruff and 1.1x in uv. This series does not show how much of that is Headstart.
+* **Full builds are mostly faster because more runs at the same time, not because there is less work.** All this was measured with 20 cores.
+  Compared with the official compiler, ours needs 1.1 to 1.3 times the processor time with LLVM, about the same as "tuned", and 0.6 to 1.1 times
+  with Cranelift. Cranelift alone saves 11% to 46% of the processor time in the official compiler, but with this many cores, full builds of the
+  three larger projects hardly get shorter from that. The exception is ruff, where most of the gain with Cranelift is less work. With fewer cores,
+  expect less from our setup and more from Cranelift.
+* Without Cranelift, our full build of ruff is slower than the tuned compiler, although both need the same processor time. We do not know why yet.
+* After an edit, there is less work to do. "Tuned" already helps a lot: inside a function, it saves more seconds than all that comes after it. In
+  the three larger projects, ours, with Headstart, is then 1.6x to 2.9x as fast as "tuned" with the same code generator, and 1.5x to 3.0x when the
+  edit changes the interface. In ripgrep it is hardly faster (1.03x to 1.15x).
+* After an edit, Cranelift alone makes the official compiler 1.10x to 1.16x as fast in rust-analyzer and uv. In ruff, it is slower when the edit
+  is inside a function.
+* Huge pages are not among the settings, because their effect is hard to predict. In two pairs of builds each of rust-analyzer and uv, they made
+  our full builds 1.2x to 1.5x slower ([data](candidates/suite/results/huge-pages.txt)): free memory was in small pieces, and many compilers at
+  once looked in vain for blocks of 2 MB. A few hours earlier, in a single round with them, full builds of the tuned compiler had taken 5% to 9%
+  less time than in these tables, and builds after an edit about 10% less. We are testing that directly.
 
 Measured on a small workstation with 20 Arm cores (a GX10). Before each build, the files of all other setups are taken out of memory, and its own
 are read in, as on a machine with a single setup. The raw data, in seconds, are in
-[baselines.jsonl](candidates/suite/results/baselines.jsonl), and [speedups.py](candidates/suite/speedups.py) makes these tables from them.
+[final.jsonl](candidates/suite/results/final.jsonl), and [speedups.py](candidates/suite/speedups.py) makes these tables from them.
 
 ## Try it
 

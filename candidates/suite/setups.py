@@ -14,12 +14,15 @@ FLAGS = '-Zinterface-hash -Zstable-impl-numbers -Zparallel-metadata -Zearly-coll
 # Macros of crates that the four projects use and that read nothing but their input and the environment (their sources were searched for files, clocks, commands and state).
 # Not: xflags_macros (writes files), const_random_macro (random), jiff_static and zerocopy_derive (files), rustversion (made by a build script). -Zcache-proc-macros is wrong (H-04396444).
 PURE = 'tracing_attributes,salsa_macros,macros,serde_derive,thiserror_impl,clap_derive,async_trait,tokio_macros,ruff_macros,uv_macros,strum_macros,schemars_derive,rkyv_derive,bytecheck_derive,get_size_derive2,is_macro,displaydoc'
-VARIANTS = {  # what a "+..." after the name adds: flags or variables
+VARIANTS = {  # what a "+..." after the name adds: flags of rustc, variables, or a list of options for Cargo. 'unchecked' is an experiment that no patch here has yet
   'exit': '-Zfast-exit', 'meta': '-Zmetadata-beside-lints', 'macros': f'-Zcache-macros-of={PURE}', 'share': '-Zshare-async-methods', 'clif': '-Zcodegen-backend=cranelift',
-  'complete': '-Zcomplete-units', 'single': '-Zcranelift-single-pass-regalloc', 'noopt': '-Zcranelift-no-opt', 'mir0': '-Zmir-opt-level=0', 'noborrow': '-Zskip-dep-borrowck', 'nochecks': '-Zskip-dep-borrowck -Zskip-dep-checks', 'untrained': f'-Zcodegen-backend={pathlib.Path.home()}/topics/rustbench/untrained/librustc_codegen_cranelift.so',  # candidates/cranelift
+  'complete': '-Zcomplete-units', 'unchecked': '-Zearly-metadata-unchecked', 'single': '-Zcranelift-single-pass-regalloc', 'noopt': '-Zcranelift-no-opt', 'mir0': '-Zmir-opt-level=0', 'noborrow': '-Zskip-dep-borrowck', 'nochecks': '-Zskip-dep-borrowck -Zskip-dep-checks', 'untrained': f'-Zcodegen-backend={pathlib.Path.home()}/topics/rustbench/untrained/librustc_codegen_cranelift.so',  # candidates/cranelift
   'o0': '-Copt-level=0',  # whatever the project says
   'nice': {'RUSTC_WRAPPER': str(B/'cutoff-nice')},  # a script: exec nice -n 5 .../cutoff-ours "$@"
   'mopt': {'CARGO_PROFILE_DEV_BUILD_OVERRIDE_OPT_LEVEL': '1'},
+  'noembed': ['-Zembed-metadata=no'],  # for Cargo
+  'noinc': {'CARGO_INCREMENTAL': '0'},
+  'huge': {'MALLOC_CONF': 'thp:always,metadata_thp:always'},  # bad for full builds on fragmented memory (results/huge-pages.txt)
 }
 # What "+no-..." takes away, to see what each part gives: a flag of rustc, the wrapper, or early metadata.
 WITHOUT = {'no-parallel': ' -Zparallel-metadata', 'no-collection': ' -Zearly-collection', 'no-meta': ' ' + VARIANTS['meta'], 'no-macros': ' ' + VARIANTS['macros'], 'no-exit': ' ' + VARIANTS['exit'], 'no-skip': None, 'no-hs': None}
@@ -36,13 +39,13 @@ class Setups(dict):
         if plus == ['hs']: env['BENCH_CARGO'] = str(CARGO); args = ['-Zheadstart']
         elif plus == ['clif']: env['RUSTFLAGS'] += ' ' + VARIANTS['clif']  # the control: what does Cranelift give without any of our work?
         elif plus:
-            assert plus[0] == 'all' and all(p in VARIANTS or p in WITHOUT or re.fullmatch(r'(units|threads)\d+', p) for p in plus[1:]), key; more = [VARIANTS[p] for p in plus[1:] if p in VARIANTS]; [env.update(m) for m in more if isinstance(m, dict)]; env['RUSTFLAGS'] += ''.join(' ' + f for f in [FLAGS] + [m for m in more if isinstance(m, str)]); env.setdefault('RUSTC_WRAPPER', str(B/('cutoff' if name == 'fork' else 'cutoff-ours'))); env['BENCH_CARGO'] = str(CARGO); args = ['-Zheadstart']
+            assert plus[0] == 'all' and all(p in VARIANTS or p in WITHOUT or re.fullmatch(r'(units|threads)\d+', p) for p in plus[1:]), key; more = [VARIANTS[p] for p in plus[1:] if p in VARIANTS]; [env.update(m) for m in more if isinstance(m, dict)]; env['RUSTFLAGS'] += ''.join(' ' + f for f in [FLAGS] + [m for m in more if isinstance(m, str)]); env.setdefault('RUSTC_WRAPPER', str(B/('cutoff' if name == 'fork' else 'cutoff-ours'))); env['BENCH_CARGO'] = str(CARGO); args = ['-Zheadstart', *(a for m in more if isinstance(m, list) for a in m)]
             for p in plus:  # +units64, +threads4
                 if p.startswith('units'): env['CARGO_PROFILE_DEV_CODEGEN_UNITS'] = p[5:]
                 if p.startswith('threads'): env['RUSTFLAGS'] = env['RUSTFLAGS'].replace(J, J[:-1] + p[7:])
             for p in set(plus) & WITHOUT.keys():
                 if p == 'no-skip': del env['RUSTC_WRAPPER']
-                elif p == 'no-hs': args = []
+                elif p == 'no-hs': args.remove('-Zheadstart')
                 else: assert WITHOUT[p] in env['RUSTFLAGS'], key; env['RUSTFLAGS'] = env['RUSTFLAGS'].replace(WITHOUT[p], '')
         s[key] = env, args; return s[key]
 SETUPS = Setups(SETUPS)

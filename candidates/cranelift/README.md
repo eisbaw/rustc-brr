@@ -49,19 +49,13 @@ takes long for a unit, so there is enough to do for many threads. Cranelift is f
 works with LLVM as well, but uses at most as many threads as the frontend has. LLVM could use all processors before, so it may gain less, or
 lose.
 
-| Crate, alone on 8 processors, Cranelift | Code generation before | after | Share of the whole crate that this saves |
-| --- | ---: | ---: | ---: |
-| `hir_def` | 3.8 s | 2.2 s | 16% |
-| `hir_ty` | 6.8 s | 2.9 s | 21% |
-| `ide_assists` | 2.7 s | 1.3 s | 15% |
+In a build of `hir_ty` and all that it needs, the 2,646 object files in the libraries that differed were the same, byte for byte, with and without
+the change. The libraries differ in metadata, also between two builds without it. The largest memory use rose by at most 5% in the three large
+crates of rust-analyzer that we looked at.
 
-These are single builds on a laptop in use (two for `hir_def` before the change), with a compiler that was built without profile guidance. In a
-fully optimized one, translation is faster, so the gain may be smaller. A fourth crate is left out because the disk was full during its build. The largest memory use of a crate rose by at most 5%. In a
-build of `hir_ty` and all that it needs, the 2,646 object files in the libraries that differed were the same, byte for byte, with and without the
-change. The libraries differ in metadata, also between two builds without it.
-
-On the GX10, with 20 cores and an optimized compiler, whole builds from nothing took this long (medians of 3 to 4 rounds,
-[raw data](../suite/results/complete-units.jsonl)):
+On the GX10, with 20 cores and an optimized compiler, whole builds from nothing took this long (medians of 3 to 4 rounds, [raw
+data](../suite/results/complete-units.jsonl)). They ran with huge pages, unlike the tables in the [main README](../../README.md), so do not
+compare the seconds.
 
 | | LLVM | with `-Zcomplete-units` | Cranelift | with `-Zcomplete-units` |
 | --- | ---: | ---: | ---: | ---: |
@@ -75,21 +69,21 @@ Builds after an edit took about as long as before with Cranelift. With LLVM, the
 
 ## A profile for the backend
 
-rustc is built with profile guidance, but its Cranelift backend is not. With a profile, the backend needed about 17% fewer processor cycles, or
-about 20% fewer with the allocator below. That was the code of rust-analyzer on the laptop, with a profile from the packages that it uses. [bootstrap-pgo.patch](bootstrap-pgo.patch) adds the setting
-`pgo.cranelift` to the build system of rustc, and [train.sh](train.sh) makes a profile from other crates, those of rustc-perf, and builds the backend
-with it. What that one gives is not measured yet.
+rustc is built with profile guidance, but its Cranelift backend is not. With a profile, the backend needed about 17% fewer processor cycles,
+or about 20% fewer with the allocator below. That was the code of rust-analyzer on the laptop, with a profile from the packages that it
+uses. [bootstrap-pgo.patch](bootstrap-pgo.patch) adds the setting `pgo.cranelift` to the build system of rustc, and [train.sh](train.sh)
+makes a profile from other crates, those of rustc-perf, and builds the backend with it. With that one, full builds of all four projects need
+1% to 3% less processor time on the GX10. That is too little to see it in the time.
 
 ## A faster register allocator, and many equal functions
 
-Two experiments with rust-analyzer on the laptop, one build each, with unwinding switched on:
-
-* Cranelift has a second register allocator that works in one pass, and rustc never uses it. It took about 30% off the processor time of the
-  backend and 5.6% off that of the whole build. The program is 16% larger. On the GX10 it made ruff 11% faster from nothing. With complete units (see
-  above) it is only 1 to 4% in the other projects, and nothing in ruff.
-* 80% of all functions that Cranelift compiles are the same as one that it compiled before in this build, apart from the names in them. They
-  hold 59% of the instructions. Most of this happens within one crate (64% of the functions), so a cache in memory would find them. The two
-  ideas do not add up: with the faster allocator, there is less that a cache could save.
+* Cranelift has a second register allocator that works in one pass, and rustc never uses it. On the GX10, it takes 2 to 4% off the processor time
+  of whole builds in all four projects. It made ruff 11% faster from nothing. With complete units (see above), it is only 1 to 4% in the other
+  projects, and nothing in ruff. In a single build of rust-analyzer on the laptop, the backend took about 30% less processor time with it, and the
+  program became 16% larger.
+* 80% of all functions that Cranelift compiles in a full build of rust-analyzer (counted on the laptop) are the same as an earlier one,
+  apart from the names in them. They hold 59% of the instructions. Most of this happens within one crate (64% of the functions), so a cache
+  in memory would find them. The two ideas do not add up: with the faster allocator, there is less that a cache could save.
 
 ## What we want to find out
 
@@ -99,13 +93,13 @@ Each hypothesis was written down with the condition that refutes it before it wa
 | --- | --- | --- |
 | H-077bf376 | Complete units: rust-analyzer from nothing at least 8% faster with Cranelift | **refuted**: 6.5%, but 15% in ruff |
 | H-ebc6d542 | Complete units: rust-analyzer and ruff at least 3% faster with LLVM | supported: 8% and 4%, and 10% in uv |
-| H-25ce1beb | The register allocator that works in one pass: 15% less time in the backend, ruff at least 3% faster | supported: 30% and 11%, but almost nothing on top of complete units |
+| H-25ce1beb | The register allocator that works in one pass: 15% less time in the backend, ruff at least 3% faster | supported: 30% (one build on the laptop) and 11%, but almost nothing on top of complete units |
 | H-de802df8 | Without Cranelift's optimizer: ruff at least 4% faster (ruff asks for `opt-level = 1`) | **refuted**: 2.5% |
-| H-1f5109b3 | Backend built with profile guidance: 12% less time in the backend | 17 to 22% on the laptop with another profile, builds not measured yet |
+| H-1f5109b3 | Backend built with profile guidance: 12% less time in the backend | **refuted**, as ruff did not get faster. The backend may well need 12% less: 17 to 22% fewer cycles on the laptop with another profile, and 1 to 3% less processor time for whole builds on the GX10 |
 | H-9fbeaadf | At least 20% of all compiled functions are the same as an earlier one in the build | supported: 80% |
 | H-55e84b11 | If so, a cache of compiled functions makes rust-analyzer at least 3% faster | open |
 | H-63c83be1 | A faster hash function in the backend: 2% less time there | open |
-| H-812fe1cb | Fewer passes over MIR: ruff and rust-analyzer at least 2% faster | open |
+| H-812fe1cb | Fewer passes over MIR: ruff and rust-analyzer at least 2% faster | probably not: no fewer cycles in one build of rust-analyzer on the laptop, not measured on the GX10 |
 | H-4aa488e3 | Our other changes and Cranelift add up | open |
 
 An earlier one is refuted as well. H-12f866c8 said that Cranelift, with unwinding, makes all four projects of the suite at least 8% faster from

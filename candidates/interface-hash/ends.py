@@ -23,6 +23,9 @@ CASES = {
   'item in an attribute': ('bin', '#[doc = { struct S; "x" }] fn f() {} fn main() {}'),
   'type': ('lib', MODS + 'pub fn a() -> u8 { "a" } pub fn b() { let x = 1; }'),
   'borrow': ('lib', MODS + 'pub fn a() -> &\'static str { let s = String::new(); &s } pub fn b() { let x = 1; }'),
+  'missing item': ('lib', MODS + 'pub trait T { fn f(&self); } impl T for u8 {} pub fn b() { let x = 1; }'),
+  'overlap': ('lib', MODS + 'pub trait T {} impl<X> T for X {} impl T for u8 {} pub fn b() { let x = 1; }'),
+  'ill-formed': ('lib', MODS + 'pub struct R<T: Copy>(T); pub struct Q(pub R<String>); pub fn b() { let x = 1; }'),
   'privacy': ('lib', MODS + 'mod p { pub struct P { f: u8 } } pub fn a(p: p::P) -> u8 { p.f }'),
   'no such library': ('bin', MODS + '#[link(name = "surely_not_there")] unsafe extern "C" { fn missing(); } fn main() { let x = 1; unsafe { missing() } }'),
 }

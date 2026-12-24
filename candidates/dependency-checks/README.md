@@ -31,15 +31,22 @@ That is why both flags are off by default. It makes sense to build once without 
 
 ## Results so far
 
-rust-analyzer from nothing on a laptop, one build each, with a compiler that was not optimized. The program was the same in all three, byte for byte:
+Full builds on a GX10 with 20 cores, with our compiler and Cranelift. Medians of 7 rounds, and of 11 for ruff and uv ([raw data](../suite/results/final.jsonl)):
 
-| Checks of dependencies | Processor cycles |
-| --- | ---: |
-| all | 1160 G |
-| no borrow checker | 1063 G (-8.4%) |
-| none of the above | 1036 G (-10.7%) |
+| Project | Processor time, all checks | with both flags | Time, all checks | with both flags |
+| --- | ---: | ---: | ---: | ---: |
+| ripgrep | 19 s | 17 s (-10%) | 1.8 s | 1.7 s (-5%) |
+| rust-analyzer | 170 s | 158 s (-7%) | 14.9 s | 14.6 s (-2%) |
+| ruff | 242 s | 222 s (-8%) | 16.1 s | 15.1 s (-6%) |
+| uv | 385 s | 359 s (-7%) | 28.7 s | 26.1 s (-9%) |
 
-How much faster whole builds get on 20 cores is not measured yet.
+The processor time is reliable: it hardly varies between rounds. The time does not say much in ruff and uv, where the disk of the machine is slow
+at times. In both, the difference is smaller than the noise.
+
+rust-analyzer hardly waits for the disk. It gets only 2% faster, probably because the last part of its build is a chain of large crates of its own,
+which are checked in full.
+
+In an earlier test with rust-analyzer, the program was the same with and without the flags, byte for byte.
 
 ## Files
 

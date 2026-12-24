@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The benchmark suite: real projects, fixed scenarios, setups that take turns.
 
-    bench.py run PROJECTS SETUPS [-s SCENARIOS] [-n ROUNDS] [-o FILE]     lists are separated by commas
+    bench.py run PROJECTS SETUPS [-s SCENARIOS] [-n ROUNDS] [-o FILE] [--idle]     lists are separated by commas
     bench.py show FILE...
 
 Scenarios: clean   cargo build with nothing built
@@ -16,7 +16,8 @@ Every edit is new, puts a text into the program, and the harness looks for that 
 Everything is in the directory RUSTBENCH (~/topics/rustbench): src/ has the projects, cargo-home/ their dependencies, 1.100.0/ the official toolchain, mold/
 the linker (the program itself: the package mold of nixpkgs is a shell script around it, which takes 20 ms per link), hist/ clones with history for replay.py. setups.py next to this file has the other compilers. tmp/clock is clock.c: cc -O2 clock.c (64-bit Arm).
 Edits start from the original file. So that no scenario also takes back what the one before it did, there is a build in between that does not count.
-The setups take turns, in another order in each round and scenario.
+The setups take turns, in another random order in each round and scenario. The order also depends on the name of FILE, so that rounds added later do not repeat it.
+With --idle, each build waits until the GPU is idle, however long that takes. Without it, the setups of a round are compared in the state that the GPU is in.
 """
 import argparse, collections, json, os, pathlib, random, re, resource, shutil, statistics, subprocess, sys, threading, time
 B = pathlib.Path(os.environ.get('RUSTBENCH', pathlib.Path.home()/'topics/rustbench')); SRC, WORK, TARGETS = B/'src', B/'work', B/'targets'
@@ -115,13 +116,14 @@ class Gpu:
         """Waits until the machine is in the state WANT, or in any clear state; returns the state."""
         end = time.time() + most
         while True:
+            assert s.p.poll() is None, 'nvidia-smi has ended'
             m = s.mean(time.time() - span, time.time()); now = 'between' if m is None else s.state(m, s.latency())
             if now == want or (want is None and now != 'between') or time.time() > end: return now
             time.sleep(.25)
-    def measured(s, tree, scenario, want, times=6):
+    def measured(s, tree, scenario, want, times=6, most=90):
         """Runs until the machine was in the state WANT the whole time, and writes the output of earlier runs to the disk before, not during a run; returns the seconds, the state, the load, the latency after it, and how many runs before did not count."""
         for i in range(times):
-            os.sync(); s.wait(want); w = tree.do(scenario); load = s.mean(*tree.window); load = 50 if load is None else load; slow = s.latency()
+            os.sync(); s.wait(want, most); w = tree.do(scenario); load = s.mean(*tree.window); load = 50 if load is None else load; slow = s.latency()
             if s.state(load, slow) == want: break
         return w, s.state(load, slow), round(load, 1), slow, i
 def show(files):
@@ -142,16 +144,16 @@ def show(files):
             print(line)
     if states['between']: print(f'{states["between"]} measurements left out: the GPU was neither idle nor busy')
 if __name__ == '__main__':
-    a = argparse.ArgumentParser(); a.add_argument('what', choices=['run', 'show']); a.add_argument('names', nargs='+'); a.add_argument('-s', default='clean,check,first,body,lines,iface,top,save'); a.add_argument('-n', type=int, default=3); a.add_argument('-o'); o = a.parse_args()
+    a = argparse.ArgumentParser(); a.add_argument('what', choices=['run', 'show']); a.add_argument('names', nargs='+'); a.add_argument('-s', default='clean,check,first,body,lines,iface,top,save'); a.add_argument('-n', type=int, default=3); a.add_argument('-o'); a.add_argument('--idle', action='store_true', help='wait until the GPU is idle, however long that takes'); o = a.parse_args()
     if o.what == 'show': show(o.names); sys.exit()
     P, S = o.names[0].split(','), o.names[1].split(','); out = pathlib.Path(o.o or B/'results'/time.strftime('%m%d-%H%M%S.jsonl')); out.parent.mkdir(exist_ok=True); trees = {(p, s): Tree(p, s) for p in P for s in S}; forget(TARGETS, *{t.inputs()[0] for t in trees.values()})
-    gpu = Gpu()
+    gpu = Gpu(); most = float('inf') if o.idle else 90
     for i in range(o.n):
         for p in P:
             for c in o.s.split(','):
-                want = gpu.wait(most=5400)  # all setups are compared in the same state
-                for s in random.Random(f'{i} {p} {c}').sample(S, len(S)):
-                    w, state, load, slow, again = gpu.measured(trees[p, s], c, want, 1 if c == 'first' else 6)  # the first edit after a clean build also saves state for later ones, so it cannot be repeated
+                want = gpu.wait('idle', most) if o.idle else gpu.wait(most=5400)  # all setups are compared in the same state
+                for s in random.Random(f'{out.name} {i} {p} {c}').sample(S, len(S)):
+                    w, state, load, slow, again = gpu.measured(trees[p, s], c, want, 1 if c == 'first' else 6, most)  # the first edit after a clean build also saves state for later ones, so it cannot be repeated
                     open(out, 'a').write(json.dumps({'project': p, 'scenario': c, 'setup': s, 'round': i, 'seconds': round(w, 4), 'cpu': round(trees[p, s].cpu, 2), 'stalls': trees[p, s].stalls, 'load': os.getloadavg()[0], 'state': state if state == want else 'between', 'gpu': load, 'latency': slow, 'repeated': again, 'at': time.strftime('%F %T')}) + '\n'); print(f'{p} {c} {s}: {w:.2f} s, GPU {state} ({load} %, {slow} ns)' + (f', {again} runs before' if again else ''), flush=True); trees[p, s].leave()
     for t in trees.values(): t.restore()
     gpu.p.kill()

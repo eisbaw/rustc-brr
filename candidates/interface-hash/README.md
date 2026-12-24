@@ -129,8 +129,11 @@ file of the macro has changed.
 
 ## Results
 
-The comparison with the official compiler over several rounds is still running. Single measurements are in the Hyp records
-(`hyp list`, tag `incremental`).
+The [main README](../../README.md#results-so-far) compares this with the official compiler. What it calls "Ours" has more than the
+flags above: the patch and `-Zcomplete-units` from [candidates/cranelift](../cranelift/README.md), Cargo with
+[candidates/critical-path](../critical-path/README.md) and `-Zcritical-path`, `-Zcache-macros-of`, the mold linker, and line
+tables as the only debug information. [setups.py](../suite/setups.py) has the exact settings. Measurements of single parts are in
+the Hyp records (`hyp list`, tag `incremental`).
 
 ## Limits
 
