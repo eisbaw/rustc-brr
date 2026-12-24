@@ -8,22 +8,7 @@ This is research code. It is not a toolchain to use for daily work.
 
 ## What we have done
 
-### On the GPU
-
-The first idea was to run parts of the compiler on an NVIDIA GPU. The machine is a GX10, which has a GPU and
-20 Arm cores. Several stages work there for restricted input, such as type inference for selected
-functions, trait checks, optimization and machine code generation. The CPU still does the rest, such as
-macro expansion, metadata and the other crates.
-
-It did not pay off. To find out what the GPU itself contributes, we ran the same algorithm on the CPU as well. In most
-of these comparisons the CPU was as fast or faster, and most of what looked like a gain from the GPU came from the changed
-algorithm. The exceptions are small or narrow: isolated steps, or generated and very restricted programs, with the GPU
-service already running. Where these experiments also counted the start of the GPU, the CPU won. We found no
-robust gain for a complete build of real packages.
-
-### On the CPU
-
-The current work changes rustc and what is around it:
+The work changes rustc and what is around it. It runs on the processor, on Linux:
 
 * [candidates/interface-hash](candidates/interface-hash/README.md) is a patch for rustc and a wrapper around it. Cargo
   compiles every crate above an edited library again. The wrapper compiles a library again only if something that it used
@@ -59,7 +44,7 @@ several rounds is still running.**
 
 The raw data are in [the records](hyp/data/D-88ab6adb-7357-4358-b6ae-d6f460410a3e.md).
 
-Times are in seconds on the GX10. "Official" is Rust 1.100.0 with default settings. "Tuned" is the same compiler with
+Times are in seconds, on a small workstation with 20 Arm cores (a GX10). "Official" is Rust 1.100.0 with default settings. "Tuned" is the same compiler with
 the mold linker, huge pages, 8 frontend threads and only line tables as debug information. "Ours" is our compiler with the
 same settings as "tuned". The edit is in the body of a function in a library.
 
@@ -107,5 +92,18 @@ The main limits:
 The [Nix](https://nixos.org) shell in `shell.nix` provides the tools. `nix-shell --run "just e2e"` compiles and runs a small program
 to check the environment. It does not test the experiments.
 
+## Earlier work: the compiler on a GPU
+
+The project began with another idea: to run parts of the compiler on an NVIDIA GPU. Several stages work there for restricted input, such as type inference for selected
+functions, trait checks, optimization and machine code generation. The CPU still does the rest, such as
+macro expansion, metadata and the other crates.
+
+It did not pay off. To find out what the GPU itself contributes, we ran the same algorithm on the CPU as well. In most
+of these comparisons the CPU was as fast or faster, and most of what looked like a gain from the GPU came from the changed
+algorithm. The exceptions are small or narrow: isolated steps, or generated and very restricted programs, with the GPU
+service already running. Where these experiments also counted the start of the GPU, the CPU won. We found no
+robust gain for a complete build of real packages.
+
+Results and instructions are in [docs/gpu-experiments.md](docs/gpu-experiments.md).
 Clone without `--recursive`. The submodule of the GPU work points to a commit that is not on GitHub, only in a bundle in this
 repository. [docs/gpu-experiments.md](docs/gpu-experiments.md#start-here) says how to restore it.

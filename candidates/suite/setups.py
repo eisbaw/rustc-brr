@@ -27,12 +27,13 @@ def home(name):
     """A home directory of its own for Cargo, as that is where the times are, with the same packages."""
     h = B/f'cargo-home-{name}'; h.mkdir(exist_ok=True); [(h/f.name).symlink_to(f) for f in (B/'cargo-home').iterdir() if f.name in ('registry', 'git', 'config.toml') and not (h/f.name).exists()]; return h
 class Setups(dict):
-    """The four of bench.py, NAME, NAME+hs, and NAME+all[+VARIANT...][+no-PART], the last two also with +path or +unknown at the end"""
+    """The four of bench.py, NAME, NAME+hs, NAME+clif, and NAME+all[+VARIANT...][+no-PART], the last two also with +path or +unknown at the end"""
     def __missing__(s, key):
         for more in ('+path', '+unknown'):  # Cargo starts the units of the longest path first, with times of earlier builds, or always as if it had never built anything
             if key.endswith(more): env, args = s[key.removesuffix(more)]; s[key] = {**env, 'CARGO_HOME': str(home(more[1:])), **({'BENCH_FORGET': '1'} if more == '+unknown' else {})}, [*args, '-Zcritical-path']; return s[key]
         name, *plus = key.split('+'); env = {**s['tuned'][0], 'RUSTC': str(COMPILERS[name])}; args = []
         if plus == ['hs']: env['BENCH_CARGO'] = str(CARGO); args = ['-Zheadstart']
+        elif plus == ['clif']: env['RUSTFLAGS'] += ' ' + VARIANTS['clif']  # the control: what does Cranelift give without any of our work?
         elif plus:
             assert plus[0] == 'all' and all(p in VARIANTS or p in WITHOUT or re.fullmatch(r'(units|threads)\d+', p) for p in plus[1:]), key; more = [VARIANTS[p] for p in plus[1:] if p in VARIANTS]; [env.update(m) for m in more if isinstance(m, dict)]; env['RUSTFLAGS'] += ''.join(' ' + f for f in [FLAGS] + [m for m in more if isinstance(m, str)]); env.setdefault('RUSTC_WRAPPER', str(B/('cutoff' if name == 'fork' else 'cutoff-ours'))); env['BENCH_CARGO'] = str(CARGO); args = ['-Zheadstart']
             for p in plus:  # +units64, +threads4
