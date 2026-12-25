@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The table of the README: how many times as fast as the official compiler? speedups.py FILE... (from bench.py run; if a later file has a scenario of a project, it replaces all setups there)"""
 import collections, json, statistics, sys
-SETUPS = {'stock-clif': 'Official + Cranelift', 'tuned': 'Tuned', 'base+clif': 'Tuned + Cranelift', 'ours+all+best+complete+path': 'Ours', 'ours+all+best+complete+single+clif+path': 'Ours + Cranelift'}
+SETUPS = {'stock-clif': 'Official + Cranelift', 'tuned': 'Tuned', 'base+clif': 'Tuned + Cranelift', 'ours+all+best+complete+path': 'Ours', 'ours+all+best+complete+single+clif+path': 'Ours + Cranelift (single-pass)'}  # we no longer use +single
 SCENARIOS = {'clean': 'Full build from nothing', 'body': 'Edit inside a function of a library', 'iface': 'Change of the interface of a library'}
 times = {}
 for f in sys.argv[1:]:

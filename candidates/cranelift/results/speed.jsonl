@@ -1,0 +1,99 @@
+{"project": "ripgrep", "task": "count", "setup": "v-slots+all+best+complete+path", "round": 0, "exit": 0, "seconds": 0.5821, "cpu": 0.581}
+{"project": "ripgrep", "task": "regex", "setup": "v-slots+all+best+complete+path", "round": 0, "exit": 0, "seconds": 0.1522, "cpu": 0.1518}
+{"project": "ripgrep", "task": "ignore case", "setup": "v-slots+all+best+complete+path", "round": 0, "exit": 0, "seconds": 1.4365, "cpu": 1.4184}
+{"project": "ripgrep", "task": "json", "setup": "v-slots+all+best+complete+path", "round": 0, "exit": 0, "seconds": 0.0102, "cpu": 0.0081}
+{"project": "ripgrep", "task": "multiline", "setup": "v-slots+all+best+complete+path", "round": 0, "exit": 0, "seconds": 0.1521, "cpu": 0.1518}
+{"project": "ripgrep", "task": "utf-16", "setup": "v-slots+all+best+complete+path", "round": 0, "exit": 1, "seconds": 0.0033, "cpu": 0.0031}
+{"project": "ripgrep", "task": "count", "setup": "v-slots+all+best+complete+single+clif+path", "round": 0, "exit": 0, "seconds": 1.8279, "cpu": 1.827}
+{"project": "ripgrep", "task": "regex", "setup": "v-slots+all+best+complete+single+clif+path", "round": 0, "exit": 0, "seconds": 0.4606, "cpu": 0.4601}
+{"project": "ripgrep", "task": "ignore case", "setup": "v-slots+all+best+complete+single+clif+path", "round": 0, "exit": 0, "seconds": 5.0087, "cpu": 4.9896}
+{"project": "ripgrep", "task": "json", "setup": "v-slots+all+best+complete+single+clif+path", "round": 0, "exit": 0, "seconds": 0.0369, "cpu": 0.031}
+{"project": "ripgrep", "task": "multiline", "setup": "v-slots+all+best+complete+single+clif+path", "round": 0, "exit": 0, "seconds": 0.4757, "cpu": 0.4753}
+{"project": "ripgrep", "task": "utf-16", "setup": "v-slots+all+best+complete+single+clif+path", "round": 0, "exit": 1, "seconds": 0.0043, "cpu": 0.0042}
+{"project": "ripgrep", "task": "count", "setup": "v-slots+all+best+complete+clif+path", "round": 0, "exit": 0, "seconds": 1.0501, "cpu": 1.0492}
+{"project": "ripgrep", "task": "regex", "setup": "v-slots+all+best+complete+clif+path", "round": 0, "exit": 0, "seconds": 0.2183, "cpu": 0.2179}
+{"project": "ripgrep", "task": "ignore case", "setup": "v-slots+all+best+complete+clif+path", "round": 0, "exit": 0, "seconds": 2.6076, "cpu": 2.5882}
+{"project": "ripgrep", "task": "json", "setup": "v-slots+all+best+complete+clif+path", "round": 0, "exit": 0, "seconds": 0.0179, "cpu": 0.0107}
+{"project": "ripgrep", "task": "multiline", "setup": "v-slots+all+best+complete+clif+path", "round": 0, "exit": 0, "seconds": 0.2524, "cpu": 0.2521}
+{"project": "ripgrep", "task": "utf-16", "setup": "v-slots+all+best+complete+clif+path", "round": 0, "exit": 1, "seconds": 0.0047, "cpu": 0.0045}
+{"project": "rust-analyzer", "task": "parse", "setup": "v-slots+all+best+complete+path", "round": 0, "exit": 0, "seconds": 0.0745, "cpu": 0.0715}
+{"project": "rust-analyzer", "task": "symbols", "setup": "v-slots+all+best+complete+path", "round": 0, "exit": 0, "seconds": 0.0407, "cpu": 0.0402}
+{"project": "rust-analyzer", "task": "highlight", "setup": "v-slots+all+best+complete+path", "round": 0, "exit": 0, "seconds": 0.3407, "cpu": 0.3404}
+{"project": "rust-analyzer", "task": "analysis", "setup": "v-slots+all+best+complete+path", "round": 0, "exit": 0, "seconds": 119.8825, "cpu": 121.2131}
+{"project": "rust-analyzer", "task": "diagnostics", "setup": "v-slots+all+best+complete+path", "round": 0, "exit": 101, "seconds": 44.0556, "cpu": 44.8186}
+{"project": "rust-analyzer", "task": "parse", "setup": "v-slots+all+best+complete+single+clif+path", "round": 0, "exit": 0, "seconds": 0.1269, "cpu": 0.1245}
+{"project": "rust-analyzer", "task": "symbols", "setup": "v-slots+all+best+complete+single+clif+path", "round": 0, "exit": 0, "seconds": 0.1343, "cpu": 0.133}
+{"project": "rust-analyzer", "task": "highlight", "setup": "v-slots+all+best+complete+single+clif+path", "round": 0, "exit": 0, "seconds": 0.8816, "cpu": 0.8809}
+{"project": "rust-analyzer", "task": "analysis", "setup": "v-slots+all+best+complete+single+clif+path", "round": 0, "exit": 0, "seconds": 347.3057, "cpu": 350.4217}
+{"project": "rust-analyzer", "task": "diagnostics", "setup": "v-slots+all+best+complete+single+clif+path", "round": 0, "exit": 101, "seconds": 129.632, "cpu": 130.8851}
+{"project": "rust-analyzer", "task": "parse", "setup": "v-slots+all+best+complete+clif+path", "round": 0, "exit": 0, "seconds": 0.0877, "cpu": 0.0856}
+{"project": "rust-analyzer", "task": "symbols", "setup": "v-slots+all+best+complete+clif+path", "round": 0, "exit": 0, "seconds": 0.0722, "cpu": 0.0709}
+{"project": "rust-analyzer", "task": "highlight", "setup": "v-slots+all+best+complete+clif+path", "round": 0, "exit": 0, "seconds": 0.5188, "cpu": 0.5194}
+{"project": "rust-analyzer", "task": "analysis", "setup": "v-slots+all+best+complete+clif+path", "round": 0, "exit": 0, "seconds": 181.703, "cpu": 183.7827}
+{"project": "rust-analyzer", "task": "diagnostics", "setup": "v-slots+all+best+complete+clif+path", "round": 0, "exit": 101, "seconds": 69.2216, "cpu": 70.131}
+{"project": "ripgrep", "task": "count", "setup": "v-slots+all+best+complete+path", "round": 1, "exit": 0, "seconds": 0.5613, "cpu": 0.5607}
+{"project": "ripgrep", "task": "regex", "setup": "v-slots+all+best+complete+path", "round": 1, "exit": 0, "seconds": 0.1532, "cpu": 0.1528}
+{"project": "ripgrep", "task": "ignore case", "setup": "v-slots+all+best+complete+path", "round": 1, "exit": 0, "seconds": 1.4426, "cpu": 1.4241}
+{"project": "ripgrep", "task": "json", "setup": "v-slots+all+best+complete+path", "round": 1, "exit": 0, "seconds": 0.0125, "cpu": 0.0078}
+{"project": "ripgrep", "task": "multiline", "setup": "v-slots+all+best+complete+path", "round": 1, "exit": 0, "seconds": 0.1525, "cpu": 0.1522}
+{"project": "ripgrep", "task": "utf-16", "setup": "v-slots+all+best+complete+path", "round": 1, "exit": 1, "seconds": 0.0043, "cpu": 0.0042}
+{"project": "ripgrep", "task": "count", "setup": "v-slots+all+best+complete+clif+path", "round": 1, "exit": 0, "seconds": 1.0698, "cpu": 1.0691}
+{"project": "ripgrep", "task": "regex", "setup": "v-slots+all+best+complete+clif+path", "round": 1, "exit": 0, "seconds": 0.2049, "cpu": 0.2044}
+{"project": "ripgrep", "task": "ignore case", "setup": "v-slots+all+best+complete+clif+path", "round": 1, "exit": 0, "seconds": 2.6267, "cpu": 2.6074}
+{"project": "ripgrep", "task": "json", "setup": "v-slots+all+best+complete+clif+path", "round": 1, "exit": 0, "seconds": 0.0161, "cpu": 0.0107}
+{"project": "ripgrep", "task": "multiline", "setup": "v-slots+all+best+complete+clif+path", "round": 1, "exit": 0, "seconds": 0.2552, "cpu": 0.255}
+{"project": "ripgrep", "task": "utf-16", "setup": "v-slots+all+best+complete+clif+path", "round": 1, "exit": 1, "seconds": 0.0037, "cpu": 0.0036}
+{"project": "ripgrep", "task": "count", "setup": "v-slots+all+best+complete+single+clif+path", "round": 1, "exit": 0, "seconds": 1.8332, "cpu": 1.8325}
+{"project": "ripgrep", "task": "regex", "setup": "v-slots+all+best+complete+single+clif+path", "round": 1, "exit": 0, "seconds": 0.4572, "cpu": 0.4568}
+{"project": "ripgrep", "task": "ignore case", "setup": "v-slots+all+best+complete+single+clif+path", "round": 1, "exit": 0, "seconds": 4.9937, "cpu": 4.9753}
+{"project": "ripgrep", "task": "json", "setup": "v-slots+all+best+complete+single+clif+path", "round": 1, "exit": 0, "seconds": 0.0247, "cpu": 0.0181}
+{"project": "ripgrep", "task": "multiline", "setup": "v-slots+all+best+complete+single+clif+path", "round": 1, "exit": 0, "seconds": 0.4948, "cpu": 0.4943}
+{"project": "ripgrep", "task": "utf-16", "setup": "v-slots+all+best+complete+single+clif+path", "round": 1, "exit": 1, "seconds": 0.0041, "cpu": 0.0039}
+{"project": "rust-analyzer", "task": "parse", "setup": "v-slots+all+best+complete+path", "round": 1, "exit": 0, "seconds": 0.0494, "cpu": 0.0461}
+{"project": "rust-analyzer", "task": "symbols", "setup": "v-slots+all+best+complete+path", "round": 1, "exit": 0, "seconds": 0.0405, "cpu": 0.0401}
+{"project": "rust-analyzer", "task": "highlight", "setup": "v-slots+all+best+complete+path", "round": 1, "exit": 0, "seconds": 0.3654, "cpu": 0.3656}
+{"project": "rust-analyzer", "task": "analysis", "setup": "v-slots+all+best+complete+path", "round": 1, "exit": 0, "seconds": 117.9458, "cpu": 119.3757}
+{"project": "rust-analyzer", "task": "diagnostics", "setup": "v-slots+all+best+complete+path", "round": 1, "exit": 101, "seconds": 46.8154, "cpu": 47.6377}
+{"project": "rust-analyzer", "task": "parse", "setup": "v-slots+all+best+complete+clif+path", "round": 1, "exit": 0, "seconds": 0.087, "cpu": 0.0851}
+{"project": "rust-analyzer", "task": "symbols", "setup": "v-slots+all+best+complete+clif+path", "round": 1, "exit": 0, "seconds": 0.0708, "cpu": 0.0699}
+{"project": "rust-analyzer", "task": "highlight", "setup": "v-slots+all+best+complete+clif+path", "round": 1, "exit": 0, "seconds": 0.4928, "cpu": 0.4893}
+{"project": "rust-analyzer", "task": "analysis", "setup": "v-slots+all+best+complete+clif+path", "round": 1, "exit": 0, "seconds": 185.6651, "cpu": 187.7832}
+{"project": "rust-analyzer", "task": "diagnostics", "setup": "v-slots+all+best+complete+clif+path", "round": 1, "exit": 101, "seconds": 68.335, "cpu": 69.0912}
+{"project": "rust-analyzer", "task": "parse", "setup": "v-slots+all+best+complete+single+clif+path", "round": 1, "exit": 0, "seconds": 0.1385, "cpu": 0.1356}
+{"project": "rust-analyzer", "task": "symbols", "setup": "v-slots+all+best+complete+single+clif+path", "round": 1, "exit": 0, "seconds": 0.1489, "cpu": 0.1477}
+{"project": "rust-analyzer", "task": "highlight", "setup": "v-slots+all+best+complete+single+clif+path", "round": 1, "exit": 0, "seconds": 0.8324, "cpu": 0.8301}
+{"project": "rust-analyzer", "task": "analysis", "setup": "v-slots+all+best+complete+single+clif+path", "round": 1, "exit": 0, "seconds": 347.843, "cpu": 350.6599}
+{"project": "rust-analyzer", "task": "diagnostics", "setup": "v-slots+all+best+complete+single+clif+path", "round": 1, "exit": 101, "seconds": 125.1018, "cpu": 126.2675}
+{"project": "ripgrep", "task": "count", "setup": "v-slots+all+best+complete+path", "round": 2, "exit": 0, "seconds": 0.5647, "cpu": 0.5635}
+{"project": "ripgrep", "task": "regex", "setup": "v-slots+all+best+complete+path", "round": 2, "exit": 0, "seconds": 0.1518, "cpu": 0.1514}
+{"project": "ripgrep", "task": "ignore case", "setup": "v-slots+all+best+complete+path", "round": 2, "exit": 0, "seconds": 1.4681, "cpu": 1.4431}
+{"project": "ripgrep", "task": "json", "setup": "v-slots+all+best+complete+path", "round": 2, "exit": 0, "seconds": 0.0124, "cpu": 0.0081}
+{"project": "ripgrep", "task": "multiline", "setup": "v-slots+all+best+complete+path", "round": 2, "exit": 0, "seconds": 0.1756, "cpu": 0.1751}
+{"project": "ripgrep", "task": "utf-16", "setup": "v-slots+all+best+complete+path", "round": 2, "exit": 1, "seconds": 0.0032, "cpu": 0.003}
+{"project": "ripgrep", "task": "count", "setup": "v-slots+all+best+complete+single+clif+path", "round": 2, "exit": 0, "seconds": 1.8087, "cpu": 1.8079}
+{"project": "ripgrep", "task": "regex", "setup": "v-slots+all+best+complete+single+clif+path", "round": 2, "exit": 0, "seconds": 0.4509, "cpu": 0.4505}
+{"project": "ripgrep", "task": "ignore case", "setup": "v-slots+all+best+complete+single+clif+path", "round": 2, "exit": 0, "seconds": 5.0003, "cpu": 4.9831}
+{"project": "ripgrep", "task": "json", "setup": "v-slots+all+best+complete+single+clif+path", "round": 2, "exit": 0, "seconds": 0.0242, "cpu": 0.0179}
+{"project": "ripgrep", "task": "multiline", "setup": "v-slots+all+best+complete+single+clif+path", "round": 2, "exit": 0, "seconds": 0.4807, "cpu": 0.4804}
+{"project": "ripgrep", "task": "utf-16", "setup": "v-slots+all+best+complete+single+clif+path", "round": 2, "exit": 1, "seconds": 0.0039, "cpu": 0.0038}
+{"project": "ripgrep", "task": "count", "setup": "v-slots+all+best+complete+clif+path", "round": 2, "exit": 0, "seconds": 1.0376, "cpu": 1.0371}
+{"project": "ripgrep", "task": "regex", "setup": "v-slots+all+best+complete+clif+path", "round": 2, "exit": 0, "seconds": 0.2063, "cpu": 0.2059}
+{"project": "ripgrep", "task": "ignore case", "setup": "v-slots+all+best+complete+clif+path", "round": 2, "exit": 0, "seconds": 2.6187, "cpu": 2.5971}
+{"project": "ripgrep", "task": "json", "setup": "v-slots+all+best+complete+clif+path", "round": 2, "exit": 0, "seconds": 0.0219, "cpu": 0.0175}
+{"project": "ripgrep", "task": "multiline", "setup": "v-slots+all+best+complete+clif+path", "round": 2, "exit": 0, "seconds": 0.2687, "cpu": 0.2683}
+{"project": "ripgrep", "task": "utf-16", "setup": "v-slots+all+best+complete+clif+path", "round": 2, "exit": 1, "seconds": 0.0049, "cpu": 0.0047}
+{"project": "rust-analyzer", "task": "parse", "setup": "v-slots+all+best+complete+clif+path", "round": 2, "exit": 0, "seconds": 0.0952, "cpu": 0.0909}
+{"project": "rust-analyzer", "task": "symbols", "setup": "v-slots+all+best+complete+clif+path", "round": 2, "exit": 0, "seconds": 0.0725, "cpu": 0.071}
+{"project": "rust-analyzer", "task": "highlight", "setup": "v-slots+all+best+complete+clif+path", "round": 2, "exit": 0, "seconds": 0.5047, "cpu": 0.5055}
+{"project": "rust-analyzer", "task": "analysis", "setup": "v-slots+all+best+complete+clif+path", "round": 2, "exit": 0, "seconds": 181.6657, "cpu": 183.755}
+{"project": "rust-analyzer", "task": "diagnostics", "setup": "v-slots+all+best+complete+clif+path", "round": 2, "exit": 101, "seconds": 69.2404, "cpu": 70.2013}
+{"project": "rust-analyzer", "task": "parse", "setup": "v-slots+all+best+complete+single+clif+path", "round": 2, "exit": 0, "seconds": 0.1243, "cpu": 0.1215}
+{"project": "rust-analyzer", "task": "symbols", "setup": "v-slots+all+best+complete+single+clif+path", "round": 2, "exit": 0, "seconds": 0.1518, "cpu": 0.1509}
+{"project": "rust-analyzer", "task": "highlight", "setup": "v-slots+all+best+complete+single+clif+path", "round": 2, "exit": 0, "seconds": 0.876, "cpu": 0.8765}
+{"project": "rust-analyzer", "task": "analysis", "setup": "v-slots+all+best+complete+single+clif+path", "round": 2, "exit": 0, "seconds": 341.108, "cpu": 344.1264}
+{"project": "rust-analyzer", "task": "diagnostics", "setup": "v-slots+all+best+complete+single+clif+path", "round": 2, "exit": 101, "seconds": 129.4811, "cpu": 130.7133}
+{"project": "rust-analyzer", "task": "parse", "setup": "v-slots+all+best+complete+path", "round": 2, "exit": 0, "seconds": 0.0491, "cpu": 0.0477}
+{"project": "rust-analyzer", "task": "symbols", "setup": "v-slots+all+best+complete+path", "round": 2, "exit": 0, "seconds": 0.0633, "cpu": 0.063}
+{"project": "rust-analyzer", "task": "highlight", "setup": "v-slots+all+best+complete+path", "round": 2, "exit": 0, "seconds": 0.368, "cpu": 0.3682}
+{"project": "rust-analyzer", "task": "analysis", "setup": "v-slots+all+best+complete+path", "round": 2, "exit": 0, "seconds": 121.0118, "cpu": 122.5133}
+{"project": "rust-analyzer", "task": "diagnostics", "setup": "v-slots+all+best+complete+path", "round": 2, "exit": 101, "seconds": 46.7568, "cpu": 47.4745}

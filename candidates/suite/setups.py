@@ -16,7 +16,8 @@ FLAGS = '-Zinterface-hash -Zstable-impl-numbers -Zparallel-metadata -Zearly-coll
 PURE = 'tracing_attributes,salsa_macros,macros,serde_derive,thiserror_impl,clap_derive,async_trait,tokio_macros,ruff_macros,uv_macros,strum_macros,schemars_derive,rkyv_derive,bytecheck_derive,get_size_derive2,is_macro,displaydoc'
 VARIANTS = {  # what a "+..." after the name adds: flags of rustc, variables, or a list of options for Cargo. 'unchecked' is an experiment that no patch here has yet
   'exit': '-Zfast-exit', 'meta': '-Zmetadata-beside-lints', 'macros': f'-Zcache-macros-of={PURE}', 'share': '-Zshare-async-methods', 'clif': '-Zcodegen-backend=cranelift',
-  'complete': '-Zcomplete-units', 'unchecked': '-Zearly-metadata-unchecked', 'single': '-Zcranelift-single-pass-regalloc', 'noopt': '-Zcranelift-no-opt', 'mir0': '-Zmir-opt-level=0', 'noborrow': '-Zskip-dep-borrowck', 'nochecks': '-Zskip-dep-borrowck -Zskip-dep-checks', 'untrained': f'-Zcodegen-backend={pathlib.Path.home()}/topics/rustbench/untrained/librustc_codegen_cranelift.so',  # candidates/cranelift
+  'complete': '-Zcomplete-units', 'unchecked': '-Zearly-metadata-unchecked', 'single': '-Zcranelift-single-pass-regalloc',  # not in "ours + Cranelift" any more: slow programs that need more stack
+  'noopt': '-Zcranelift-no-opt', 'mir0': '-Zmir-opt-level=0', 'noborrow': '-Zskip-dep-borrowck', 'nochecks': '-Zskip-dep-borrowck -Zskip-dep-checks', 'untrained': f'-Zcodegen-backend={pathlib.Path.home()}/topics/rustbench/untrained/librustc_codegen_cranelift.so',  # candidates/cranelift
   'o0': '-Copt-level=0',  # whatever the project says
   'nice': {'RUSTC_WRAPPER': str(B/'cutoff-nice')},  # a script: exec nice -n 5 .../cutoff-ours "$@"
   'mopt': {'CARGO_PROFILE_DEV_BUILD_OVERRIDE_OPT_LEVEL': '1'},

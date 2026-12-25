@@ -28,7 +28,7 @@ The work changes rustc and what is around it. It runs on the processor, on Linux
 ## How we measure
 
 * **Hypotheses first.** Each idea is written down in [hyp](hyp) as plain Markdown, with a condition that would refute it, before
-  it is measured. Evidence and judgments are linked to it. At the time of writing, 170 hypotheses are supported, 97 falsified
+  it is measured. Evidence and judgments are linked to it. At the time of writing, 169 hypotheses are supported, 99 falsified
   and 46 not tested yet. Another 5 are weakened and 4 inconclusive. "Supported" often only means that something is possible,
   not that it makes a build faster.
 * **Real projects.** The [suite](candidates/suite) uses ripgrep, rust-analyzer, ruff and uv.
@@ -41,15 +41,21 @@ The work changes rustc and what is around it. It runs on the processor, on Linux
 * **The same results.** After an edit, programs, messages and metadata have to match a build from nothing. For rust-analyzer, ruff and
   uv the machine code was compared after each of eight real commits. The one known difference is which library holds
   the copy of a few shared generic functions in uv. The code of these copies is the same. All this compares builds of one setup with
-  each other. It does not show that programs from different setups behave the same: those of "ours + Cranelift" need more stack.
+  each other. It does not show that programs from different setups behave the same: with the single-pass allocator of
+  Cranelift, they need more stack.
 
 ## Results so far
 
 How many times as fast as the official compiler? 2x is half the time, and below 1x is slower. The best value of each row is bold.
 
-**"Ours + Cranelift" has a known problem:** the programs that it builds need more stack, and with deep recursion they can overflow it. That
-happened with rust-analyzer. All numbers of "ours + Cranelift" were measured with the setting that causes this. The
-[main limits](#try-it) say how to avoid it.
+**Which of our setups to use:** to edit, build and try something out, "ours + Cranelift", with Cranelift's default register allocator. If your
+tests or programs run for long, "ours" with LLVM. Dev builds of ripgrep and rust-analyzer made with Cranelift took 1.4 to 1.9 times as long for the
+same work as those made with LLVM (medians of 3 rounds).
+
+**The last column is from before a change.** It was measured with another register allocator of Cranelift, the single-pass allocator. We have given
+that up, because it makes programs even slower, and a rust-analyzer built with it crashed: see the [main limits](#try-it). In a later series of 6
+rounds, full builds of ripgrep and rust-analyzer took 2% longer with the default allocator, and builds after an edit inside a function did not take
+longer. ruff and uv are being measured.
 
 Medians of 3 rounds, with more for full builds: 7 for ruff and uv, and with ours + Cranelift 7 for ripgrep and rust-analyzer and 11 for ruff and
 uv. We added rounds because the first three varied a lot in ruff and uv. The last four of ours + Cranelift are from a separate series, right after
@@ -65,7 +71,7 @@ for full builds of uv are the least certain ones. After an edit, the rounds most
 
 No build folder exists. Everything is compiled, dependencies included.
 
-| Project | Official + Cranelift | Tuned | Tuned + Cranelift | Ours | Ours + Cranelift |
+| Project | Official + Cranelift | Tuned | Tuned + Cranelift | Ours | Ours + Cranelift (single-pass) |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | ripgrep | 1.15x | 1.58x | 1.67x | 2.2x | **2.4x** |
 | rust-analyzer | 0.99x | 1.72x | 1.69x | 2.5x | **2.7x** |
@@ -76,7 +82,7 @@ No build folder exists. Everything is compiled, dependencies included.
 
 The usual step while developing: change a line in a library that many crates use, then build the program again.
 
-| Project | Official + Cranelift | Tuned | Tuned + Cranelift | Ours | Ours + Cranelift |
+| Project | Official + Cranelift | Tuned | Tuned + Cranelift | Ours | Ours + Cranelift (single-pass) |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | ripgrep | 1.32x | 2.2x | 2.3x | 2.3x | **2.4x** |
 | rust-analyzer | 1.16x | 1.90x | 1.85x | 5.0x | **5.3x** |
@@ -87,7 +93,7 @@ The usual step while developing: change a line in a library that many crates use
 
 The library gets a new public function, and uses it. Without our wrapper, Cargo compiles all crates above it again.
 
-| Project | Official + Cranelift | Tuned | Tuned + Cranelift | Ours | Ours + Cranelift |
+| Project | Official + Cranelift | Tuned | Tuned + Cranelift | Ours | Ours + Cranelift (single-pass) |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | ripgrep | 1.36x | 2.1x | 2.2x | 2.3x | **2.5x** |
 | rust-analyzer | 1.12x | 1.89x | 1.83x | 4.9x | **5.3x** |
@@ -104,14 +110,14 @@ The library gets a new public function, and uses it. Without our wrapper, Cargo 
 * **+ Cranelift**: with Cranelift, also not our work, instead of LLVM. The stable release has no Cranelift, so the first two columns with it use
   the official build of a newer commit. In an earlier and less careful series, that commit was 2% to 9% slower in full builds with LLVM, so
   its Cranelift may be a little better than it looks here. On the other hand, it cannot unwind: a panic always ends the program, even inside
-  `catch_unwind`. In ours, panics work as usual, which costs time. Ours also uses a faster register allocator, which is the cause of the
-  problem with the stack; the first two columns with Cranelift do not.
+  `catch_unwind`. In ours, panics work as usual, which costs time. In these numbers, ours also has the single-pass register allocator; the first
+  two columns with Cranelift do not.
 
 What we see in them:
 
-* For full builds, our setup with Cranelift is the fastest in all four projects, at 1.4x to 2.7x. The settings and Cranelift alone, without any of
-  our work, already give 1.3x to 1.7x. On top of that, our setup, which includes Headstart, is 1.6x as fast in rust-analyzer, 1.5x in ripgrep,
-  1.3x in ruff and 1.1x in uv. This series does not show how much of that is Headstart.
+* For full builds, our setup with Cranelift, still with the single-pass allocator, was the fastest in all four projects, at 1.4x to 2.7x. The
+  settings and Cranelift alone, without any of our work, already give 1.3x to 1.7x. On top of that, our setup, which includes Headstart, is 1.6x
+  as fast in rust-analyzer, 1.5x in ripgrep, 1.3x in ruff and 1.1x in uv. This series does not show how much of that is Headstart.
 * **Full builds are mostly faster because more runs at the same time, not because there is less work.** All this was measured with 20 cores.
   Compared with the official compiler, ours needs 1.1 to 1.3 times the processor time with LLVM, about the same as "tuned", and 0.6 to 1.1 times
   with Cranelift. Cranelift alone saves 11% to 46% of the processor time in the official compiler, but with this many cores, full builds of the
@@ -141,12 +147,11 @@ that it compares are in [setups.py](candidates/suite/setups.py), with paths that
 The main limits:
 
 * It is a research patch for one fixed commit of Headstart and the nightly state of rustc that belongs to it.
-* **Programs built with "ours + Cranelift" need more stack.** Its register allocator gives each value that does not stay in a register its own
-  place on the stack, and never uses a place again. In a small recursive function on x86-64, a call needs 1265 bytes instead of 801 (LLVM:
-  817). A rust-analyzer built this way overflows its stack when it analyses its own crate `syntax`: it was aborted in all 4 runs, with
-  four slightly different builds. With the official build of Cranelift, and with our compiler and LLVM, the analysis ends normally. To avoid
-  this, use LLVM, or leave out `-Zcranelift-single-pass-regalloc` (`+single` in [setups.py](candidates/suite/setups.py)). Generating code
-  then takes longer, see [candidates/cranelift](candidates/cranelift/README.md). A fix is being tested.
+* **Do not switch on `-Zcranelift-single-pass-regalloc`** (`+single` in [setups.py](candidates/suite/setups.py)). It is off unless you ask for it, but the
+  last column of the tables was measured with it. In ripgrep and rust-analyzer, it saves about 2% of the time of a full build. But the programs need
+  more stack: a rust-analyzer built with it overflowed its stack in all 4 runs when it analysed its own crate `syntax`. And they are slow: even
+  with our [patch](candidates/cranelift/README.md) against the overflow, that analysis takes 347 s, instead of 182 s with the default allocator
+  and 120 s with LLVM.
 * The suite was only measured on Linux on 64-bit Arm. Windows and macOS are not tested.
 * The reuse of macro output needs a promise from you: the macros that you list read nothing but their input and the environment
   variables of Cargo. If that is wrong, a program can silently keep old output.
@@ -191,4 +196,5 @@ repository. [docs/gpu-experiments.md](docs/gpu-experiments.md#start-here) says h
 ## License
 
 [MIT](LICENSE). The patches quote a few lines of the projects that they change. rustc, its Cranelift backend and Cargo are under MIT or
-Apache-2.0. Headstart is not part of this repository and had no license of its own when this was written.
+Apache-2.0. regalloc2 is under Apache-2.0 with the LLVM exception, and so is our patch for it. Headstart is not part of this repository and
+had no license of its own when this was written.

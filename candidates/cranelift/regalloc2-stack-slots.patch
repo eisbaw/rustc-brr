@@ -1,0 +1,496 @@
+diff --git a/src/checker.rs b/src/checker.rs
+index 58719e6..f1ca863 100644
+--- a/src/checker.rs
++++ b/src/checker.rs
+@@ -861,6 +861,12 @@ impl<'a, F: Function> Checker<'a, F> {
+         while let Some(block) = queue.pop() {
+             queue_set.remove(&block);
+             let mut state = self.bb_in.get(&block).cloned().unwrap();
++            if block != self.f.entry_block() && matches!(state, CheckerState::Top) {
++                // No predecessor has been processed yet. The first one that is puts
++                // this block in the queue again. Going on without it would make
++                // successors lose values for good.
++                continue;
++            }
+             trace!("analyze: block {} has state {:?}", block.index(), state);
+             for inst in self.bb_insts.get(&block).unwrap() {
+                 state.update(inst);
+diff --git a/src/fastalloc/mod.rs b/src/fastalloc/mod.rs
+index 91fdaa7..912c924 100644
+--- a/src/fastalloc/mod.rs
++++ b/src/fastalloc/mod.rs
+@@ -68,10 +68,50 @@ impl IndexMut<(usize, usize)> for Allocs {
+     }
+ }
+ 
++/// Free spillslots of each class, which only vregs defined in the block `start` or in
++/// one with a larger index may use.
++#[derive(Debug)]
++struct FreeSlots {
++    start: usize,
++    slots: [Vec<SpillSlot>; 3],
++}
++
++impl FreeSlots {
++    fn new(start: usize) -> Self {
++        Self {
++            start,
++            slots: [Vec::new(), Vec::new(), Vec::new()],
++        }
++    }
++}
++
++/// Hands out spillslots, and uses those of vregs again that are not live any more.
++///
++/// The caller has to number the blocks so that each has a larger index than those that
++/// dominate it, as in reverse postorder. Otherwise, the result can be wrong.
++///
++/// Blocks and instructions are processed from the last to the first. So when the
++/// definition of a vreg has been processed, all of its uses have been, too, and another
++/// vreg that has no spillslot yet can get this one.
++///
++/// But as there is no analysis of liveness, that other vreg may be live at points that
++/// have been processed already, where nobody knew about it. From such a point, control
++/// flow reaches a use with a smaller index, so it takes an edge from a block `p` to a
++/// block `t <= p`, as in a loop. The vreg is live at the start of `t`, so it is defined
++/// before `t`. This is why a spillslot that becomes free in one of the blocks from `t`
++/// to `p` can only go to a vreg that is defined in `t` or later, until `t` has been
++/// processed.
+ #[derive(Debug)]
+ struct Stack<'a, F: Function> {
+     num_spillslots: u32,
+     func: &'a F,
++    /// Free spillslots: those for all vregs, then those from each loop around the
++    /// current block, with growing `start`.
++    free: Vec<FreeSlots>,
++    /// Spillslots that are free from the instruction before the current one on.
++    freed: Vec<(SpillSlot, RegClass)>,
++    /// The block that defines each vreg. Empty until it is needed.
++    def_blocks: Vec<u32>,
+ }
+ 
+ impl<'a, F: Function> Stack<'a, F> {
+@@ -79,12 +119,87 @@ impl<'a, F: Function> Stack<'a, F> {
+         Self {
+             num_spillslots: 0,
+             func,
++            free: vec![FreeSlots::new(0)],
++            freed: Vec::new(),
++            def_blocks: Vec::new(),
++        }
++    }
++
++    fn start_block(&mut self, block: Block) {
++        for succ in self.func.block_succs(block) {
++            let start = succ.index();
++            if start <= block.index() {
++                let at = self.free.partition_point(|f| f.start < start);
++                if self.free.get(at).map_or(true, |f| f.start != start) {
++                    self.free.insert(at, FreeSlots::new(start));
++                }
++            }
++        }
++    }
++
++    fn end_block(&mut self, block: Block) {
++        if self.free.len() > 1 && self.free[self.free.len() - 1].start == block.index() {
++            // What was free in this loop is free in the one around it.
++            let inner = self.free.pop().unwrap();
++            let outer = self.free.last_mut().unwrap();
++            for (outer, inner) in outer.slots.iter_mut().zip(inner.slots) {
++                outer.extend(inner);
++            }
++        }
++    }
++
++    /// Gives back a spillslot after its vreg has been defined at the current
++    /// instruction. That one may still use both, so it is free only from the one
++    /// before on.
++    fn free_after_inst(&mut self, slot: SpillSlot, class: RegClass) {
++        self.freed.push((slot, class));
++    }
++
++    fn end_inst(&mut self) {
++        let innermost = self.free.last_mut().unwrap();
++        for (slot, class) in self.freed.drain(..) {
++            innermost.slots[class as usize].push(slot);
+         }
+     }
+ 
++    fn def_block(&mut self, vreg: VReg) -> usize {
++        if self.def_blocks.is_empty() {
++            self.def_blocks = vec![0; self.func.num_vregs()];
++            for index in 0..self.func.num_blocks() {
++                let block = Block::new(index);
++                for param in self.func.block_params(block) {
++                    self.def_blocks[param.vreg()] = index as u32;
++                }
++                for inst in self.func.block_insns(block).iter() {
++                    for op in self.func.inst_operands(inst) {
++                        if op.kind() == OperandKind::Def {
++                            self.def_blocks[op.vreg().vreg()] = index as u32;
++                        }
++                    }
++                }
++            }
++        }
++        self.def_blocks[vreg.vreg()] as usize
++    }
++
++    fn free_slot_for(&mut self, vreg: VReg) -> Option<SpillSlot> {
++        let class = vreg.class() as usize;
++        for i in (1..self.free.len()).rev() {
++            if !self.free[i].slots[class].is_empty() && self.free[i].start <= self.def_block(vreg) {
++                return self.free[i].slots[class].pop();
++            }
++        }
++        self.free[0].slots[class].pop()
++    }
++
+     /// Allocates a spill slot on the stack for `vreg`
+-    fn allocstack(&mut self, class: RegClass) -> SpillSlot {
+-        trace!("Allocating a spillslot for class {class:?}");
++    fn allocstack(&mut self, vreg: VReg) -> SpillSlot {
++        let class = vreg.class();
++        trace!("Allocating a spillslot for {vreg}");
++        if let Some(slot) = self.free_slot_for(vreg) {
++            trace!("Using slot {slot} again");
++            return slot;
++        }
+         let size: u32 = self.func.spillslot_size(class).try_into().unwrap();
+         // Rest of this function was copied verbatim
+         // from `Env::allocate_spillslot` in src/ion/spill.rs.
+@@ -144,7 +259,7 @@ impl<'a, F: Function> State<'a, F> {
+ 
+     fn get_spillslot(&mut self, vreg: VReg) -> SpillSlot {
+         if self.vreg_spillslots[vreg.vreg()].is_invalid() {
+-            self.vreg_spillslots[vreg.vreg()] = self.stack.allocstack(vreg.class());
++            self.vreg_spillslots[vreg.vreg()] = self.stack.allocstack(vreg);
+         }
+         self.vreg_spillslots[vreg.vreg()]
+     }
+@@ -160,7 +275,7 @@ impl<'a, F: Function> State<'a, F> {
+         trace!("The removed vreg: {}", evicted_vreg);
+         debug_assert_ne!(evicted_vreg, VReg::invalid());
+         if self.vreg_spillslots[evicted_vreg.vreg()].is_invalid() {
+-            self.vreg_spillslots[evicted_vreg.vreg()] = self.stack.allocstack(evicted_vreg.class());
++            self.vreg_spillslots[evicted_vreg.vreg()] = self.stack.allocstack(evicted_vreg);
+         }
+         let slot = self.vreg_spillslots[evicted_vreg.vreg()];
+         self.vreg_allocs[evicted_vreg.vreg()] = Allocation::stack(slot);
+@@ -960,10 +1075,10 @@ impl<'a, F: Function> Env<'a, F> {
+                 let succ_param_vreg = succ_params[pos];
+                 if self.vreg_spillslots[succ_param_vreg.vreg()].is_invalid() {
+                     self.vreg_spillslots[succ_param_vreg.vreg()] =
+-                        self.stack.allocstack(succ_param_vreg.class());
++                        self.stack.allocstack(succ_param_vreg);
+                 }
+                 if self.vreg_spillslots[vreg.vreg()].is_invalid() {
+-                    self.vreg_spillslots[vreg.vreg()] = self.stack.allocstack(vreg.class());
++                    self.vreg_spillslots[vreg.vreg()] = self.stack.allocstack(*vreg);
+                 }
+                 let vreg_spill = Allocation::stack(self.vreg_spillslots[vreg.vreg()]);
+                 let curr_alloc = self.vreg_allocs[vreg.vreg()];
+@@ -1048,6 +1163,23 @@ impl<'a, F: Function> Env<'a, F> {
+             }
+             self.stack.num_spillslots = num_spillslots;
+         }
++        // Block params are stored by the predecessors of their block. This one is the
++        // last of them that is processed if it has the smallest index.
++        let succs = self.func.block_succs(block);
++        for (succ_idx, succ) in succs.iter().enumerate() {
++            let preds = self.func.block_preds(*succ);
++            if succ.index() > block.index()
++                && preds.iter().all(|pred| pred.index() >= block.index())
++                && !succs[..succ_idx].contains(succ)
++            {
++                for param in self.func.block_params(*succ) {
++                    let slot = self.vreg_spillslots[param.vreg()];
++                    if slot.is_valid() {
++                        self.stack.free_after_inst(slot, param.class());
++                    }
++                }
++            }
++        }
+         trace!("Completed processing branch");
+         Ok(())
+     }
+@@ -1120,6 +1252,9 @@ impl<'a, F: Function> Env<'a, F> {
+         }
+         self.vreg_to_live_inst_range[op.vreg().vreg()].0 = ProgPoint::after(inst);
+         self.freealloc(op.vreg());
++        if slot.is_valid() {
++            self.stack.free_after_inst(slot, op.class());
++        }
+         Ok(())
+     }
+ 
+@@ -1309,6 +1444,7 @@ impl<'a, F: Function> Env<'a, F> {
+         for entry in self.reused_input_to_reuse_op.iter_mut() {
+             *entry = usize::MAX;
+         }
++        self.stack.end_inst();
+         if trace_enabled!() {
+             self.log_post_inst_processing_state(inst);
+         }
+@@ -1533,10 +1669,12 @@ impl<'a, F: Function> Env<'a, F> {
+ 
+     fn alloc_block(&mut self, block: Block) -> Result<(), RegAllocError> {
+         trace!("{:?} start", block);
++        self.stack.start_block(block);
+         for inst in self.func.block_insns(block).iter().rev() {
+             self.alloc_inst(block, inst)?;
+         }
+         self.reload_at_begin(block)?;
++        self.stack.end_block(block);
+         trace!("{:?} end\n", block);
+         Ok(())
+     }
+@@ -1623,6 +1761,11 @@ pub fn run<F: Function>(
+         log_function(func);
+     }
+ 
++    debug_assert!(
++        CFGInfo::new(func).map_or(true, |cfg| (1..func.num_blocks())
++            .all(|b| cfg.domtree[b].is_invalid() || cfg.domtree[b].index() < b)),
++        "a block has a smaller index than one that dominates it, see `Stack`"
++    );
+     let mut env = Env::new(func, mach_env);
+     env.run()?;
+ 
+diff --git a/src/fuzzing/fastalloc.rs b/src/fuzzing/fastalloc.rs
+index 840b278..83f627a 100644
+--- a/src/fuzzing/fastalloc.rs
++++ b/src/fuzzing/fastalloc.rs
+@@ -67,3 +67,57 @@ fn smoke() {
+     })
+     .budget_ms(1_000);
+ }
++
++/// Many more programs, some with shapes that [`func::Func::arbitrary`] never makes.
++/// `SEEDS=100000 cargo test --release --features fuzzing many_seeds -- --nocapture`
++#[test]
++fn many_seeds() {
++    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
++    let seeds = std::env::var("SEEDS").map_or(500, |n| n.parse().unwrap());
++    let (next, tested, slots) = (
++        AtomicUsize::new(0),
++        AtomicUsize::new(0),
++        AtomicUsize::new(0),
++    );
++    let test = |seed: usize| {
++        let mut x = (seed as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
++        let mut random = || {
++            x ^= x << 13;
++            x ^= x >> 7;
++            x ^= x << 17;
++            (x >> 32) as usize
++        };
++        let bytes: std::vec::Vec<u8> = (0..(seed % 40 + 1) * 1000)
++            .map(|_| random() as u8)
++            .collect();
++        let Ok(mut f) =
++            func::Func::arbitrary_with_options(&mut Unstructured::new(&bytes), &OPTIONS)
++        else {
++            return;
++        };
++        if seed % 4 != 0 {
++            f = f.with_rare_shapes(|n| random() % n);
++        }
++        let env = func::machine_env();
++        let out = fastalloc::run(&f, &env, false, true)
++            .unwrap_or_else(|e| panic!("seed {}: {:?}", seed, e));
++        let mut checker = checker::Checker::new(&f, &env);
++        checker.prepare(&out);
++        checker
++            .run()
++            .unwrap_or_else(|e| panic!("seed {}: {:?}", seed, e));
++        tested.fetch_add(1, Relaxed);
++        slots.fetch_add(out.num_spillslots, Relaxed);
++    };
++    std::thread::scope(|s| {
++        for _ in 0..std::thread::available_parallelism().map_or(1, |n| n.get()) {
++            s.spawn(|| loop {
++                match next.fetch_add(1, Relaxed) {
++                    seed if seed < seeds => test(seed),
++                    _ => return,
++                }
++            });
++        }
++    });
++    std::println!("{:?} programs, {:?} spillslots", tested, slots);
++}
+diff --git a/src/fuzzing/func.rs b/src/fuzzing/func.rs
+index b2a4817..a072d7e 100644
+--- a/src/fuzzing/func.rs
++++ b/src/fuzzing/func.rs
+@@ -640,6 +640,156 @@ impl Func {
+     }
+ }
+ 
++#[cfg(test)]
++impl Func {
++    /// Makes programs of kinds that `arbitrary_with_options` never makes: with blocks
++    /// that jump to themselves, vregs defined by a branch, and other orders of the blocks.
++    /// `random(n)` returns a number below `n`.
++    pub fn with_rare_shapes(&self, mut random: impl FnMut(usize) -> usize) -> Func {
++        let mut f = self.clone();
++        let mut insts: Vec<Vec<InstData>> = f
++            .blocks
++            .iter()
++            .map(|range| range.iter().map(|i| f.insts[i.index()].clone()).collect())
++            .collect();
++        for b in 0..f.blocks.len() {
++            if f.block_succs[b].len() < 2 || random(3) != 0 {
++                continue;
++            }
++            // Another successor, which leads to a block that jumps to itself.
++            let (edge, this) = (f.blocks.len(), f.blocks.len() + 1);
++            f.blocks
++                .extend([InstRange::new(Inst::new(0), Inst::new(0)); 2]);
++            f.block_succs[b].push(Block::new(edge));
++            f.block_params_out[b].push(vec![]);
++            f.block_succs
++                .extend([vec![Block::new(this)], vec![Block::new(this)]]);
++            f.block_preds.extend([
++                vec![Block::new(b)],
++                vec![Block::new(edge), Block::new(this)],
++            ]);
++            f.block_params_in.extend([vec![], vec![]]);
++            f.block_params_out.extend([vec![vec![]], vec![vec![]]]);
++            let defs = insts[b].iter().flat_map(|inst| &inst.operands);
++            let mut usable: Vec<VReg> = defs
++                .filter(|op| op.kind() == OperandKind::Def)
++                .map(|op| op.vreg())
++                .collect();
++            let mut in_loop = vec![];
++            for _ in 0..1 + random(6) {
++                let mut inst = InstData {
++                    op: InstOpcode::Op,
++                    operands: vec![],
++                    clobbers: vec![],
++                };
++                for _ in 0..random(3) {
++                    if !usable.is_empty() {
++                        let vreg = usable[random(usable.len())];
++                        inst.operands.push(Operand::any_use(vreg));
++                    }
++                }
++                let class = [RegClass::Int, RegClass::Float, RegClass::Vector][random(3)];
++                if random(2) == 0 {
++                    inst.clobbers = (0..32).map(|i| PReg::new(i, class)).collect();
++                } else {
++                    let vreg = VReg::new(f.num_vregs, class);
++                    f.num_vregs += 1;
++                    inst.operands.push(Operand::any_def(vreg));
++                    usable.push(vreg);
++                }
++                in_loop.push(inst);
++            }
++            in_loop.push(InstData::branch());
++            insts.extend([vec![InstData::branch()], in_loop]);
++        }
++        let n = f.blocks.len();
++        // With one predecessor, a block with several successors has no critical edges.
++        for b in 0..n {
++            let succs = f.block_succs[b].clone();
++            if succs.is_empty()
++                || succs
++                    .iter()
++                    .any(|s| s.index() == 0 || f.block_preds[s.index()].len() != 1)
++                || random(2) == 0
++            {
++                continue;
++            }
++            for _ in 0..random(4) {
++                let class = [RegClass::Int, RegClass::Float, RegClass::Vector][random(3)];
++                let vreg = VReg::new(f.num_vregs, class);
++                f.num_vregs += 1;
++                let branch = insts[b].last_mut().unwrap();
++                let reg = PReg::new(random(24), class);
++                let taken = |op: &Operand| op.constraint() == OperandConstraint::FixedReg(reg);
++                let constraint = if random(2) == 0 && !branch.operands.iter().any(taken) {
++                    OperandConstraint::FixedReg(reg)
++                } else {
++                    OperandConstraint::Any
++                };
++                branch.operands.push(Operand::new(
++                    vreg,
++                    constraint,
++                    OperandKind::Def,
++                    OperandPos::Late,
++                ));
++                for succ in &succs {
++                    let i = random(insts[succ.index()].len());
++                    let inst = &mut insts[succ.index()][i];
++                    if inst.op == InstOpcode::Op {
++                        inst.operands.push(Operand::any_use(vreg));
++                    }
++                }
++            }
++        }
++        // Any order in which each block comes after those that dominate it.
++        let mut order: Vec<usize> = (0..n).collect();
++        if random(2) == 0 {
++            let (mut postorder, mut idom) = (vec![], vec![]);
++            let _ = postorder::calculate(n, Block::new(0), &mut vec![], &mut postorder, |b| {
++                &f.block_succs[b.index()][..]
++            });
++            domtree::calculate(
++                n,
++                |b| &f.block_preds[b.index()][..],
++                &postorder,
++                &mut vec![],
++                &mut idom,
++                Block::new(0),
++            );
++            order.truncate(1);
++            while order.len() < n {
++                let ready: Vec<usize> = (1..n)
++                    .filter(|b| !order.contains(b) && order.contains(&idom[*b].index()))
++                    .collect();
++                order.push(ready[random(ready.len())]);
++            }
++        }
++        let mut new_index = vec![0; n];
++        for (new, &b) in order.iter().enumerate() {
++            new_index[b] = new;
++        }
++        let renamed = |blocks: &Vec<Block>| -> Vec<Block> {
++            blocks
++                .iter()
++                .map(|b| Block::new(new_index[b.index()]))
++                .collect()
++        };
++        let old = f.clone();
++        f.insts.clear();
++        f.debug_value_labels.clear();
++        for (new, &b) in order.iter().enumerate() {
++            let begin = Inst::new(f.insts.len());
++            f.insts.append(&mut insts[b]);
++            f.blocks[new] = InstRange::new(begin, Inst::new(f.insts.len()));
++            f.block_preds[new] = renamed(&old.block_preds[b]);
++            f.block_succs[new] = renamed(&old.block_succs[b]);
++            f.block_params_in[new] = old.block_params_in[b].clone();
++            f.block_params_out[new] = old.block_params_out[b].clone();
++        }
++        f
++    }
++}
++
+ impl core::fmt::Debug for Func {
+     fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+         write!(f, "{{\n")?;
+diff --git a/src/lib.rs b/src/lib.rs
+index 5eab7d3..95a7a83 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -12,6 +12,8 @@
+ 
+ #![allow(dead_code)]
+ #![allow(clippy::all)]
++// rustc compiles crates in its own tree with all warnings, and denies them.
++#![allow(deprecated, elided_lifetimes_in_paths)]
+ #![no_std]
+ 
+ #[cfg(feature = "fuzzing")]
