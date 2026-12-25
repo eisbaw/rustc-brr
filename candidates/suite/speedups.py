@@ -17,8 +17,8 @@ P = 'ripgrep', 'rust-analyzer', 'ruff', 'uv'
 def ratio(setup, p, c): f, s = SETUPS[setup]; return median(f, p, c, 'stock') / median(f, p, c, s)
 print('**Overview**\n\n| | ' + ' | '.join(P) + ' |\n| --- |' + ' ---: |' * len(P))
 for c, name in {'clean': 'Full build from nothing', 'first': 'First edit after a full build', 'body': 'Later edits inside a function of a library', 'iface': 'New public function in a library'}.items():
-    print(f'| **{name}** | ' + ' | '.join(f"**{show(ratio('Ours + Cranelift', p, c))}**" for p in P) + ' |')
-    print('| best without our work | ' + ' | '.join(show(max(ratio(s, p, c) for s in SETUPS if not s.startswith('Ours'))) for p in P) + ' |')
+    print(f'| {name}: **rustc-brr** | ' + ' | '.join(f"**{show(ratio('Ours + Cranelift', p, c))}**" for p in P) + ' |')
+    print('| tuned | ' + ' | '.join(show(ratio('Tuned', p, c)) for p in P) + ' |')
 print()
 for c, name in SCENARIOS.items():
     print(f'**{name}**\n\n| Project | ' + ' | '.join(SETUPS) + ' |\n| --- |' + ' ---: |' * len(SETUPS))
