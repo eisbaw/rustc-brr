@@ -1,0 +1,62 @@
+diff --git a/candidates/interface-hash/cutoff.rs b/candidates/interface-hash/cutoff.rs
+index 5559911..f4db0d0 100644
+--- a/candidates/interface-hash/cutoff.rs
++++ b/candidates/interface-hash/cutoff.rs
+@@ -4,7 +4,7 @@
+ //!   libx.items    a hash of what the metadata says about each item
+ //!   libx.used     the crates it was compiled with, and which of their items it read
+ //!   libx.symbols  the symbols that its code needs from other crates
+-//! Without these files, everything goes to rustc. CUTOFF_LOG names a file for what was left out, and why the rest was not.
++//! Without these files, everything goes to rustc. A crate that was compiled in this folder before gets huge pages, see `again`. CUTOFF_LOG names a file for what was left out, and why the rest was not.
+ use std::collections::HashSet;
+ use std::ffi::OsString;
+ use std::hash::{DefaultHasher, Hash, Hasher};
+@@ -60,6 +60,17 @@ fn put(p: &Path, bytes: &[u8]) -> std::io::Result<()> {
+     fs::write(&new, bytes)?;
+     fs::rename(new, p)
+ }
++/// Asks for huge pages if this crate has been compiled in this build folder before, in the words of the jemalloc in rustc. After an
++/// edit, that saves 5 to 15% of the time. In a full build, many compilers at once look for free blocks of 2 MB, and if there are
++/// few, that costs more than it saves. Whoever sets MALLOC_CONF decides instead.
++fn again(rustc: &mut Command, args: &[String]) {
++    let after = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1));
++    let extra = args.iter().find_map(|a| a.strip_prefix("extra-filename=").or(a.strip_prefix("-Cextra-filename="))).unwrap_or("");
++    let (Some(name), Some(dir)) = (after("--crate-name"), after("--out-dir")) else { return };
++    if env::var_os("MALLOC_CONF").is_none() && Path::new(dir).join(format!("{name}{extra}.d")).exists() {
++        rustc.env("MALLOC_CONF", "thp:always,metadata_thp:always");
++    }
++}
+ type Pair = [[u8; 8]; 2]; // a key and a hash
+ fn numbers(bytes: &[u8]) -> &[[u8; 8]] {
+     bytes.as_chunks().0
+@@ -293,7 +304,9 @@ impl Unit {
+             let _ = fs::remove_file(self.file(kind));
+         }
+         let began = SystemTime::now();
+-        let mut child = Command::new(&self.args[0]).args(&self.args[1..]).args(early.then_some("-Zearly-metadata-skip")).stderr(Stdio::piped()).spawn().unwrap();
++        let mut rustc = Command::new(&self.args[0]);
++        again(&mut rustc, &self.args);
++        let mut child = rustc.args(&self.args[1..]).args(early.then_some("-Zearly-metadata-skip")).stderr(Stdio::piped()).spawn().unwrap();
+         let mut messages = Vec::new();
+         for l in std::io::BufReader::new(child.stderr.take().unwrap()).split(b'\n') {
+             let mut l = l.unwrap();
+@@ -342,6 +355,10 @@ fn main() {
+     let cargo = parent_id();
+     let all: Vec<OsString> = env::args_os().skip(1).collect();
+     let text: Option<Vec<String>> = all.iter().map(|a| a.to_str().map(String::from)).collect();
++    let mut rustc = Command::new(&all[0]);
++    if let Some(args) = &text {
++        again(&mut rustc, args);
++    }
+     if let Some(u) = text.and_then(Unit::new) {
+         let same = u.answer();
+         if let Some(mut f) = env::var_os("CUTOFF_LOG").and_then(|p| fs::OpenOptions::new().append(true).create(true).open(p).ok()) {
+@@ -349,7 +366,7 @@ fn main() {
+         }
+         exit(if same.is_ok() { 0 } else { u.compile(cargo) });
+     }
+-    let e = Command::new(&all[0]).args(&all[1..]).exec();
++    let e = rustc.args(&all[1..]).exec();
+     eprintln!("cutoff: {e}");
+     exit(1);
+ }

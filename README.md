@@ -28,8 +28,8 @@ The work changes rustc and what is around it. It runs on the processor, on Linux
 ## How we measure
 
 * **Hypotheses first.** Each idea is written down in [hyp](hyp) as plain Markdown, with a condition that would refute it, before
-  it is measured. Evidence and judgments are linked to it. At the time of writing, 169 hypotheses are supported, 109 falsified
-  and 45 not tested yet. Another 5 are weakened and 5 inconclusive. "Supported" often only means that something is possible,
+  it is measured. Evidence and judgments are linked to it. At the time of writing, 173 hypotheses are supported, 118 falsified
+  and 42 not tested yet. Another 4 are weakened and 6 inconclusive. "Supported" often only means that something is possible,
   not that it makes a build faster.
 * **Real projects.** The [suite](candidates/suite) uses ripgrep, rust-analyzer, ruff and uv.
 * **Fixed scenarios.** Builds and checks from nothing, and after defined edits. Every edit puts a new text into the
@@ -53,7 +53,7 @@ within 10% of it.
 is faster when the interface changes. So if you run tests or the program after each edit, use "ours" with LLVM: dev builds of ripgrep and
 rust-analyzer made with Cranelift took 1.4 to 1.9 times as long for the same work (medians of 3 rounds).
 
-The values are medians and come from two series. The last column has 5 rounds from the later one, in which the official compiler was measured
+The values in the first three tables are medians and come from two series. The last column has 5 rounds from the later one, in which the official compiler was measured
 again. All other columns have 3 rounds from the first one, and 7 for full builds of ruff and uv, because the first three varied a lot there. Each
 value compares with the official compiler in the same series. The last column also uses a second build of our compiler, with a
 [patch](candidates/cranelift/README.md) that only matters for a register allocator that we do not use. Setups that are in both series differ by up
@@ -100,6 +100,24 @@ The library gets a new public function, and uses it. Without our wrapper, Cargo 
 | ruff | 1.03x | 1.36x | 1.60x | 2.0x | **2.3x** |
 | uv | 1.10x | 2.5x | 2.3x | **7.0x** | **7.1x** |
 
+### Full build without state for later edits
+
+In dev builds, rustc saves state for your own crates, so that the next build after an edit has less to do. If a build server starts with an empty
+build folder and throws it away afterwards, this is wasted, and `CARGO_INCREMENTAL=0` switches it off. Here it is off on both sides.
+
+| Project | Ours + Cranelift | Time that this setup saves without the state |
+| --- | ---: | ---: |
+| rust-analyzer | 2.6x | 18% |
+| ruff | 1.90x | 13% |
+| uv | 1.38x | 3% |
+
+The official compiler gains 6% to 17%. While you develop, leave the state on: without it, our first build after an edit took 1.6 to 1.8 times as
+long. The values are medians of 5 rounds from two other series, both without ripgrep. In uv, one of them has 3% and the other 9%, so that value is
+uncertain. All of this was measured with 20 cores, and Cargo knew from earlier builds how long each crate takes. A new build server with fewer
+cores will gain less from our setup.
+
+### What the setups are
+
 * **Official**, which is 1x: Rust 1.100.0 with default settings.
 * **Tuned**: the same compiler with the mold linker, 8 frontend threads, and only line tables as debug information, so a debugger shows lines
   but no variables. This needs none of our work, only a nightly compiler or `RUSTC_BOOTSTRAP=1`. On x86-64 Linux, Rust already uses a faster
@@ -128,15 +146,23 @@ What we see in them:
   edit changes the interface. In ripgrep it is hardly faster (1.01x to 1.13x).
 * After an edit, Cranelift alone makes the official compiler 1.10x to 1.16x as fast in rust-analyzer and uv. In ruff, it is slower when the edit
   is inside a function.
-* Huge pages are not among the settings, because their effect is hard to predict. In two pairs of builds each of rust-analyzer and uv, they made
-  our full builds 1.2x to 1.5x slower ([data](candidates/suite/results/huge-pages.txt)): free memory was in small pieces, and many compilers at
-  once looked in vain for blocks of 2 MB. A few hours earlier, in a single round with them, full builds of the tuned compiler had taken 5% to 9%
-  less time than in these tables, and builds after an edit about 10% less. We are testing that directly.
+* Huge pages are not among the settings, because they can make full builds much slower: 1.2x to 1.5x in two pairs of builds each of
+  rust-analyzer and uv ([data](candidates/suite/results/huge-pages.txt)). Free memory was in small pieces, and many compilers at once looked
+  in vain for blocks of 2 MB. In a single round a few hours earlier, they had made full builds of the tuned compiler 5% to 9% faster. After
+  an edit, they help.
+  **An experimental [patch](candidates/interface-hash/again.patch) for our wrapper asks for them only if a crate was compiled in the same
+  build folder before.** With it, builds after an edit took 5% to 15% less time than with ours + Cranelift without it, in all four projects.
+  If all crates of the project are compiled again at once, it was 3% to 15% less (medians of 6 rounds,
+  [data](candidates/suite/results/again.jsonl)). But in the same series, full builds took 3% to 4% more time in three projects, and 5% less
+  in uv. We had allowed 3%, so the idea counts as refuted for now. In full builds, the patch asks for no huge pages, and the processor time
+  was the same, so the cause may be something else. We are repeating that with a control. Until then, the patch is not part of our setup,
+  and not in these tables.
 
 Measured on a small workstation with 20 Arm cores (a GX10). Before each build, the files of all other setups are taken out of memory, and its own
-are read in, as on a machine with a single setup. The raw data, in seconds, are in [final.jsonl](candidates/suite/results/final.jsonl) and, for
-the last column, [allocators.jsonl](candidates/suite/results/allocators.jsonl). [speedups.py](candidates/suite/speedups.py) makes these tables
-from them.
+are read in, as on a machine with a single setup. The raw data, in seconds, are in [final.jsonl](candidates/suite/results/final.jsonl), for
+the last column in [allocators.jsonl](candidates/suite/results/allocators.jsonl), and for builds without state in
+[state.jsonl](candidates/suite/results/state.jsonl). [speedups.py](candidates/suite/speedups.py) makes the tables from these three.
+The time of the first edit without state is in [noinc.jsonl](candidates/suite/results/noinc.jsonl).
 
 ## Try it
 

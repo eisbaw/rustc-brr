@@ -1,0 +1,72 @@
+uv: 479 crates, 564 s of threads (with waiting), 338 s of it in 83 own crates
+   67.34 s  11.9%  own   33.84     232006 x  typeck_root
+   26.99 s   4.8%  own   25.74      31418 x  exported_generic_symbols
+   25.95 s   4.6%  own   25.32        475 x  upstream_monomorphizations
+   24.74 s   4.4%  own   12.24     184217 x  mir_borrowck
+   24.61 s   4.4%  own   23.16        568 x  collect_and_partition_mono_items
+   17.17 s   3.0%  own   16.89     114507 x  upstream_monomorphizations_for
+   14.62 s   2.6%  own   10.28     547078 x  codegen clif ir
+   12.91 s   2.3%  own    7.23     547084 x  Register allocation
+   10.65 s   1.9%  own    5.36     255953 x  mir_built
+   10.64 s   1.9%  own    6.22     698352 x  evaluate_root_goal_for_proof_tree_raw
+   10.22 s   1.8%  own    1.53        584 x  expand_crate
+    9.50 s   1.7%  own    6.25     568931 x  items_of_instance
+    9.26 s   1.6%  own    0.39         81 x  run_linker
+    8.83 s   1.6%  own    5.87    1358426 x  codegen call
+    8.63 s   1.5%  own    1.99     456583 x  check_well_formed
+    8.52 s   1.5%  own    7.06     649209 x  symbol_name
+    7.98 s   1.4%  own    7.43        568 x  monomorphization_collector_graph_walk
+    7.93 s   1.4%  own    5.80    3374928 x  layout_of
+    7.88 s   1.4%  own    6.96      42931 x  trait_impls_of
+    6.72 s   1.2%  own    0.48        576 x  link
+    5.39 s   1.0%  own    4.77      30837 x  metadata_decode_entry_exported_generic_symbols
+    5.24 s   0.9%  own    3.10     547084 x  Compilation passes
+    5.13 s   0.9%  own    2.64     745785 x  type_op_prove_predicate
+    5.08 s   0.9%  own    1.82     179149 x  eval_to_allocation_raw
+    4.70 s   0.8%  own    2.39     332579 x  optimized_mir
+    4.45 s   0.8%  own    3.13    1068305 x  resolve_instance_raw
+    4.39 s   0.8%  own    0.61       1010 x  metadata-def-ids
+    4.36 s   0.8%  own    2.24     617497 x  is_copy_raw
+    3.98 s   0.7%  own    0.71     132642 x  compare_impl_item
+    3.79 s   0.7%  own    0.77     956461 x  lower_to_hir
+    3.78 s   0.7%  own    2.43     561490 x  check_mono_item
+    3.77 s   0.7%  own    2.49     469730 x  try_normalize_generic_arg_after_erasing_regions
+    3.74 s   0.7%  own    2.41       7161 x  lint_mod
+    3.70 s   0.7%  own    2.66     546670 x  codegen prelude
+    3.65 s   0.6%  own    2.58     710158 x  fn_abi_of_instance_no_deduced_attrs
+    3.63 s   0.6%  own    1.07       1010 x  metadata-mir
+    3.37 s   0.6%  own    1.81     547084 x  VCode lowering
+    3.33 s   0.6%  own    3.15    4347537 x  implementations_of_trait
+    3.29 s   0.6%  own    0.57        584 x  late_resolve_crate
+    3.01 s   0.5%  own    1.51     145552 x  metadata_decode_entry_optimized_mir
+    2.87 s   0.5%  own    2.85      55083 x  upstream_drop_glue_for
+    2.81 s   0.5%  own    1.67    1052790 x  clauses_of
+    2.80 s   0.5%  own    1.74     547078 x  codegen fn
+    2.72 s   0.5%  own    1.74      13049 x  write object file
+    2.65 s   0.5%  own    1.49     547084 x  VCode emission
+    2.59 s   0.5%  own    0.97     255953 x  thir_body
+    2.58 s   0.5%  own    1.06       7161 x  check_mod_privacy
+    2.54 s   0.5%  own    1.75      33042 x  metadata_register_crate
+    2.48 s   0.4%  own    1.78     182431 x  dropck_outlives
+    2.47 s   0.4%  own    1.15     716075 x  param_env
+    2.39 s   0.4%  own    2.01    4347537 x  metadata_decode_entry_implementations_of_trait
+    2.38 s   0.4%  own    2.17        584 x  check_type_wf
+    2.34 s   0.4%  own    1.06     255953 x  check_match
+    2.33 s   0.4%  own    1.62        528 x  generate_crate_metadata
+    2.30 s   0.4%  own    0.71     208162 x  mir_drops_elaborated_and_const_checked
+    2.28 s   0.4%  own    1.00     232865 x  mir_pass_elaborate_drops
+    2.16 s   0.4%  own    0.63        581 x  live_symbols_and_ignored_derived_traits
+    2.06 s   0.4%  own    0.99      51238 x  is_freeze_raw
+    1.93 s   0.3%  own    0.50        584 x  self_profile_alloc_query_strings
+    1.91 s   0.3%  own    1.91   17528175 x  incr_comp_encode_dep_graph
+    1.91 s   0.3%  own    1.19    1190319 x  type_of
+    1.90 s   0.3%  own    1.30        568 x  cgu_partitioning_place_items
+    1.85 s   0.3%  own    0.69     232006 x  check_unsafety
+    1.83 s   0.3%  own    1.49      24340 x  coherent_trait
+    1.79 s   0.3%  own    0.64     232865 x  mir_pass_known_panics_lint
+    1.76 s   0.3%  own    1.04       3234 x  expand_proc_macro
+    1.70 s   0.3%  own    0.99     573543 x  needs_drop_raw
+    1.67 s   0.3%  own    1.06     262629 x  associated_items
+    1.66 s   0.3%  own    1.05     323403 x  codegen_select_candidate
+    1.49 s   0.3%  own    0.60    1186157 x  explicit_clauses_of
+crates: uv_lock 22.3, uv_cli 20.2, uv_project_commands 19.2, uv_resolve_operations 17.8, rustls 15.7, uv_resolver 15.3, uv_distribution_types 13.6, uv_client 13.0, uv_settings 12.7, uv 10.9, uv_distribution 10.6, uv_tool_commands 10.4, build_script_build 9.8, syn 8.3, uv_python_discovery 8.2, uv_audit_operations 8.0, uv_configuration 7.7, uv_pip_commands 7.3, uv_environment_operations 7.3, uv_workspace 6.9, uv_auth 6.7, uv_python_interpreter 6.6, uv_workspace_commands 6.3, uv_python_commands 6.0, zbus 5.9

@@ -1,0 +1,83 @@
+rust-analyzer: 204 crates, 462 s of threads, 323 s of it in 38 own crates; hashing 16.4 s
+   66.65 s  14.4%  hashing   0.39  own   42.79     113121 x  typeck_root
+   24.99 s   5.4%  hashing   0.02  own   15.68      99544 x  mir_borrowck
+   23.68 s   5.1%  hashing   0.03  own   20.25        234 x  collect_and_partition_mono_items
+   23.09 s   5.0%  hashing   0.28  own   20.30       6844 x  exported_generic_symbols
+   15.37 s   3.3%  hashing   0.00  own   12.67     416876 x  codegen clif ir
+   13.94 s   3.0%  hashing   3.79  own   12.88     462662 x  symbol_name
+   11.63 s   2.5%  hashing   0.64  own   10.09     429346 x  items_of_instance
+   11.09 s   2.4%  hashing   0.55  own    7.30     130607 x  mir_built
+    9.65 s   2.1%  hashing   0.42  own    7.24     424142 x  evaluate_root_goal_for_proof_tree_raw
+    8.55 s   1.8%  hashing   0.00  own    5.96     416879 x  Register allocation
+    8.24 s   1.8%  hashing   0.00  own    6.40     984159 x  codegen call
+    7.54 s   1.6%  hashing   0.00  own    0.62         38 x  run_linker
+    6.55 s   1.4%  hashing   0.04  own    2.92     227346 x  check_well_formed
+    6.37 s   1.4%  hashing   0.87  own    5.16    2090659 x  layout_of
+    5.85 s   1.3%  hashing   0.00  own    5.33        234 x  monomorphization_collector_graph_walk
+    5.60 s   1.2%  hashing   0.00  own    4.26     416879 x  Compilation passes
+    5.47 s   1.2%  hashing   0.00  own    5.12       2969 x  lint_mod
+    5.14 s   1.1%  hashing   0.00  own    1.96        238 x  expand_crate
+    5.08 s   1.1%  hashing   0.32  own    4.01     779709 x  resolve_instance_raw
+    5.08 s   1.1%  hashing   0.19  own    5.05        196 x  upstream_monomorphizations
+    4.83 s   1.0%  hashing   0.30  own    3.25     100345 x  eval_to_allocation_raw
+    4.78 s   1.0%  hashing   0.15  own    2.78     395622 x  type_op_prove_predicate
+    4.66 s   1.0%  hashing   0.38  own    3.97     422813 x  check_mono_item
+    4.40 s   1.0%  hashing   0.14  own    3.04     385476 x  is_copy_raw
+    4.38 s   0.9%  hashing   0.77  own    2.74     178904 x  optimized_mir
+    3.76 s   0.8%  hashing   0.36  own    3.15     501271 x  fn_abi_of_instance_no_deduced_attrs
+    3.69 s   0.8%  hashing   0.00  own    2.98     416628 x  codegen prelude
+    3.59 s   0.8%  hashing   0.52  own    3.57      57200 x  upstream_monomorphizations_for
+    3.57 s   0.8%  hashing   0.00  own    3.57   13131123 x  incr_comp_encode_dep_graph
+    3.36 s   0.7%  hashing   0.03  own    2.00     130607 x  check_match
+    3.36 s   0.7%  hashing   0.00  own    2.00        238 x  live_symbols_and_ignored_derived_traits
+    3.11 s   0.7%  hashing   0.01  own    1.45      63931 x  compare_impl_item
+    3.01 s   0.7%  hashing   0.15  own    2.41     334964 x  try_normalize_generic_arg_after_erasing_regions
+    2.65 s   0.6%  hashing   0.00  own    1.20        408 x  metadata-def-ids
+    2.59 s   0.6%  hashing   0.00  own    2.06       6223 x  write object file
+    2.58 s   0.6%  hashing   0.00  own    1.95     416876 x  codegen fn
+    2.56 s   0.6%  hashing   0.00  own    0.94        192 x  crate_variances
+    2.45 s   0.5%  hashing   0.02  own    1.56     130607 x  thir_body
+    2.44 s   0.5%  hashing   0.02  own    1.37     117008 x  mir_drops_elaborated_and_const_checked
+    2.31 s   0.5%  hashing   0.00  own    1.58     416879 x  VCode lowering
+    2.24 s   0.5%  hashing   0.04  own    1.07     465819 x  lower_to_hir
+    2.19 s   0.5%  hashing   0.00  own    1.86        234 x  cgu_partitioning_place_items
+    2.12 s   0.5%  hashing   0.03  own    1.73      17266 x  trait_impls_of
+    2.09 s   0.5%  hashing   0.00  own    1.50       2969 x  check_mod_privacy
+    2.06 s   0.4%  hashing   0.00  own    0.84        408 x  metadata-mir
+    2.06 s   0.4%  hashing   0.00  own    0.78      11506 x  coherent_trait
+    2.02 s   0.4%  hashing   0.00  own    1.23     131134 x  mir_pass_known_panics_lint
+    1.99 s   0.4%  hashing   0.00  own    0.96     131134 x  mir_pass_elaborate_drops
+    1.96 s   0.4%  hashing   0.00  own    1.36     416879 x  VCode emission
+    1.87 s   0.4%  hashing   0.02  own    1.14     113121 x  check_unsafety
+    1.76 s   0.4%  hashing   0.08  own    1.04     117030 x  mir_borrowck_implied_outlives_bounds
+    1.74 s   0.4%  hashing   0.00  own    1.17     131134 x  mir_pass_post_analysis_normalize
+    1.61 s   0.3%  hashing   0.74  own    1.53     409685 x  size_estimate
+    1.60 s   0.3%  hashing   0.00  own    0.53        238 x  late_resolve_crate
+    1.59 s   0.3%  hashing   0.08  own    1.02     357968 x  needs_drop_raw
+    1.57 s   0.3%  hashing   0.07  own    0.86     333398 x  param_env
+    1.51 s   0.3%  hashing   0.00  own    1.02       6185 x  codegen cgu
+    1.48 s   0.3%  hashing   0.04  own    1.38     217207 x  param_env_normalized_for_post_analysis
+    1.47 s   0.3%  hashing   0.00  own    0.86        234 x  compile_complete_CGUs
+    1.46 s   0.3%  hashing   0.00  own    0.82      76120 x  metadata_decode_entry_optimized_mir
+    1.42 s   0.3%  hashing   0.09  own    1.04     240264 x  codegen_select_candidate
+    1.41 s   0.3%  hashing   0.01  own    0.94      33806 x  is_freeze_raw
+    1.41 s   0.3%  hashing   0.38  own    0.92     533245 x  explicit_clauses_of
+    1.40 s   0.3%  hashing   0.04  own    1.34     202476 x  cross_crate_inlinable
+    1.38 s   0.3%  hashing   0.09  own    0.90     481152 x  clauses_of
+    1.36 s   0.3%  hashing   0.16  own    0.94     545432 x  type_of
+    1.34 s   0.3%  hashing   0.15  own    1.10     614890 x  generics_of
+    1.32 s   0.3%  hashing   0.00  own    0.78     140955 x  mir_pass_inst_simplify_before_inline
+    1.29 s   0.3%  hashing   0.00  own    0.58        214 x  generate_crate_metadata
+    1.27 s   0.3%  hashing   0.00  own    0.85        236 x  link
+    1.24 s   0.3%  hashing   0.00  own    1.09       6606 x  metadata_decode_entry_exported_generic_symbols
+    1.23 s   0.3%  hashing   0.03  own    0.60      91952 x  dropck_outlives
+    1.23 s   0.3%  hashing   0.10  own    0.92     223363 x  fn_sig
+    1.21 s   0.3%  hashing   0.26  own    0.98      47814 x  method_autoderef_steps
+    1.18 s   0.3%  hashing   0.00  own    0.76     416876 x  define function
+    1.17 s   0.3%  hashing   0.00  own    0.87       6185 x  predefine functions
+    1.14 s   0.2%  hashing   0.00  own    0.90       2969 x  check_mod_unstable_api_usage
+    1.11 s   0.2%  hashing   0.00  own    0.91        238 x  misc_checking_3
+    1.06 s   0.2%  hashing   0.02  own    0.56     117030 x  mir_promoted
+    1.04 s   0.2%  hashing   0.02  own    0.65     117030 x  check_liveness
+most hashing: symbol_name 3.79, layout_of 0.87, optimized_mir 0.77, size_estimate 0.74, items_of_instance 0.64, mir_built 0.55, upstream_monomorphizations_for 0.52, evaluate_root_goal_for_proof_tree_raw 0.42, typeck_root 0.39, check_mono_item 0.38, explicit_clauses_of 0.38, fn_abi_of_instance_no_deduced_attrs 0.36, resolve_instance_raw 0.32, source_span 0.32, eval_to_allocation_raw 0.30, exported_generic_symbols 0.28, method_autoderef_steps 0.26, nested_bodies_within 0.26, implementations_of_trait 0.25, erase_and_anonymize_regions_ty 0.23, upstream_monomorphizations 0.19, type_of 0.16, generics_of 0.15, try_normalize_generic_arg_after_erasing_regions 0.15, def_span 0.15
+crates: hir_ty 69.0, rust_analyzer 45.7, hir_def 44.0, gen_lsp_types 34.0, ide_assists 28.1, ide 17.2, syntax 13.7, hir 13.6, ide_completion 13.0, ide_diagnostics 10.3, protobuf 9.2, hir_ide 8.8, ide_db 8.6, hir_expand 8.4, project_model 7.5, ra_ap_rustc_type_ir 5.6, hir_analysis 5.3, salsa 5.3, syn 4.4, intern 4.3, build_script_build 4.0, proc_macro_api 3.8, base_db 3.6, serde_derive 3.3, cargo_metadata 3.0

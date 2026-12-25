@@ -1,0 +1,17 @@
+version (loads the compiler only)    alone:    7.4 ms, processor    7.2 ms (kernel   5.5);  16 at once: processor    8.3 ms (kernel   6.5),   0.6 ms each
+print sysroot                        alone:    8.8 ms, processor    8.8 ms (kernel   6.6);  16 at once: processor    9.8 ms (kernel   7.5),   0.7 ms each
+check of an empty crate              alone:   16.1 ms, processor   20.2 ms (kernel  14.0);  16 at once: processor   22.8 ms (kernel  17.1),   1.7 ms each
+empty library                        alone:   17.0 ms, processor   22.0 ms (kernel  15.5);  16 at once: processor   25.6 ms (kernel  19.4),   1.8 ms each
+empty library, 1 thread              alone:   16.1 ms, processor   16.8 ms (kernel  11.6);  16 at once: processor   19.9 ms (kernel  15.0),   1.6 ms each
+empty library without std            alone:   15.2 ms, processor   19.9 ms (kernel  13.6);  16 at once: processor   23.9 ms (kernel  17.9),   1.8 ms each
+empty library, no flags of ours      alone:   17.4 ms, processor   17.9 ms (kernel  12.3);  16 at once: processor   23.4 ms (kernel  17.7),   1.6 ms each
+empty library, official rustc        alone:   16.2 ms, processor   16.8 ms (kernel  12.2);  16 at once: processor   22.0 ms (kernel  17.2),   1.6 ms each
+empty program with linking           alone:   49.1 ms, processor   38.4 ms (kernel  27.8);  16 at once: processor   39.3 ms (kernel  28.2),   9.6 ms each
+   3182596:	                 number of relocations: 3538
+   3182596:	      number of relocations from cache: 1799
+   3182596:	        number of relative relocations: 220274
+   3182596:	
+   3182596:	runtime linker statistics:
+   3182596:	           final number of relocations: 3630
+   3182596:	final number of relocations from cache: 1799
+

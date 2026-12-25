@@ -25,6 +25,9 @@ VARIANTS = {  # what a "+..." after the name adds: flags of rustc, variables, or
   'noembed': ['-Zembed-metadata=no'],  # for Cargo
   'noinc': {'CARGO_INCREMENTAL': '0'},
   'keep': {'MALLOC_CONF': 'dirty_decay_ms:-1,muzzy_decay_ms:-1'},  # jemalloc never gives memory back to the kernel
+  'again': {'RUSTC_WRAPPER': str(B/'cutoff-again')},  # the wrapper with candidates/interface-hash/again.patch: huge pages, but only for crates that were compiled before
+  'same': {'RUSTC_WRAPPER': str(B/'cutoff-same')},  # a copy of cutoff-ours: how much do two equal setups differ?
+  'memory': {'BENCH_STATE': '/dev/shm/rustbench-state'},  # the state for later edits never reaches the disk
   'huge': {'MALLOC_CONF': 'thp:always,metadata_thp:always'},  # bad for full builds on fragmented memory (results/huge-pages.txt)
 }
 # What "+no-..." takes away, to see what each part gives: a flag of rustc, the wrapper, or early metadata.
@@ -55,4 +58,5 @@ SETUPS = Setups(SETUPS)
 # Baselines with the official Cranelift backend, default settings otherwise. The stable release has none, so it is rustc's own build of the commit that ours starts from,
 # and the same compiler with LLVM. As shipped, this backend cannot unwind: a panic ends the program, also inside catch_unwind.
 SETUPS['stock-nightly'] = ({'RUSTC': str(COMPILERS['base'])}, [])
+SETUPS['stock-noinc'] = ({**SETUPS['stock'][0], **VARIANTS['noinc']}, [])  # as in CI, where nobody edits afterwards
 SETUPS['stock-clif'] = ({'RUSTC': str(COMPILERS['base']), 'RUSTFLAGS': VARIANTS['clif']}, [])

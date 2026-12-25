@@ -61,6 +61,12 @@ a library can be left out is only known when all items of its dependencies are. 
 build. After an edit the wrapper turns it off (`-Zearly-metadata-skip`), and dependents wait for the full list. What was read from
 early and full metadata is joined.
 
+### Experimental: huge pages
+
+`again.patch` is not part of the wrapper. With it, the wrapper asks for huge memory pages for each crate that was compiled in the same build folder
+before. That made builds after an edit 5% to 15% faster, but it is open whether it slows down full builds (hypothesis H-3d9ace53). To try it, run
+`git apply candidates/interface-hash/again.patch` in this repository before `build.sh`.
+
 ### More work at the same time
 
 All of these need several frontend threads (`-Zunstable-options --jobs-frontend=8`).

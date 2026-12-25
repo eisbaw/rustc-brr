@@ -1,0 +1,72 @@
+rust-analyzer: 201 crates, 467 s of threads (with waiting), 307 s of it in 37 own crates
+   69.24 s  14.8%  own   38.82     115669 x  typeck_root
+   26.41 s   5.7%  own   16.40     101903 x  mir_borrowck
+   20.41 s   4.4%  own   17.62        232 x  collect_and_partition_mono_items
+   19.51 s   4.2%  own   17.33       6751 x  exported_generic_symbols
+   13.93 s   3.0%  own   12.90     454406 x  symbol_name
+   13.81 s   3.0%  own   10.48     410883 x  codegen clif ir
+   12.04 s   2.6%  own    7.74     132520 x  mir_built
+   11.17 s   2.4%  own    9.30     423346 x  items_of_instance
+    9.29 s   2.0%  own    6.38     417468 x  evaluate_root_goal_for_proof_tree_raw
+    8.94 s   1.9%  own    5.90     410887 x  Register allocation
+    8.93 s   1.9%  own    0.29         38 x  run_linker
+    8.87 s   1.9%  own    6.22     973663 x  codegen call
+    7.27 s   1.6%  own    2.50     232123 x  check_well_formed
+    7.07 s   1.5%  own    6.07     762627 x  resolve_instance_raw
+    6.83 s   1.5%  own    5.31    2049842 x  layout_of
+    5.95 s   1.3%  own    5.46       3076 x  lint_mod
+    5.34 s   1.1%  own    5.20        196 x  upstream_monomorphizations
+    4.93 s   1.1%  own    2.91     391622 x  type_op_prove_predicate
+    4.91 s   1.1%  own    1.46        236 x  expand_crate
+    4.87 s   1.0%  own    3.75      98870 x  eval_to_allocation_raw
+    4.82 s   1.0%  own    4.37        232 x  monomorphization_collector_graph_walk
+    4.80 s   1.0%  own    2.53     179298 x  optimized_mir
+    4.57 s   1.0%  own    3.05     378219 x  is_copy_raw
+    4.43 s   0.9%  own    2.93     410887 x  Compilation passes
+    4.32 s   0.9%  own    3.49     416687 x  check_mono_item
+    4.13 s   0.9%  own    3.34     492051 x  fn_abi_of_instance_no_deduced_attrs
+    3.97 s   0.9%  own    3.94      55995 x  upstream_monomorphizations_for
+    3.83 s   0.8%  own    2.91     410632 x  codegen prelude
+    3.67 s   0.8%  own    2.14     132520 x  check_match
+    3.16 s   0.7%  own    1.00      65688 x  compare_impl_item
+    3.03 s   0.6%  own    2.35     327446 x  try_normalize_generic_arg_after_erasing_regions
+    3.00 s   0.6%  own    1.37        404 x  metadata-def-ids
+    2.88 s   0.6%  own    1.47        236 x  live_symbols_and_ignored_derived_traits
+    2.80 s   0.6%  own    1.92     410883 x  codegen fn
+    2.74 s   0.6%  own    2.03        190 x  crate_variances
+    2.60 s   0.6%  own    1.44     118732 x  mir_drops_elaborated_and_const_checked
+    2.52 s   0.5%  own    1.79       3076 x  check_mod_privacy
+    2.51 s   0.5%  own    1.54     132520 x  thir_body
+    2.45 s   0.5%  own    1.59     410887 x  VCode lowering
+    2.32 s   0.5%  own    0.93        404 x  metadata-mir
+    2.21 s   0.5%  own    0.92      11656 x  coherent_trait
+    2.20 s   0.5%  own    1.92        232 x  cgu_partitioning_place_items
+    2.17 s   0.5%  own    1.63       6130 x  write object file
+    2.16 s   0.5%  own    1.27     132857 x  mir_pass_known_panics_lint
+    2.15 s   0.5%  own    1.00     132857 x  mir_pass_elaborate_drops
+    2.14 s   0.5%  own    1.67      17123 x  trait_impls_of
+    2.02 s   0.4%  own    1.17     115669 x  check_unsafety
+    2.01 s   0.4%  own    2.01   12478945 x  incr_comp_encode_dep_graph
+    2.00 s   0.4%  own    1.33     410887 x  VCode emission
+    1.99 s   0.4%  own    0.82     476457 x  lower_to_hir
+    1.89 s   0.4%  own    1.22     132857 x  mir_pass_post_analysis_normalize
+    1.83 s   0.4%  own    1.05     118754 x  mir_borrowck_implied_outlives_bounds
+    1.77 s   0.4%  own    0.98        232 x  compile_complete_CGUs
+    1.73 s   0.4%  own    1.26     118754 x  borrowck_liveness
+    1.70 s   0.4%  own    0.82     334842 x  param_env
+    1.69 s   0.4%  own    1.63      87242 x  inhabited_predicate_type
+    1.67 s   0.4%  own    1.59     403732 x  size_estimate
+    1.65 s   0.4%  own    0.53        236 x  late_resolve_crate
+    1.65 s   0.4%  own    1.06     481428 x  clauses_of
+    1.61 s   0.3%  own    0.77        234 x  link
+    1.55 s   0.3%  own    0.98       6092 x  codegen cgu
+    1.54 s   0.3%  own    0.78     142222 x  mir_pass_inst_simplify_before_inline
+    1.48 s   0.3%  own    0.93      33344 x  is_freeze_raw
+    1.47 s   0.3%  own    0.88     352047 x  needs_drop_raw
+    1.46 s   0.3%  own    1.22        236 x  misc_checking_3
+    1.42 s   0.3%  own    0.80      74735 x  metadata_decode_entry_optimized_mir
+    1.36 s   0.3%  own    1.04     235437 x  codegen_select_candidate
+    1.32 s   0.3%  own    0.72      91188 x  dropck_outlives
+    1.30 s   0.3%  own    0.77     410883 x  define function
+    1.26 s   0.3%  own    0.36       1746 x  reachable_non_generics
+crates: hir_ty 64.4, hir_def 50.0, rust_analyzer 44.1, gen_lsp_types 41.7, ide_assists 26.2, ide 17.6, project_model 14.5, hir_expand 12.4, protobuf 12.3, syntax 11.7, syn 10.0, ide_db 9.9, ide_completion 9.1, hir_ide 6.3, ra_ap_rustc_type_ir 6.3, salsa 5.8, ide_diagnostics 5.3, hir_analysis 5.0, proc_macro_api 4.7, intern 4.4, serde_derive 4.4, nix 4.2, build_script_build 3.9, ra_ap_rustc_next_trait_solver 3.5, base_db 3.3

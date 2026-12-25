@@ -1,0 +1,71 @@
+instructions with the state: 41.82 G, without: 37.18 G, difference 11.1%
+
+largest differences by file, millions of instructions:
+      454   1.1%        518 ->       64  rustc-stable-hash-0.1.2/src/sip128.rs
+      284   0.7%       1233 ->      950  library/core/src/num/uint_macros.rs
+      252   0.6%        987 ->      735  library/core/src/profiling.rs
+      243   0.6%        554 ->      311  library/compiler-builtins/compiler-builtins/./lib/builtins/aarch64/lse.S
+      227   0.5%        678 ->      450  library/core/src/sync/atomic.rs
+      209   0.5%        211 ->        1  compiler/rustc_middle/src/dep_graph/edges.rs
+      175   0.4%       1077 ->      902  library/core/src/slice/iter/macros.rs
+      139   0.3%        139 ->        0  compiler/rustc_middle/src/dep_graph/mod.rs
+      128   0.3%        221 ->       93  compiler/rustc_data_structures/src/sync/lock.rs
+      128   0.3%        494 ->      366  library/core/src/intrinsics/mod.rs
+      125   0.3%       1624 ->     1498  library/core/src/ptr/mod.rs
+      114   0.3%        186 ->       72  compiler/rustc_middle/src/dep_graph/graph.rs
+      100   0.2%       1123 ->     1023  ./string/../sysdeps/aarch64/multiarch/../memcpy.S
+       90   0.2%        237 ->      147  library/core/src/cell.rs
+       76   0.2%         99 ->       23  library/std/src/sys/thread_local/native/mod.rs
+       75   0.2%        779 ->      704  library/alloc/src/raw_vec/mod.rs
+       73   0.2%        976 ->      903  library/alloc/src/vec/mod.rs
+       70   0.2%       1447 ->     1377  library/core/src/slice/index.rs
+       68   0.2%         68 ->        0  compiler/rustc_middle/src/dep_graph/serialized.rs
+       64   0.2%        363 ->      300  compiler/rustc_type_ir/src/ty_kind.rs
+       64   0.2%        333 ->      270  library/core/src/ptr/non_null.rs
+       61   0.1%        607 ->      546  hashbrown-0.17.1/src/raw.rs
+       59   0.1%        138 ->       79  parking_lot-0.12.5/src/raw_mutex.rs
+       54   0.1%         65 ->       11  compiler/rustc_middle/src/ich.rs
+       53   0.1%        304 ->      252  library/core/src/mem/mod.rs
+       43   0.1%        150 ->      106  compiler/rustc_span/src/span_encoding.rs
+       42   0.1%        295 ->      252  library/core/src/slice/mod.rs
+       42   0.1%         68 ->       26  compiler/rustc_serialize/src/leb128.rs
+       41   0.1%         44 ->        3  compiler/rustc_middle/src/ty/context/tls.rs
+       39   0.1%        110 ->       71  compiler/rustc_serialize/src/opaque.rs
+       33   0.1%        414 ->      381  library/core/src/ptr/mut_ptr.rs
+       29   0.1%        720 ->      691  library/core/src/option.rs
+
+largest differences by function, millions of instructions:
+      353   0.8%        364 ->       10  <rustc_type_ir::ty_kind::TyKind<rustc_middle::ty::context::TyCtxt> as rustc_data_structures::stable_hash::StableHash>::stable_has
+      279   0.7%        279 ->        0  rustc_middle::dep_graph::read_deps::<<rustc_middle::dep_graph::graph::DepGraph>::read_index::{closure#0}>::{closure#0}
+      240   0.6%        240 ->        0  <rustc_middle::dep_graph::graph::DepGraphData>::alloc_and_color_node
+      214   0.5%        240 ->       26  <rustc_stable_hash::sip128::SipHasher128>::short_write_process_buffer::<8>
+      168   0.4%        168 ->        0  <rustc_middle::query::on_disk_cache::CacheEncoder as rustc_span::SpanEncoder>::encode_span
+      155   0.4%        175 ->       21  <rustc_middle::ich::StableHashState as rustc_data_structures::stable_hash::StableHashCtxt>::stable_hash_span
+      131   0.3%        131 ->        0  <rustc_middle::mir::BasicBlockData as rustc_data_structures::stable_hash::StableHash>::stable_hash::<rustc_middle::ich::StableHas
+      117   0.3%        234 ->      117  __aarch64_cas1_rel
+      117   0.3%        234 ->      117  __aarch64_cas1_acq
+       99   0.2%        868 ->      769  __GI_memcpy
+       88   0.2%         89 ->        1  <&rustc_middle::ty::list::RawList<(), rustc_middle::ty::generic_args::GenericArg> as rustc_data_structures::stable_hash::StableHa
+       88   0.2%        114 ->       27  <rustc_type_ir::search_graph::SearchGraph<rustc_next_trait_solver::solve::search_graph::SearchGraphDelegate<rustc_trait_selection
+       76   0.2%         83 ->        7  <rustc_metadata::creader::CStore as rustc_crate_store::cstore::CrateStore>::def_path_hash
+       74   0.2%         74 ->        0  <rustc_abi::LayoutData<rustc_abi::layout::FieldIdx, rustc_abi::layout::VariantIdx> as rustc_data_structures::stable_hash::StableH
+       72   0.2%         74 ->        2  <rustc_stable_hash::sip128::SipHasher128>::finish128_inner
+       63   0.1%         63 ->        0  rustc_query_impl::execution::try_execute_query::<rustc_middle::query::caches::DefaultCache<rustc_middle::ty::PseudoCanonicalInput
+       51   0.1%         51 ->        0  rustc_middle::ty::codec::encode_with_shorthand::<rustc_middle::query::on_disk_cache::CacheEncoder, rustc_middle::ty::Ty, <rustc_m
+       48   0.1%         51 ->        3  <rustc_stable_hash::sip128::SipHasher128>::short_write_process_buffer::<4>
+       46   0.1%         46 ->        0  <rustc_middle::mir::syntax::Operand as rustc_data_structures::stable_hash::StableHash>::stable_hash::<rustc_middle::ich::StableHa
+       42   0.1%        269 ->      227  <rustc_next_trait_solver::solve::eval_ctxt::EvalCtxt<rustc_trait_selection::solve::delegate::SolverDelegate, rustc_middle::ty::co
+       36   0.1%         36 ->        0  <&rustc_data_structures::unord::UnordMap<&rustc_middle::ty::list::RawList<(), rustc_middle::ty::generic_args::GenericArg>, rustc_
+       36   0.1%        363 ->      328  <rustc_symbol_mangling::v0::V0SymbolMangler as rustc_middle::ty::print::Printer>::print_def_path
+       36   0.1%         36 ->        0  <rustc_type_ir::binder::Binder<rustc_middle::ty::context::TyCtxt, rustc_type_ir::predicate_kind::PredicateKind<rustc_middle::ty::
+       33   0.1%         33 ->        0  rustc_interface::callbacks::track_span_parent
+       33   0.1%         77 ->       44  <rustc_stable_hash::sip128::SipHasher128>::slice_write_process_buffer
+       32   0.1%         96 ->       65  rustc_monomorphize::collector::should_codegen_locally
+       30   0.1%         30 ->        0  <rustc_middle::mir::Body as rustc_data_structures::stable_hash::StableHash>::stable_hash::<rustc_middle::ich::StableHashState>
+       30   0.1%         30 ->        0  <rustc_query_impl::query_vtables::region_scope_tree::make_query_vtable::{closure#2} as core::ops::function::FnOnce<(&mut rustc_mi
+       29   0.1%         33 ->        4  <rustc_stable_hash::sip128::SipHasher128>::short_write_process_buffer::<1>
+       28   0.1%         28 ->        0  rustc_query_impl::query_vtables::layout_of::execute_query_incr::__rust_end_short_backtrace
+       27   0.1%         27 ->        0  rustc_query_impl::execution::try_execute_query::<rustc_middle::query::caches::DefIdCache<rustc_middle::query::erase::ErasedData<[
+       24   0.1%         78 ->       54  <rustc_codegen_cranelift::common::FunctionCx as rustc_middle::ty::layout::LayoutOf>::spanned_layout_of
+
+
