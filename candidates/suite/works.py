@@ -4,12 +4,15 @@ Runs the programs that "bench.py run" left in targets/, on the sources of the pr
 import importlib.util, os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile
 spec = importlib.util.spec_from_file_location('bench', pathlib.Path(__file__).with_name('bench.py')); bench = importlib.util.module_from_spec(spec); spec.loader.exec_module(bench)
 SRC = bench.SRC; bad = 0
+def put(z, name, text):
+    """With a fixed date: writestr(name) takes the current time, and then uv shows other hashes in each run"""
+    i = zipfile.ZipInfo(name); i.external_attr = 0o600 << 16; z.writestr(i, text)
 def wheels(d):
     """A small index: a needs b and c, c needs an older b, and there are three versions of b."""
     d.mkdir()
     for n, v, need in (('a', '1.0', ['b', 'c>=1; python_version > "3"']), ('b', '1.0', []), ('b', '1.5', []), ('b', '2.0', []), ('c', '1.0', []), ('c', '1.2', ['b<2'])):
         with zipfile.ZipFile(d/f'{n}-{v}-py3-none-any.whl', 'w') as z:
-            i = f'{n}-{v}.dist-info'; z.writestr(f'{n}.py', f'V = "{v}"\n'); z.writestr(f'{i}/METADATA', f'Metadata-Version: 2.1\nName: {n}\nVersion: {v}\n' + ''.join(f'Requires-Dist: {r}\n' for r in need)); z.writestr(f'{i}/WHEEL', 'Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n'); z.writestr(f'{i}/RECORD', '')
+            i = f'{n}-{v}.dist-info'; put(z, f'{n}.py', f'V = "{v}"\n'); put(z, f'{i}/METADATA', f'Metadata-Version: 2.1\nName: {n}\nVersion: {v}\n' + ''.join(f'Requires-Dist: {r}\n' for r in need)); put(z, f'{i}/WHEEL', 'Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n'); put(z, f'{i}/RECORD', '')
 def tasks(project, d):
     """Name, arguments, standard input"""
     r = SRC/project

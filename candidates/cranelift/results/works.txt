@@ -1,0 +1,12 @@
+# works.py ruff,uv stock v-slots+all+best+complete+clif+path: programs built by "ours + Cranelift" (default register allocator), compared with those built by the official compiler
+ok    ruff check: exit 1, 3611083 + 558 characters
+ok    ruff fix: exit 1, 20883 + 373 characters
+ok    ruff format: exit 2, 773078 + 3928 characters
+ok    ruff graph: exit 0, 4580 + 77 characters
+ok    uv resolve: exit 0, 195 + 25 characters
+ok    uv resolve, conflict: exit 1, 0 + 281 characters
+ok    uv hashes: exit 0, 468 + 25 characters
+ok    uv install: exit 0, 0 + 135 characters
+ok    uv list: exit 0, 64 + 41 characters
+ok    uv versions: exit 0, 123 + 0 characters
+0 wrong

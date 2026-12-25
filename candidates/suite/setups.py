@@ -8,6 +8,7 @@ COMPILERS = {
   'ours': B/'fork-pgo/rustc/build-pgo/host/stage2/bin/rustc',  # built like the official one (candidates/interface-hash/optimized.sh), so it can be compared with that
   'bolt': B/'ours-bolt/bin/rustc',  # the same after BOLT (H-284bbe36)
   'native': B/'fork-pgo/rustc/build-native/host/stage2/bin/rustc',  # compiled for the processor it runs on
+  **{f'v-{d.parent.name}': d.parent/'bin/rustc' for d in (B/'variants').glob('*/variant.json')},  # built in other ways (candidates/compiler-build)
   'ours-2': B/'ours-2/bin/rustc',  # from before the lock-free interners (H-23a2608a)
 }
 FLAGS = '-Zinterface-hash -Zstable-impl-numbers -Zparallel-metadata -Zearly-collection'
@@ -23,6 +24,7 @@ VARIANTS = {  # what a "+..." after the name adds: flags of rustc, variables, or
   'mopt': {'CARGO_PROFILE_DEV_BUILD_OVERRIDE_OPT_LEVEL': '1'},
   'noembed': ['-Zembed-metadata=no'],  # for Cargo
   'noinc': {'CARGO_INCREMENTAL': '0'},
+  'keep': {'MALLOC_CONF': 'dirty_decay_ms:-1,muzzy_decay_ms:-1'},  # jemalloc never gives memory back to the kernel
   'huge': {'MALLOC_CONF': 'thp:always,metadata_thp:always'},  # bad for full builds on fragmented memory (results/huge-pages.txt)
 }
 # What "+no-..." takes away, to see what each part gives: a flag of rustc, the wrapper, or early metadata.

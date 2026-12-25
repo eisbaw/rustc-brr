@@ -7,9 +7,8 @@ programs in less time. We did not write it. This directory holds an analysis of 
 
 * **The official build of the backend cannot unwind.** Any panic ends the program, also inside `catch_unwind`. The reason is a feature named
   `unwinding`, which is off. Our build switches it on, and all numbers for "ours + Cranelift" include the cost of that.
-* **We no longer use the faster register allocator.** The numbers of "ours + Cranelift" in the [main README](../../README.md#results-so-far) are
-  still from the time when we did. It makes programs slow, and deep recursion can overflow their stack.
-  [More below](#a-faster-register-allocator-and-many-equal-functions).
+* **We no longer use the faster register allocator.** It makes programs slow, and deep recursion can overflow their stack. [More
+  below](#a-faster-register-allocator-and-many-equal-functions).
 * **The stable release of Rust has no Cranelift.** So "official + Cranelift" is rustc's own build of the commit that our compiler starts from.
 
 ## Where the time goes
@@ -96,10 +95,12 @@ makes a profile from other crates, those of rustc-perf, and builds the backend w
   nine tasks of ripgrep and rust-analyzer that take more than 30 ms, the programs take 1.4 to 2.2 times as long as with the default allocator, and
   those take 1.4 to 1.9 times as long as with LLVM (medians of 3 rounds, [speed.jsonl](results/speed.jsonl), made by
   [speed.py](../suite/speed.py)). We have not timed programs built without the patch.
-* **So we use the default allocator now.** With the patched one, a full build of ripgrep or rust-analyzer takes 1% or 2% less time than with the default
-  one, and a build after an edit no less. That is not worth programs that take about twice as long. The build times are in
-  [slots.jsonl](results/slots.jsonl), 6 rounds: `v-base` is our compiler without the patch, `v-slots` with it, and only setups with `+single` use
-  this allocator.
+* **So we use the default allocator now.** It costs 1.5% to 3.0% more processor time in full builds of the four projects. Their elapsed time
+  changes by -5% to +6%, and that of builds after an edit by -2% to +5%, which we cannot tell from noise
+  ([allocators.jsonl](../suite/results/allocators.jsonl), 5 rounds). That is worth it, because programs built with the other one take about twice
+  as long. With the default allocator, ruff and uv give the same output as when the official compiler has built them, in all 10 tasks of
+  [works.py](../suite/works.py) ([works.txt](results/works.txt)). An earlier series, [slots.jsonl](results/slots.jsonl), also has our compiler
+  without the patch (`v-base`; `v-slots` is with it). Only setups with `+single` use the single-pass allocator.
 * 80% of all functions that Cranelift compiles in a full build of rust-analyzer (counted on the laptop) are the same as an earlier one,
   apart from the names in them. They hold 59% of the instructions. Most of this happens within one crate (64% of the functions), so a cache
   in memory would find them. The two ideas do not add up: with the faster allocator, there is less that a cache could save.

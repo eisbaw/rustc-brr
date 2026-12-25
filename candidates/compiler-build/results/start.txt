@@ -1,0 +1,24 @@
+-vV            processor   8.61 ms (1.000)  time   8.54 ms (1.000)  base
+-vV            processor   8.58 ms (0.997)  time   8.51 ms (0.997)  native
+-vV            processor   8.49 ms (0.986)  time   8.43 ms (0.987)  page4k
+-vV            processor   8.77 ms (1.019)  time   8.77 ms (1.027)  mimalloc
+-vV            processor   9.18 ms (1.067)  time   9.10 ms (1.067)  relr
+-vV            processor   8.85 ms (1.029)  time   8.75 ms (1.026)  o2
+empty library  processor  21.91 ms (1.000)  time  17.84 ms (1.000)  base
+empty library  processor  21.93 ms (1.001)  time  17.82 ms (0.999)  native
+empty library  processor  19.87 ms (0.907)  time  16.26 ms (0.912)  page4k
+empty library  processor  17.99 ms (0.821)  time  15.41 ms (0.864)  mimalloc
+empty library  processor  22.75 ms (1.038)  time  18.75 ms (1.051)  relr
+empty library  processor  22.28 ms (1.017)  time  18.32 ms (1.027)  o2
+
+Second round, with its own base:
+-vV            processor   8.90 ms (1.000)  time   8.85 ms (1.000)  base
+-vV            processor   9.17 ms (1.030)  time   9.12 ms (1.031)  small
+-vV            processor   9.07 ms (1.020)  time   9.02 ms (1.019)  trained
+-vV            processor   8.78 ms (0.987)  time   8.72 ms (0.985)  bolt
+-vV            processor   8.18 ms (0.920)  time   8.15 ms (0.922)  best
+empty library  processor  22.01 ms (1.000)  time  17.85 ms (1.000)  base
+empty library  processor  19.28 ms (0.876)  time  16.53 ms (0.926)  small
+empty library  processor  22.07 ms (1.003)  time  17.94 ms (1.005)  trained
+empty library  processor  21.74 ms (0.988)  time  17.70 ms (0.991)  bolt
+empty library  processor  17.99 ms (0.818)  time  15.34 ms (0.859)  best
