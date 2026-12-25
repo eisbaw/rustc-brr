@@ -115,7 +115,7 @@ faster (H-dbb78ff2, H-de9378ef, H-b4c8667d). Computing the live symbols before t
 wait for them, but a check did not get faster (H-f5e39b54). The code of these is not in the patch.
 
 BOLT, which orders the code of the finished compiler anew, made a check only 1% faster (H-284bbe36), and optimized procedural macros
-(`profile.dev.build-override`) made a clean build 14% slower (H-70c1b941). `optimized.sh` does neither.
+(`profile.dev.build-override`) made a clean build take 17% longer (H-70c1b941). `optimized.sh` does neither.
 
 ## What always goes to rustc
 
@@ -141,7 +141,7 @@ file of the macro has changed.
 
 ## Results
 
-The [main README](../../README.md#results-so-far) compares this with the official compiler. What it calls "Ours" has more than the
+[docs/results.md](../../docs/results.md) compares this with the official compiler. What it calls "Ours" has more than the
 flags above: the patch and `-Zcomplete-units` from [candidates/cranelift](../cranelift/README.md), Cargo with
 [candidates/critical-path](../critical-path/README.md) and `-Zcritical-path`, `-Zcache-macros-of`, the mold linker, and line
 tables as the only debug information. [setups.py](../suite/setups.py) has the exact settings. Measurements of single parts are in
