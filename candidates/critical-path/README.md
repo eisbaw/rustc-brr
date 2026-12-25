@@ -2,7 +2,7 @@
 
 Cargo starts the unit first that the most others depend on, and takes all of them for equally long. A build script that compiles
 a large C library for one crate then comes late: in a check of uv, `tikv-jemalloc-sys` was ready after 2.7 s, started after 7.8 s, and took
-15.5 s, with which the check ended. CPU only, and only in Cargo.
+15.5 s, with which the check ended. CPU only, and only in Cargo. **It has helped, so it is part of [rustc-brr](../rustc-brr/README.md).** This folder has the measurements.
 
 With `-Zcritical-path`, Cargo starts the unit first from which the longest path leads to the end of the build. The time for an
 edge is the time until the metadata is there if the dependent needs no more than that, otherwise until the unit is done.
@@ -13,21 +13,9 @@ edge is the time until the metadata is there if the dependent needs no more than
 * **Without a time** it guesses: 20 s for a build script of a package with `links`, which mostly compile a C library, 1 s for a library.
 * The times change the order and nothing else. The file can be deleted, damaged or read-only.
 
-## Build and use
-
-`build.sh HEADSTART [CARGO_AND_RUSTC_BIN]` adds `cargo.patch` to the Cargo of [Headstart](https://github.com/PowderworksCode/headstart), after its
-`scripts/setup.sh`. The flag works without `-Zheadstart` and with any rustc:
-
-```sh
-RUSTC_BOOTSTRAP=1 $HEADSTART/cargo/target/release/cargo build -Zcritical-path
-```
-
-## Tests
-
-* `order.py CARGO RUSTC`: a project whose slow build script nobody but the program needs. With times, that script has to start among the first two. Program,
-  warnings and errors have to stay the same without times, with a damaged file, with one that cannot be written, and with two builds at once.
-* Unit tests in `cargo.patch`: the order for a small graph, and damaged lines.
-* Cargo's own tests, for what builds something, with the flag forced on: the same ones pass and fail as in Cargo without the patch.
+The code is in the Cargo patch of [rustc-brr](../rustc-brr/README.md), and its test is `tests/order.py` there. The flag works without the rest of
+rustc-brr and with any rustc. Unit tests in the patch check the order for a small graph, and damaged lines. Of Cargo's own tests, those that
+build something pass and fail as in Cargo without the patch when the flag is forced on.
 
 ## Results
 

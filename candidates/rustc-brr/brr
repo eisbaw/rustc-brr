@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# brr COMMAND...: Cargo with the compiler, the wrapper and the settings of rustc-brr, for example brr build or brr check. Needs mold in PATH.
+# BRR_BACKEND=llvm     LLVM instead of Cranelift, also in dev builds: programs run faster, builds of large crates take longer
+# BRR_MACROS=NAME,...  keep the output of the procedural macros of these crates. You promise that they read nothing but their input, see README.md
+# BRR_LOG=FILE         why each library and program was compiled, or that it was not
+# brr --flags prints the flags for rustc. Your own RUSTFLAGS come after them; flags in .cargo/config.toml do not count, as always when RUSTFLAGS is set.
+set -euo pipefail
+here=$(realpath "$0"); here=${here%/*}; fail() { echo "brr: $*" >&2; exit 2; }
+flags="-Zunstable-options --jobs-frontend=8 -Zinterface-hash -Zstable-impl-numbers -Zgeneric-keys"
+flags+=" -Zparallel-metadata -Zearly-collection -Zmetadata-beside-lints -Zcodegen-beside-metadata -Zcomplete-units -Zfast-exit"
+[ -z "${BRR_MACROS:-}" ] || flags+=" -Zcache-macros-of=${BRR_MACROS//[[:space:]]/}"
+backend=${BRR_BACKEND:-cranelift}; case $backend in cranelift | llvm) ;; *) fail "BRR_BACKEND is cranelift or llvm" ;; esac
+case ${1:-} in
+  --flags) echo "$flags -Zcodegen-backend=$backend"; exit ;;
+  clippy) fail "Clippy only works with its own compiler: use cargo clippy, best with another CARGO_TARGET_DIR" ;;
+esac
+[ -z "${CARGO_ENCODED_RUSTFLAGS:-}" ] || fail "put your flags into RUSTFLAGS: with CARGO_ENCODED_RUSTFLAGS, Cargo would ignore all others"
+unset CARGO_ENCODED_RUSTFLAGS; [ -z "${BRR_LOG:-}" ] || { BRR_LOG=$(realpath -m "$BRR_LOG"); export BRR_LOG; }  # the wrapper runs in the folders of the packages
+export RUSTC="$here/rustc/bin/rustc" RUSTDOC="$here/rustc/bin/rustdoc" RUSTC_WRAPPER="$here/wrapper" RUSTC_BOOTSTRAP=1 RUSTFLAGS="-Clink-arg=-fuse-ld=mold $flags${RUSTFLAGS:+ $RUSTFLAGS}"
+# Only for the profile dev and those that inherit from it, as test does. A project can still choose for single packages.
+export CARGO_UNSTABLE_CODEGEN_BACKEND=true CARGO_PROFILE_DEV_CODEGEN_BACKEND="$backend" CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}"
+exec "$here/cargo" -Zheadstart -Zcritical-path "$@"

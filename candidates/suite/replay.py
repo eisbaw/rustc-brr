@@ -22,7 +22,7 @@ def prepare(project, setups, n, what='build'):
     trees = {}
     for s in setups:
         t = trees[s] = bench.Tree(project, s); name = 'replay-' + re.sub(r'\W+', '-', s); t.dir = B/'work'/name/project; t.target = B/'targets'/(name + what)/project
-        t.log = B/f'tmp/replay-{os.getpid()}-{len(trees)}'; t.env['CUTOFF_LOG'] = str(t.log); t.dir.parent.mkdir(parents=True, exist_ok=True)
+        t.log = B/f'tmp/replay-{os.getpid()}-{len(trees)}'; t.env['BRR_LOG'] = str(t.log); t.dir.parent.mkdir(parents=True, exist_ok=True)
         if not t.dir.exists(): subprocess.run(['git', 'clone', '-q', '--shared', '--no-checkout', str(B/'hist'/project), str(t.dir)], check=True)
     for c in commits:  # the network only here, not in the timed part
         t = trees[setups[0]]; go(t, c); subprocess.run(['cargo', 'fetch', '-q', '--locked'], cwd=t.dir, env=t.env, check=True)

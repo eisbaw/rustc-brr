@@ -1,0 +1,78 @@
+Tests of the final build of rustc-brr on the GX10, 2026-12-25 (tests/tests.sh OUT CARGO).
+killed: 4 cases, 0 wrong
+commands: 34 commands, 0 wrong
+hashes: 159 cases, 0 wrong
+hashes-early: 159 cases, 0 wrong
+edits-early: 342 edits, 0 wrong; 777 libraries compiled, 516 left out
+edits: 342 edits, 0 wrong; 777 libraries compiled, 516 left out
+holes: 1212 builds, 0 wrong; 2202 compiled, 798 left out, 408 of them programs that were linked
+holes-early: 1212 builds, 0 wrong; 2202 compiled, 798 left out, 408 of them programs that were linked
+links-llvm-cargo: 486 builds, 0 wrong; 1128 compiled, 702 left out, 366 of them programs that were linked
+links-llvm: 486 builds, 0 wrong; 1128 compiled, 702 left out, 366 of them programs that were linked
+order: 0 wrong
+order-early: 0 wrong
+reuse: 33 builds, 0 wrong
+
+ends.py failed in that run because the test itself gave --jobs-frontend a second time. Corrected, with the same compiler:
+warnings: exit 0, 3 lines, 0 wrong, 0 known differences of 30 runs
+expectation: exit 0, 3 lines, 0 wrong, 30 known differences of 30 runs
+denied lint: exit 1, 2 lines, 0 wrong, 0 known differences of 30 runs
+lint and collection: exit 1, 2 lines, 0 wrong, 0 known differences of 30 runs
+collection: exit 1, 5 lines, 0 wrong, 0 known differences of 30 runs
+collection, lib: exit 1, 5 lines, 0 wrong, 0 known differences of 30 runs
+same symbol: exit 1, 3 lines, 0 wrong, 0 known differences of 30 runs
+recursion: exit 1, 3 lines, 0 wrong, 0 known differences of 30 runs
+dead code and collection: exit 1, 5 lines, 0 wrong, 8 known differences of 30 runs
+crash in collection: exit 101, 9 lines, 0 wrong, 8 known differences of 30 runs
+item in an attribute: exit 1, 2 lines, 0 wrong, 0 known differences of 30 runs
+type: exit 1, 3 lines, 0 wrong, 0 known differences of 30 runs
+borrow: exit 1, 3 lines, 0 wrong, 0 known differences of 30 runs
+missing item: exit 1, 3 lines, 0 wrong, 0 known differences of 30 runs
+overlap: exit 1, 3 lines, 0 wrong, 0 known differences of 30 runs
+ill-formed: exit 1, 3 lines, 0 wrong, 0 known differences of 30 runs
+privacy: exit 1, 2 lines, 0 wrong, 0 known differences of 30 runs
+no such library: exit 1, 2 lines, 0 wrong, 0 known differences of 30 runs
+dead code and collection, one core: exit 1, 5 lines, 0 wrong, 26 known differences of 150 runs
+crash in collection, one core: exit 101, 9 lines, 0 wrong, 17 known differences of 150 runs
+lint and collection, one core: exit 1, 2 lines, 0 wrong, 0 known differences of 150 runs
+same source, without the flags: 1 different metadata in 30 builds; {'202 of 202 objects reused': 30}; 0 wrong
+same source, with them: 1 different metadata in 30 builds; {'202 of 202 objects reused': 30}; 0 wrong
+failed link: exit 1, then 0, 146 of 147 objects reused (without the state: 0 of 147 objects reused); 0 wrong of 30 runs
+killed, lib: 0 wrong of 150; 126 before the output, 18 state published, 6 too late
+killed, bin: 0 wrong of 150; 122 state published, 27 too late, 1 before the output
+1350 builds, 0 wrong
+PASSED
+
+equal.py PROJECT rustc-brr 4, for ripgrep, uv, ruff and rust-analyzer: the machine code after each of 4 commits, against a build from nothing:
+855d9d30b   0.41 s, compiled 3, same 1: 24514 functions and constants in 35 libraries, 27786 functions in the program, 0 differences, 0 in who has a copy
+5302ffaeb   0.69 s, compiled 3, same 1: 24515 functions and constants in 35 libraries, 27810 functions in the program, 0 differences, 0 in who has a copy
+9c49a2589   0.55 s, compiled 2, same 1: 24515 functions and constants in 35 libraries, 27988 functions in the program, 0 differences, 0 in who has a copy
+3e85c6c14   0.93 s, compiled 10, same 0: 24562 functions and constants in 35 libraries, 28115 functions in the program, 0 differences, 0 in who has a copy
+4 commits, 0 with differences
+785927d65   3.37 s, compiled 10, same 36: 527753 functions and constants in 499 libraries, 403654 functions in the program, 0 differences, 0 in who has a copy
+1bd308f68   1.10 s, compiled 1, same 57: 527756 functions and constants in 499 libraries, 403655 functions in the program, 0 differences, 5 in who has a copy
+    (copy) build/uv-extract/b8a668c058bfcaa5/out/libuv_extract-b8a668c058bfcaa5.rlib: _RNvXs2TE8E5_NtCskeOm2QnRSGv_10uv_extract5errorNtBa_5ErrorNtNtCskc8OdELQqWX_4core3fmt7Display3fmt differs
+    (copy) build/uv-pypi-types/56b4100b84bfd1a1/out/libuv_pypi_types-56b4100b84bfd1a1.rlib: _RINvMs2_NtCskc8OdELQqWX_4core3fmtNtB6_9Arguments3newKj43_Kj1_ECsc6MHD3DmEd9_13uv_pypi_types only after the edits
+    (copy) build/uv-pypi-types/56b4100b84bfd1a1/out/libuv_pypi_types-56b4100b84bfd1a1.rlib: _RNvXs4kkDh7_NtCsc6MHD3DmEd9_13uv_pypi_types11simple_jsonNtBa_9HashErrorNtNtCskc8OdELQqWX_4core3fmt7Display3fmt differs
+    (copy) build/uv-torch/4d06ea0e44622df1/out/libuv_torch-4d06ea0e44622df1.rlib: _RNvMs48CSV3_NtCsd7W03c5tVq6_8uv_torch6nvidiaNtBa_9NvidiaGpu21detect_driver_version differs
+b6e048468   6.62 s, compiled 11, same 2: 527832 functions and constants in 499 libraries, 403730 functions in the program, 0 differences, 5 in who has a copy
+    (copy) build/uv-extract/b8a668c058bfcaa5/out/libuv_extract-b8a668c058bfcaa5.rlib: _RNvXs2TE8E5_NtCskeOm2QnRSGv_10uv_extract5errorNtBa_5ErrorNtNtCskc8OdELQqWX_4core3fmt7Display3fmt differs
+    (copy) build/uv-pypi-types/56b4100b84bfd1a1/out/libuv_pypi_types-56b4100b84bfd1a1.rlib: _RINvMs2_NtCskc8OdELQqWX_4core3fmtNtB6_9Arguments3newKj43_Kj1_ECsc6MHD3DmEd9_13uv_pypi_types only after the edits
+    (copy) build/uv-pypi-types/56b4100b84bfd1a1/out/libuv_pypi_types-56b4100b84bfd1a1.rlib: _RNvXs4kkDh7_NtCsc6MHD3DmEd9_13uv_pypi_types11simple_jsonNtBa_9HashErrorNtNtCskc8OdELQqWX_4core3fmt7Display3fmt differs
+    (copy) build/uv-torch/4d06ea0e44622df1/out/libuv_torch-4d06ea0e44622df1.rlib: _RNvMs48CSV3_NtCsd7W03c5tVq6_8uv_torch6nvidiaNtBa_9NvidiaGpu21detect_driver_version differs
+088beee13   4.74 s, compiled 8, same 33: 527833 functions and constants in 499 libraries, 403731 functions in the program, 0 differences, 5 in who has a copy
+    (copy) build/uv-extract/b8a668c058bfcaa5/out/libuv_extract-b8a668c058bfcaa5.rlib: _RNvXs2TE8E5_NtCskeOm2QnRSGv_10uv_extract5errorNtBa_5ErrorNtNtCskc8OdELQqWX_4core3fmt7Display3fmt differs
+    (copy) build/uv-pypi-types/56b4100b84bfd1a1/out/libuv_pypi_types-56b4100b84bfd1a1.rlib: _RINvMs2_NtCskc8OdELQqWX_4core3fmtNtB6_9Arguments3newKj43_Kj1_ECsc6MHD3DmEd9_13uv_pypi_types only after the edits
+    (copy) build/uv-pypi-types/56b4100b84bfd1a1/out/libuv_pypi_types-56b4100b84bfd1a1.rlib: _RNvXs4kkDh7_NtCsc6MHD3DmEd9_13uv_pypi_types11simple_jsonNtBa_9HashErrorNtNtCskc8OdELQqWX_4core3fmt7Display3fmt differs
+    (copy) build/uv-torch/4d06ea0e44622df1/out/libuv_torch-4d06ea0e44622df1.rlib: _RNvMs48CSV3_NtCsd7W03c5tVq6_8uv_torch6nvidiaNtBa_9NvidiaGpu21detect_driver_version differs
+4 commits, 0 with differences
+d113e1a5b  14.70 s, compiled 20, same 0: 317211 functions and constants in 305 libraries, 212918 functions in the program, 0 differences, 0 in who has a copy
+a9dea8a9f   8.36 s, compiled 20, same 0: 317021 functions and constants in 305 libraries, 212692 functions in the program, 0 differences, 0 in who has a copy
+19ad8c762   7.10 s, compiled 12, same 8: 317028 functions and constants in 305 libraries, 212699 functions in the program, 0 differences, 0 in who has a copy
+c43b2afd7   2.23 s, compiled 7, same 5: 317021 functions and constants in 305 libraries, 212685 functions in the program, 0 differences, 0 in who has a copy
+4 commits, 0 with differences
+7c4155e5c   3.57 s, compiled 3, same 0: 394811 functions and constants in 199 libraries, 348867 functions in the program, 0 differences, 0 in who has a copy
+93f48034d   3.48 s, compiled 6, same 3: 394811 functions and constants in 199 libraries, 348867 functions in the program, 0 differences, 0 in who has a copy
+f75c1699e   3.05 s, compiled 3, same 0: 394811 functions and constants in 199 libraries, 348867 functions in the program, 0 differences, 0 in who has a copy
+f7b00e728   4.91 s, compiled 3, same 1: 394811 functions and constants in 199 libraries, 348867 functions in the program, 0 differences, 0 in who has a copy
+4 commits, 0 with differences

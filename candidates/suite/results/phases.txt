@@ -1,0 +1,145 @@
+
+ripgrep, ours+all+best+complete+clif+again+path, body: 0.45 s (0.41 to 0.46)
+  0.05   0.15  ignore, 5 times
+  0.05   0.13      total
+  0.11   0.03      generate_crate_metadata
+  0.14   0.02      codegen_crate
+  0.16   0.28  rg (program), 5 times
+  0.17   0.26      total
+  0.18   0.03      expand_crate
+  0.18   0.03      macro_expand_crate
+  0.26   0.06      codegen_crate
+  0.27   0.03      monomorphization_collector_graph_walk
+  0.33   0.04      incr_comp_persist_result_cache
+  0.33   0.04      serialize_dep_graph
+  0.36   0.06      link
+  0.37   0.06      link_binary
+  0.37   0.06      link_crate
+  0.38   0.04      run_linker
+
+rust-analyzer, ours+all+best+complete+clif+again+path, body: 1.94 s (1.89 to 1.98)
+  0.12   1.61  hir_ty, 5 times
+  0.12   1.59      total
+  0.17   0.20      expand_crate
+  0.17   0.20      macro_expand_crate
+  0.38   0.10      resolve_crate
+  0.39   0.08      late_resolve_crate
+  0.65   0.04      coherence_checking
+  0.65   0.04      type_check_crate_interfaces
+  0.70   0.02      type_check_crate_bodies
+  0.72   0.03      MIR_borrow_checking
+  0.75   0.18      misc_checking_3
+  0.75   0.09      monomorphization_collector_root_collections
+  0.75   0.49      generate_crate_metadata
+  0.78   0.14      module_lints
+  0.78   0.14      lint_checking
+  0.83   0.17      monomorphization_collector_graph_walk
+  0.88   0.08      metadata-mir
+  0.95   0.17      metadata-def-ids
+  1.01   0.07      cgu_partitioning_place_items
+  1.01   0.08      cgu_partitioning
+  1.01   0.08      partition_and_assert_distinct_symbols
+  1.01   0.06      assert_symbols_are_distinct
+  1.13   0.07      metadata-exported-symbols
+  1.23   0.15      codegen_crate
+  1.24   0.12      compile_complete_CGUs
+  1.38   0.20      incr_comp_persist_result_cache
+  1.38   0.20      serialize_dep_graph
+  1.45   0.13      incr_comp_serialize_result_cache
+  1.45   0.12      encode_query_values
+  1.58   0.13      link
+  1.60   0.11      link_binary
+  1.60   0.11      link_crate
+  1.60   0.03      write_used_symbols
+  1.63   0.08      link_rlib
+  1.32   0.59  rust_analyzer (program), 5 times
+  1.32   0.57      total
+  1.34   0.03      expand_crate
+  1.34   0.03      macro_expand_crate
+  1.38   0.04      monomorphization_collector_graph_walk
+  1.38   0.06      codegen_crate
+  1.51   0.37      link
+  1.71   0.17      link_binary
+  1.71   0.17      link_crate
+  1.72   0.16      run_linker
+
+ruff, ours+all+best+complete+clif+again+path, body: 2.90 s (2.60 to 2.96)
+  0.14   2.55  ruff_linter, 5 times
+  0.15   2.53      total
+  0.21   0.38      expand_crate
+  0.21   0.38      macro_expand_crate
+  0.59   0.17      resolve_crate
+  0.62   0.13      late_resolve_crate
+  1.09   0.06      coherence_checking
+  1.09   0.06      type_check_crate_interfaces
+  1.15   0.04      type_check_crate_bodies
+  1.19   0.04      MIR_borrow_checking
+  1.24   0.15      monomorphization_collector_root_collections
+  1.24   0.26      misc_checking_3
+  1.25   0.62      generate_crate_metadata
+  1.39   0.17      monomorphization_collector_graph_walk
+  1.43   0.06      metadata-mir
+  1.49   0.31      metadata-def-ids
+  1.57   0.06      cgu_partitioning_place_items
+  1.57   0.13      cgu_partitioning
+  1.57   0.13      partition_and_assert_distinct_symbols
+  1.57   0.04      assert_symbols_are_distinct
+  1.63   0.07      cgu_partitioning_merge_cgus
+  1.80   0.03      metadata-exported-symbols
+  1.86   0.07      codegen_crate
+  1.87   0.04      compile_complete_CGUs
+  1.92   0.02      LLVM_passes
+  1.95   0.39      incr_comp_persist_result_cache
+  1.95   0.39      serialize_dep_graph
+  2.13   0.24      incr_comp_serialize_result_cache
+  2.13   0.23      encode_query_values
+  2.38   0.03      incr_comp_finalize_session_directory
+  2.38   0.27      link
+  2.40   0.02      write_used_symbols
+  2.40   0.24      link_binary
+  2.40   0.24      link_crate
+  2.42   0.21      link_rlib
+  1.93   0.85  ruff (program), 5 times
+  1.94   0.83      total
+  1.95   0.03      expand_crate
+  1.95   0.03      macro_expand_crate
+  1.99   0.02      codegen_crate
+  2.04   0.72      link
+  2.67   0.15      link_binary
+  2.67   0.15      link_crate
+  2.67   0.15      run_linker
+
+uv, ours+all+best+complete+clif+again+path, body: 1.38 s (1.37 to 1.93)
+  0.23   0.56  uv_resolver, 5 times
+  0.24   0.54      total
+  0.26   0.09      expand_crate
+  0.26   0.09      macro_expand_crate
+  0.35   0.03      resolve_crate
+  0.35   0.02      late_resolve_crate
+  0.46   0.03      misc_checking_3
+  0.46   0.20      generate_crate_metadata
+  0.46   0.02      monomorphization_collector_root_collections
+  0.48   0.13      monomorphization_collector_graph_walk
+  0.50   0.03      metadata-mir
+  0.53   0.03      metadata-def-ids
+  0.56   0.09      metadata-exported-symbols
+  0.61   0.02      cgu_partitioning
+  0.61   0.02      partition_and_assert_distinct_symbols
+  0.69   0.05      serialize_dep_graph
+  0.69   0.05      incr_comp_persist_result_cache
+  0.71   0.03      encode_query_values
+  0.71   0.03      incr_comp_serialize_result_cache
+  0.74   0.03      link
+  0.75   0.03      link_crate
+  0.75   0.03      link_binary
+  0.76   0.50  uv (program), 5 times
+  0.77   0.48      total
+  0.79   0.04      expand_crate
+  0.79   0.04      macro_expand_crate
+  0.83   0.04      codegen_crate
+  0.83   0.03      monomorphization_collector_graph_walk
+  1.01   0.25      link
+  1.01   0.25      link_binary
+  1.01   0.25      link_crate
+  1.02   0.24      run_linker
+12:30:58 == finished

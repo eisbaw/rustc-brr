@@ -1,5 +1,5 @@
 # build.sh VARIANT SOURCE WORK OUT: builds one variant of our compiler. Start it with: nix run path:. -- VARIANT SOURCE WORK OUT
-# SOURCE is a rustc tree with our patches. WORK has the profiles from ../interface-hash/optimized.sh and ../cranelift/train.sh, that is rustc.profdata and
+# SOURCE is a rustc tree with our patches. WORK has the profiles from ../rustc-brr/optimized.sh and ../rustc-brr/train.sh, that is rustc.profdata and
 # clif-*.profdata, and bin/ld.lld. STD is the compiler from there, whose standard library all variants get: the flags are for the compiler, not for the
 # programs that it makes. CARGO_BIN is a directory with cargo, for the training. OUT gets the compiler.
 # Everything that differs between variants comes from variants.nix.
@@ -31,7 +31,7 @@ copy() {
 train() {
   local P=$R/src/tools/rustc-perf/collector/compile-benchmarks c p r a
   local dev="-Zinterface-hash -Zstable-impl-numbers -Zparallel-metadata -Zearly-collection -Zmetadata-beside-lints -Zfast-exit -Zunstable-options --jobs-frontend=8"
-  local setup="$dev -Zcomplete-units -Zcodegen-backend=cranelift -Zcranelift-single-pass-regalloc -Zcache-macros-of=serde_derive,clap_derive,async_trait,tokio_macros,thiserror_impl,strum_macros"
+  local setup="$dev -Zcomplete-units -Zcodegen-backend=cranelift -Zcache-macros-of=serde_derive,clap_derive,async_trait,tokio_macros,thiserror_impl,strum_macros"
   for c in cargo-0.87.1 diesel-2.2.10 externs token-stream-stress match-stress tuple-stress bitmaps-3.2.1 serde-1.0.219-new-solver ctfe-stress-5; do
     rm -rf "$W/crate"; cp -r "$P/$c" "$W/crate"; r=$(jq -r '.cargo_rustc_opts // ""' "$P/$c/perf-config.json"); a=$(jq -r '.cargo_opts // ""' "$P/$c/perf-config.json")
     # shellcheck disable=SC2086

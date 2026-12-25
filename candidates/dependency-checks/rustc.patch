@@ -44,10 +44,10 @@ index dc4b6a6..25d1807 100644
      let errors = wfcx.evaluate_obligations_error_on_ambiguity();
      if let TraitErrors::HasErrors(errors) = errors {
 diff --git a/compiler/rustc_interface/src/passes.rs b/compiler/rustc_interface/src/passes.rs
-index 90c8811..f6ee64a 100644
+index 9e1ea69..f163033 100644
 --- a/compiler/rustc_interface/src/passes.rs
 +++ b/compiler/rustc_interface/src/passes.rs
-@@ -1268,6 +1268,17 @@ fn analysis(tcx: TyCtxt<'_>, (): ()) {
+@@ -1266,6 +1266,17 @@ fn analysis(tcx: TyCtxt<'_>, (): ()) {
      }
  
      let sess = tcx.sess;
@@ -109,10 +109,10 @@ index 7725daa..5d8fb9b 100644
      if tcx.is_synthetic_mir(def_id) {
          return DenseBitSet::new_empty(0);
 diff --git a/compiler/rustc_session/src/options.rs b/compiler/rustc_session/src/options.rs
-index 402fd97..3d4e163 100644
+index 61aa0cd..173ea04 100644
 --- a/compiler/rustc_session/src/options.rs
 +++ b/compiler/rustc_session/src/options.rs
-@@ -2928,6 +2928,12 @@ written to standard error output)"),
+@@ -2929,6 +2929,12 @@ written to standard error output)"),
          to rust's source base directory. only meant for testing purposes"),
      small_data_threshold: Option<usize> = (None, parse_opt_number, [TRACKED],
          "Set the threshold for objects to be stored in a \"small data\" section"),

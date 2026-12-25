@@ -20,7 +20,7 @@ let
     rustflags = [ ]; # for the compiler, after the flags of Cargo
     cflags = [ ]; # for C libraries in the compiler
     env = { }; # for the build, such as the settings of jemalloc
-    profile = "llvm"; # which training: "llvm" is optimized.sh of ../interface-hash, "setup" trains with the settings that we measure
+    profile = "llvm"; # which training: "llvm" is optimized.sh of ../rustc-brr, "setup" trains with the settings that we measure
     mimalloc = null; # not null: mimalloc in the place of jemalloc, built with these C flags
     bolt = false; # order the code of the finished compiler
     memory = "40G"; # stop the build if it needs more

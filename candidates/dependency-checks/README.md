@@ -50,5 +50,5 @@ In an earlier test with rust-analyzer, the program was the same with and without
 
 ## Files
 
-* [rustc.patch](rustc.patch) goes on top of the patches in [candidates/cranelift](../cranelift/README.md).
+* [rustc.patch](rustc.patch) goes on top of the [patch of rustc-brr](../rustc-brr/rustc.patch), which does not have these flags.
 * `tests.sh RUSTC` checks which errors are still reported, in own crates and in dependencies, and that a program stays the same.

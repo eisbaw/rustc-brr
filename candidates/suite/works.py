@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Do the programs that a setup has built do real work like those of another one? works.py PROJECTS SETUP REFERENCE
-Runs the programs that "bench.py run" left in targets/, on the sources of the projects, and compares output and exit codes. Times and memory are left out."""
+Runs the programs that "bench.py run" left in targets/, on the sources of the projects, and compares output and exit codes. Times and memory are left out.
+If an output differs, REFERENCE runs three more times. If it does not print the same each time, the output says nothing about SETUP ("varies"), but the exit code still has to be the same."""
 import importlib.util, os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile
 spec = importlib.util.spec_from_file_location('bench', pathlib.Path(__file__).with_name('bench.py')); bench = importlib.util.module_from_spec(spec); spec.loader.exec_module(bench)
 SRC = bench.SRC; bad = 0
@@ -23,11 +24,12 @@ def tasks(project, d):
     wheels(d/'w'); py = shutil.which('python3'); common = ['--offline', '--no-index', '--find-links', str(d/'w'), '--cache-dir', str(d/'cache'), '--python', py]
     return [('resolve', ['pip', 'compile', '-', *common], 'a\n'), ('resolve, conflict', ['pip', 'compile', '-', *common], 'a\nb>=2\nc>=1.2\n'), ('hashes', ['pip', 'compile', '--generate-hashes', '-', *common], 'a\nc==1.0\n'), ('install', ['pip', 'install', 'a', '--target', str(d/'out'), *common], None), ('list', ['pip', 'list', '--target', str(d/'out'), '--offline', '--python', py], None), ('versions', ['python', 'list', '--offline', '--only-installed'], None)]
 def clean(t): t = re.sub(r'\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)', 'TIME', t); return re.sub(r'"(secs|nanos)":\d+', 'N', re.sub(r'\d+(\.\d+)?\s?(ms|µs|ns|s|gb|mb|kb|b|ginstr|minstr|ginstrs)\b', 'N', re.sub(r'\d+%|\(\d+/s\)', 'N', t), flags=re.I))
-def run(project, setup):
+def run(project, setup, only=None):
     x = bench.TARGETS/re.sub(r'\W+', '-', setup)/project/'debug'/bench.PROJECTS[project][1]; out = {}
     with tempfile.TemporaryDirectory(prefix='works') as d:
         d = pathlib.Path(d)
         for name, args, stdin in tasks(project, d):
+            if only not in (None, name): continue
             p = subprocess.run([x, *args], input=stdin, capture_output=True, text=True, errors='replace', cwd=d, timeout=900, env={k: v for k, v in os.environ.items() if not k.startswith(('UV_', 'RUFF_', 'CARGO', 'RUST'))} | {'PATH': f'{bench.OFFICIAL}:' + os.environ['PATH'], 'CARGO_HOME': str(bench.B/'cargo-home'), 'CARGO_NET_OFFLINE': 'true', 'NO_COLOR': '1'})
             out[name] = p.returncode, *(
                 '\n'.join(sorted(o.split('\n'))) if name == 'fix' else o for o in (clean(t.replace(str(d), 'DIR')) for t in (p.stdout, p.stderr)))  # ruff writes the differences of files in any order
@@ -35,5 +37,6 @@ def run(project, setup):
 for project in sys.argv[1].split(','):
     a, b = (run(project, s) for s in sys.argv[2:4])
     for n in b:
-        same = a[n] == b[n]; bad += not same; print(f'{"ok   " if same else "WRONG"} {project} {n}: exit {b[n][0]}, {len(b[n][1])} + {len(b[n][2])} characters' + ('' if same else f'; with {sys.argv[2]}: exit {a[n][0]}, {len(a[n][1])} + {len(a[n][2])}\n' + next((f'      {x[:200]!r}\n   vs {y[:200]!r}' for i in (1, 2) for x, y in zip(a[n][i].split('\n') + [''], b[n][i].split('\n') + ['']) if x != y), '')), flush=True)
+        same = a[n] == b[n]; varies = not same and a[n][0] == b[n][0] and any(run(project, sys.argv[3], n)[n] != b[n] for _ in range(3)); bad += not (same or varies)
+        print(f'{"ok    " if same else "varies" if varies else "WRONG "} {project} {n}: exit {b[n][0]}, {len(b[n][1])} + {len(b[n][2])} characters' + ('' if same else f'; with {sys.argv[2]}: exit {a[n][0]}, {len(a[n][1])} + {len(a[n][2])}\n' + next((f'      {x[:200]!r}\n   vs {y[:200]!r}' for i in (1, 2) for x, y in zip(a[n][i].split('\n') + [''], b[n][i].split('\n') + ['']) if x != y), '')), flush=True)
 print(f'{bad} wrong'); sys.exit(bad > 0)

@@ -12,6 +12,7 @@ Scenarios: clean   cargo build with nothing built
            iface   cargo build after a new public function in that library, which the same body calls
            top     cargo build after a change in a function body of the topmost crate
            save    cargo check after the change of "body", as an editor does when a file is saved
+           tests   cargo test --no-run --workspace after the change of "body": all test programs that contain the library
            branch  cargo build after "body" and a new time for every source file: all crates of the project are compiled again at once, as after changing to a branch that touches them all
 Every edit is new, puts a text into the program, and the harness looks for that text in the result. Times are wall-clock.
 Everything is in the directory RUSTBENCH (~/topics/rustbench): src/ has the projects, cargo-home/ their dependencies, 1.100.0/ the official toolchain, mold/
@@ -63,10 +64,10 @@ class Tree:
         s.p, s.setup = project, setup; s.package, s.program, s.lib, s.top = PROJECTS[project]; slug = re.sub(r'\W+', '-', setup); s.dir = WORK/slug/project; s.target = TARGETS/slug/project
         s.dir.parent.mkdir(parents=True, exist_ok=True); subprocess.run(['rsync', '-a', '--delete', '--exclude=/target', f'{SRC/project}/', f'{s.dir}/'], check=True)
         s.state = None  # which edit the library has in s.target: unknown
-        e, s.args = SETUPS[setup]; s.env = {**{k: v for k, v in os.environ.items() if not k.startswith(('CARGO', 'RUST', 'MALLOC_CONF', 'LD_'))}, 'CARGO_HOME': str(B/'cargo-home'), 'PATH': f'{OFFICIAL}:{B/"mold/bin"}:' + os.environ['PATH'], **{k: v.format(target=s.target) for k, v in e.items()}}
+        e, s.args = SETUPS[setup]; s.env = {**{k: v for k, v in os.environ.items() if not k.startswith(('CARGO', 'RUST', 'BRR_', 'MALLOC_CONF', 'LD_'))}, 'CARGO_HOME': str(B/'cargo-home'), 'PATH': f'{OFFICIAL}:{B/"mold/bin"}:' + os.environ['PATH'], **{k: v.format(target=s.target) for k, v in e.items()}}
     def cargo(s, what, target):
         if 'BENCH_FORGET' in s.env: pathlib.Path(s.env['CARGO_HOME'], '.unit-times').unlink(missing_ok=True)
-        a = s.env.get('BENCH_CARGO', 'cargo'); e = {**s.env, 'CARGO_TARGET_DIR': str(target)}; c = cpu(); p = stalled(); t = time.time(); r = subprocess.run([a, what, '--offline', '-q', '-p', s.package, '--bin', s.program, *s.args], cwd=s.dir, env=e, capture_output=True, text=True, errors='replace'); w = time.time() - t; s.window = t, t + w; s.cpu = cpu() - c; s.stalls = [round(y - x, 2) for x, y in zip(p, stalled())]
+        a = s.env.get('BENCH_CARGO', 'cargo'); e = {**s.env, 'CARGO_TARGET_DIR': str(target)}; c = cpu(); p = stalled(); t = time.time(); r = subprocess.run([a, what, '--offline', '-q', *(['--no-run', '--workspace'] if what == 'test' else ['-p', s.package, '--bin', s.program]), *s.args], cwd=s.dir, env=e, capture_output=True, text=True, errors='replace'); w = time.time() - t; s.window = t, t + w; s.cpu = cpu() - c; s.stalls = [round(y - x, 2) for x, y in zip(p, stalled())]
         assert r.returncode == 0, f'{s.p}, {s.setup}, {what}: ' + r.stderr[-3000:]; return w
     def inputs(s):
         """What every build from nothing reads: the compiler with its libraries, the project, and the sources of its packages."""
@@ -102,6 +103,12 @@ class Tree:
             if not d.exists(): s.restore(); s.cargo('check', d); s.edit(s.lib, False); s.cargo('check', d); os.sync()  # the first edit also saves state for later ones
             warm(*s.inputs(), d); s.edit(s.lib, False); a = time.time(); w = s.cargo('check', d); crate = s.lib[0].split('/')[1].replace('-', '_')
             assert any(f.stat().st_mtime >= a for f in (d/'debug/incremental').glob(f'{crate}-*/s-*')), f'{s.p}, {s.setup}: {crate} was not checked'; return w
+        if scenario == 'tests':
+            d = s.target.with_name(s.target.name + '-tests')
+            if not d.exists(): s.restore(); s.cargo('test', d); s.edit(s.lib, False); s.cargo('test', d); os.sync()  # the first edit also saves state for later ones
+            warm(*s.inputs(), d); mark = s.edit(s.lib, False).encode(); w = s.cargo('test', d)
+            texts = [f.read_bytes() for f in files(d/'debug') if os.access(f, os.X_OK) and not f.suffix]; new = sum(x.count(mark) for x in texts)
+            assert new and new == sum(x.count(b'bench-probe-') for x in texts), f'{s.p}, {s.setup}: the edit {mark} is in no test program, or one still has an older edit'; return w
         if not (s.target/'debug'/s.program).exists(): s.restore(); s.cargo('build', s.target); s.state = 'clean'
         assert scenario != 'first' or s.state == 'clean', '"first" has to come after "clean"'
         if s.state is None or scenario != 'top' and s.state in {'lines': ('iface',)}.get(scenario, ('iface', 'lines')): s.edit(s.lib, False); s.cargo('build', s.target); os.sync()

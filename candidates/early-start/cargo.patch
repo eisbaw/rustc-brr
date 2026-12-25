@@ -1,0 +1,1284 @@
+diff --git a/crates/cargo-util/src/process_builder.rs b/crates/cargo-util/src/process_builder.rs
+index b952f24..dee028a 100644
+--- a/crates/cargo-util/src/process_builder.rs
++++ b/crates/cargo-util/src/process_builder.rs
+@@ -13,7 +13,7 @@ use std::fmt;
+ use std::io::{self, Write};
+ use std::iter::once;
+ use std::path::Path;
+-use std::process::{Command, ExitStatus, Output};
++use std::process::{Child, Command, ExitStatus, Output};
+ 
+ /// A builder object for an external process, similar to [`std::process::Command`].
+ #[derive(Clone, Debug)]
+@@ -381,13 +381,6 @@ impl ProcessBuilder {
+         on_stderr_line: &mut dyn FnMut(&str) -> Result<()>,
+         capture_output: bool,
+     ) -> Result<Output> {
+-        let mut stdout = Vec::new();
+-        let mut stderr = Vec::new();
+-
+-        let mut callback_error = None;
+-        let mut stdout_pos = 0;
+-        let mut stderr_pos = 0;
+-
+         let spawn = |mut cmd| {
+             if !debug_force_argfile(self.retry_with_argfile) {
+                 match piped(&mut cmd, false).spawn() {
+@@ -400,9 +393,49 @@ impl ProcessBuilder {
+             Ok((piped(&mut cmd, false).spawn()?, Some(argfile)))
+         };
+ 
++        let cmd = self.build_command();
++        let (child, argfile) = spawn(cmd).with_context(|| ProcessError::could_not_execute(self))?;
++        self.stream(
++            child,
++            argfile,
++            on_stdout_line,
++            on_stderr_line,
++            capture_output,
++        )
++    }
++
++    /// Starts the process for [`ProcessBuilder::finish_streaming`], and returns without waiting for it.
++    pub fn spawn_streaming(&self) -> io::Result<Child> {
++        piped(&mut self.build_command(), false).spawn()
++    }
++
++    /// Like [`ProcessBuilder::exec_with_streaming`], for a process that runs already.
++    pub fn finish_streaming(
++        &self,
++        child: Child,
++        on_stdout_line: &mut dyn FnMut(&str) -> Result<()>,
++        on_stderr_line: &mut dyn FnMut(&str) -> Result<()>,
++        capture_output: bool,
++    ) -> Result<Output> {
++        self.stream(child, None, on_stdout_line, on_stderr_line, capture_output)
++    }
++
++    fn stream(
++        &self,
++        mut child: Child,
++        argfile: Option<NamedTempFile>,
++        on_stdout_line: &mut dyn FnMut(&str) -> Result<()>,
++        on_stderr_line: &mut dyn FnMut(&str) -> Result<()>,
++        capture_output: bool,
++    ) -> Result<Output> {
++        let mut stdout = Vec::new();
++        let mut stderr = Vec::new();
++
++        let mut callback_error = None;
++        let mut stdout_pos = 0;
++        let mut stderr_pos = 0;
++
+         let status = (|| {
+-            let cmd = self.build_command();
+-            let (mut child, argfile) = spawn(cmd)?;
+             let out = child.stdout.take().unwrap();
+             let err = child.stderr.take().unwrap();
+             read2(out, err, &mut |is_out, data, eof| {
+diff --git a/src/compiler/build_runner/mod.rs b/src/compiler/build_runner/mod.rs
+index 2f74bbe..53a5abe 100644
+--- a/src/compiler/build_runner/mod.rs
++++ b/src/compiler/build_runner/mod.rs
+@@ -4,6 +4,7 @@ use crate::util::data_structures::{HashMap, HashSet};
+ use std::path::{Path, PathBuf};
+ use std::sync::{Arc, Mutex};
+ 
++use crate::GlobalContext;
+ use crate::compiler::compilation::{self, UnitOutput};
+ use crate::compiler::locking::LockManager;
+ use crate::compiler::{self, Unit, UserIntent, artifact};
+@@ -19,6 +20,7 @@ use jobserver::Client;
+ 
+ use super::RustdocFingerprint;
+ use super::custom_build::{self, BuildDeps, BuildScriptOutputs, BuildScripts};
++use super::early_start::{self, EarlyStart};
+ use super::fingerprint::{Checksum, Fingerprint};
+ use super::job_queue::JobQueue;
+ use super::layout::Layout;
+@@ -31,6 +33,23 @@ mod compilation_files;
+ use self::compilation_files::CompilationFiles;
+ pub use self::compilation_files::{Metadata, OutputFile, UnitHash};
+ 
++/// Load up the jobserver that we'll use to manage our parallelism. This
++/// is the same as the GNU make implementation of a jobserver, and
++/// intentionally so! It's hoped that we can interact with GNU make and
++/// all share the same jobserver.
++///
++/// Note that if we don't have a jobserver in our environment then we
++/// create our own, and we create it with `n` tokens, but immediately
++/// acquire one, because one token is ourself, a running process.
++pub fn new_jobserver(gctx: &GlobalContext, jobs: u32) -> CargoResult<Client> {
++    if let Some(client) = gctx.jobserver_from_env() {
++        return Ok(client.clone());
++    }
++    let client = Client::new(jobs as usize).context("failed to create jobserver")?;
++    client.acquire_raw()?;
++    Ok(client)
++}
++
+ /// Collection of all the stuff that is needed to perform a build.
+ ///
+ /// Different from the [`BuildContext`], `Context` is a _mutable_ state used
+@@ -38,6 +57,11 @@ pub use self::compilation_files::{Metadata, OutputFile, UnitHash};
+ ///
+ /// [`BuildContext`]: crate::compiler::BuildContext
+ pub struct BuildRunner<'a, 'gctx> {
++    /// What was started before the build was planned. This comes before the lock in `files`, which
++    /// must not be given back before these processes have ended.
++    pub early_start: Arc<EarlyStart>,
++    /// Units that this build compiles or runs.
++    pub dirty: HashSet<Unit>,
+     /// Mostly static information about the build task.
+     pub bcx: &'a BuildContext<'a, 'gctx>,
+     /// A large collection of information about the result of the entire compilation.
+@@ -97,26 +121,15 @@ pub struct BuildRunner<'a, 'gctx> {
+ }
+ 
+ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
+-    pub fn new(bcx: &'a BuildContext<'a, 'gctx>) -> CargoResult<Self> {
+-        // Load up the jobserver that we'll use to manage our parallelism. This
+-        // is the same as the GNU make implementation of a jobserver, and
+-        // intentionally so! It's hoped that we can interact with GNU make and
+-        // all share the same jobserver.
+-        //
+-        // Note that if we don't have a jobserver in our environment then we
+-        // create our own, and we create it with `n` tokens, but immediately
+-        // acquire one, because one token is ourself, a running process.
+-        let jobserver = match bcx.gctx.jobserver_from_env() {
+-            Some(c) => c.clone(),
+-            None => {
+-                let client =
+-                    Client::new(bcx.jobs() as usize).context("failed to create jobserver")?;
+-                client.acquire_raw()?;
+-                client
+-            }
++    pub fn new(bcx: &'a BuildContext<'a, 'gctx>, early_start: EarlyStart) -> CargoResult<Self> {
++        let jobserver = match early_start.take_jobserver() {
++            Some(jobserver) => jobserver,
++            None => new_jobserver(bcx.gctx, bcx.jobs())?,
+         };
+ 
+         Ok(Self {
++            early_start: Arc::new(early_start),
++            dirty: HashSet::default(),
+             bcx,
+             compilation: Compilation::new(bcx)?,
+             build_script_outputs: Arc::new(Mutex::new(BuildScriptOutputs::default())),
+@@ -193,6 +206,8 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
+             let force_rebuild = self.bcx.build_config.force_rebuild;
+             super::compile(&mut self, &mut queue, unit, exec, force_rebuild)?;
+         }
++        self.early_start.settle(&self, &self.dirty);
++        early_start::record_plan(&self, &**exec)?;
+ 
+         // Now that we've got the full job queue and we've done all our
+         // fingerprint analysis to determine what to run, bust all the memoized
+@@ -432,8 +447,14 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
+             | UserIntent::Doctest
+             | UserIntent::Bench => true,
+         };
+-        let host_layout =
+-            Layout::new(self.bcx.ws, None, &dest, must_take_artifact_dir_lock, false)?;
++        let host_layout = Layout::new(
++            self.bcx.ws,
++            None,
++            &dest,
++            must_take_artifact_dir_lock,
++            false,
++            &self.early_start,
++        )?;
+         let mut targets = HashMap::default();
+         for kind in self.bcx.all_kinds.iter() {
+             if let CompileKind::Target(target) = *kind {
+@@ -443,6 +464,7 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
+                     &dest,
+                     must_take_artifact_dir_lock,
+                     false,
++                    &self.early_start,
+                 )?;
+                 targets.insert(target, layout);
+             }
+diff --git a/src/compiler/early_start.rs b/src/compiler/early_start.rs
+new file mode 100644
+index 0000000..db13b50
+--- /dev/null
++++ b/src/compiler/early_start.rs
+@@ -0,0 +1,582 @@
++//! `-Zearly-start`: starts rustc for changed crates before the build is planned.
++//!
++//! To find out what to build, Cargo reads all manifests, resolves the versions and looks at the files
++//! of every unit. While somebody edits one crate, the answer is nearly always the one of last time:
++//! the same units with the same commands, of which one is out of date. So the first rustc can start
++//! before Cargo knows that, and Cargo checks afterwards whether it was right to do so.
++//!
++//! * [`record_command`] notes the command of a local unit next to its fingerprint, and [`record_plan`]
++//!   which local units a build with these arguments has.
++//! * [`EarlyStart::begin`] looks which of them have changed files, and starts rustc for those that do
++//!   not depend on another one of them.
++//! * Then the build is planned as always, with the state of the outputs from before that: see
++//!   [`EarlyStart::mtime`].
++//! * [`EarlyStart::settle`] drops a process if the plan rebuilds something that its unit depends on.
++//!   [`EarlyStart::take`] gives it to the job of the unit if the command and all source files are
++//!   still the same. Otherwise, the job starts rustc as if nothing had happened.
++//!
++//! A process that is of no use is not stopped, but waited for. So there never are two that write the
++//! same files, and it does not matter at which point it was. For the same reason, the process starts
++//! under the lock of the build directory, which the build then takes over.
++
++use std::collections::BTreeMap;
++use std::ffi::OsStr;
++use std::path::{Path, PathBuf};
++use std::process::Child;
++use std::sync::Mutex;
++
++use cargo_util::{ProcessBuilder, paths};
++use filetime::FileTime;
++use jobserver::Client;
++use serde::{Deserialize, Serialize};
++use tracing::debug;
++
++use super::build_runner::OutputFile;
++use super::fingerprint::{self, StaleItem};
++use super::{BuildConfig, BuildRunner, CompileKind, Executor, Unit, UserIntent};
++use crate::CargoResult;
++use crate::util::data_structures::{HashMap, HashSet};
++use crate::util::{FileLock, Filesystem, short_hash};
++use crate::workspace::Workspace;
++
++/// More at the same time would mostly be work that the plan starts anyway, after a change of branch.
++const MOST: usize = 4;
++/// After so many processes in a row that were of no use for a unit, nothing more is started early for
++/// it, until a build in which that would have been right: see [`EarlyStart::settle`].
++const PATIENCE: u32 = 2;
++
++/// When a file was written, if it is there.
++type Time = Option<(i64, u32)>;
++
++/// What a build with certain arguments looks like, apart from the units of other people's packages.
++#[derive(Serialize, Deserialize)]
++struct Plan {
++    /// Manifests, configuration and tools. If one has another time, the plan can be another one.
++    inputs: Vec<(PathBuf, Time)>,
++    /// The directory whose lock a build takes.
++    profile_dir: PathBuf,
++    units: Vec<PlannedUnit>,
++}
++
++#[derive(Serialize, Deserialize)]
++struct PlannedUnit {
++    fingerprint: PathBuf,
++    package: PathBuf,
++    /// Indices of the local units that it depends on.
++    deps: Vec<usize>,
++}
++
++/// How a unit was compiled the last time.
++#[derive(Serialize, Deserialize, PartialEq)]
++struct Command {
++    program: String,
++    args: Vec<String>,
++    env: BTreeMap<String, Option<String>>,
++    cwd: String,
++    outputs: Vec<Output>,
++}
++
++#[derive(Serialize, Deserialize)]
++struct Recorded {
++    command: Command,
++    in_vain: u32,
++}
++
++/// The part of an [`OutputFile`] that decides what is deleted before rustc starts.
++#[derive(Serialize, Deserialize, PartialEq, Clone)]
++pub struct Output {
++    path: PathBuf,
++    hardlink: bool,
++}
++
++struct Started {
++    child: Child,
++    command: Command,
++    in_vain: u32,
++    timestamp: FileTime,
++    /// The source files that the unit had in the last build, and their times before the process started.
++    sources: Vec<(PathBuf, Time)>,
++}
++
++/// A process that does what the job of a unit would start now.
++pub struct Early {
++    pub child: Child,
++    /// When it was started, for the dep-info.
++    pub timestamp: FileTime,
++}
++
++#[derive(Default)]
++pub struct EarlyStart {
++    /// By the path of the fingerprint.
++    started: Mutex<HashMap<PathBuf, Started>>,
++    /// The times of outputs before rustc started to write them.
++    mtimes: HashMap<PathBuf, FileTime>,
++    /// What the build takes over. The lock has to be the last one here: it is given back after all processes have ended.
++    jobserver: Mutex<Option<Client>>,
++    lock: Mutex<Option<FileLock>>,
++}
++
++impl EarlyStart {
++    /// Starts what probably has to be built. All that goes wrong here means that nothing is started early.
++    pub fn begin(ws: &Workspace<'_>, config: &BuildConfig, exec: &dyn Executor) -> EarlyStart {
++        let mut early = EarlyStart::default();
++        if enabled(ws, config, exec)
++            && let Err(e) = early.start(ws, config)
++        {
++            debug!("nothing is started early: {e:#}");
++        }
++        early
++    }
++
++    fn start(&mut self, ws: &Workspace<'_>, config: &BuildConfig) -> CargoResult<()> {
++        let plan: Plan = serde_json::from_str(&paths::read(&plan_path(ws))?)?;
++        if let Some((path, _)) = plan.inputs.iter().find(|(path, time)| mtime(path) != *time) {
++            anyhow::bail!("{} has changed", path.display());
++        }
++        let build_root = ws.build_dir().into_path_unlocked();
++        let mut changed = HashMap::default();
++        for (i, unit) in plan.units.iter().enumerate() {
++            if let Some(sources) = changed_sources(unit, &build_root)? {
++                changed.insert(i, sources);
++            }
++        }
++        let mut ready: Vec<usize> = changed
++            .keys()
++            .copied()
++            .filter(|&i| !depends_on(&plan.units, i, &changed))
++            .collect();
++        ready.sort_unstable();
++        let mut commands = Vec::new();
++        for i in ready.into_iter().take(MOST) {
++            let recorded = read_command(&plan.units[i].fingerprint)?;
++            if recorded.in_vain < PATIENCE {
++                commands.push((i, recorded));
++            }
++        }
++        if commands.is_empty() {
++            anyhow::bail!("no crate has changed");
++        }
++        let profile_dir = Filesystem::new(plan.profile_dir);
++        let Some(lock) = profile_dir.try_open_rw_exclusive_create(super::layout::BUILD_LOCK)?
++        else {
++            anyhow::bail!("another Cargo is at work");
++        };
++        self.lock = Mutex::new(Some(lock));
++        let jobserver = super::build_runner::new_jobserver(ws.gctx(), config.jobs)?;
++        self.jobserver = Mutex::new(Some(jobserver.clone()));
++
++        for (i, Recorded { command, in_vain }) in commands {
++            let loc = &plan.units[i].fingerprint;
++            let mut process = command.process();
++            process.inherit_jobserver(&jobserver);
++            for output in &command.outputs {
++                if let Ok(time) = paths::mtime(&output.path) {
++                    self.mtimes.insert(output.path.clone(), time);
++                }
++            }
++            // From here on, the unit counts as out of date: also if its files change back, and also for
++            // a later Cargo if this one is stopped.
++            paths::write(loc, b"")?;
++            remove_old_outputs(&command.outputs)?;
++            let timestamp = paths::set_invocation_time(loc.parent().unwrap())?;
++            let child = process.spawn_streaming()?;
++            debug!("started early: {process}");
++            let sources = changed.remove(&i).unwrap();
++            let started = Started {
++                child,
++                command,
++                in_vain,
++                timestamp,
++                sources,
++            };
++            self.started.get_mut().unwrap().insert(loc.clone(), started);
++        }
++        Ok(())
++    }
++
++    /// The lock of the build directory, if it is taken already.
++    pub fn take_lock(&self, path: &Path) -> Option<FileLock> {
++        let mut lock = self.lock.lock().unwrap();
++        lock.take_if(|lock| lock.path() == path)
++    }
++
++    pub fn take_jobserver(&self) -> Option<Client> {
++        self.jobserver.lock().unwrap().take()
++    }
++
++    /// When an output was written. For those that rustc is just writing: when that was before it started.
++    pub fn mtime(&self, output: &Path) -> CargoResult<FileTime> {
++        match self.mtimes.get(output) {
++            Some(time) => Ok(*time),
++            None => paths::mtime(output),
++        }
++    }
++
++    /// Called when the plan is ready: waits for processes that used something that is now built again.
++    pub fn settle(&self, build_runner: &BuildRunner<'_, '_>, dirty: &HashSet<Unit>) {
++        // Units that are built again although nothing that they depend on is.
++        let fitting: HashSet<PathBuf> = dirty
++            .iter()
++            .filter(|unit| is_recorded(unit) && !uses_any(build_runner, unit, dirty))
++            .map(|unit| build_runner.files().fingerprint_file_path(unit, ""))
++            .collect();
++        let mut started = self.started.lock().unwrap();
++        for loc in &fitting {
++            if !started.contains_key(loc)
++                && let Ok(Recorded { command, in_vain }) = read_command(loc)
++                && in_vain >= PATIENCE
++            {
++                record(loc, command, PATIENCE - 1);
++            }
++        }
++        let wrong: Vec<_> = started
++            .keys()
++            .filter(|loc| !fitting.contains(*loc))
++            .cloned()
++            .collect();
++        for loc in wrong {
++            let process = started.remove(&loc).unwrap();
++            process.discard(&loc, "something that it depends on is built again");
++        }
++    }
++
++    /// Hands over the process that was started early for a unit, if it does what `rustc` would do now.
++    pub fn take(&self, loc: &Path, rustc: &ProcessBuilder, outputs: &[Output]) -> Option<Early> {
++        let started = self.started.lock().unwrap().remove(loc)?;
++        if Command::new(rustc, outputs).as_ref() != Some(&started.command) {
++            started.discard(loc, "the command is another one");
++            return None;
++        }
++        // Like in a normal build, what is saved while the build is planned still counts.
++        if started
++            .sources
++            .iter()
++            .any(|(path, time)| mtime(path) != *time)
++        {
++            // That is nobody's fault, so it does not count.
++            let Started { child, .. } = started;
++            let _ = child.wait_with_output();
++            return None;
++        }
++        if started.in_vain > 0 {
++            record(loc, started.command, 0);
++        }
++        Some(Early {
++            child: started.child,
++            timestamp: started.timestamp,
++        })
++    }
++}
++
++impl Started {
++    fn discard(self, loc: &Path, reason: &str) {
++        debug!("started early in vain, {reason}: {}", loc.display());
++        // Its messages are read, so that it does not wait for that.
++        let _ = self.child.wait_with_output();
++        record(loc, self.command, self.in_vain + 1);
++    }
++}
++
++impl Drop for EarlyStart {
++    fn drop(&mut self) {
++        // The build has ended before it came to these units.
++        for (_, Started { child, .. }) in self.started.get_mut().unwrap().drain() {
++            let _ = child.wait_with_output();
++        }
++    }
++}
++
++impl Command {
++    /// `None` if something in it is not text.
++    fn new(process: &ProcessBuilder, outputs: &[Output]) -> Option<Command> {
++        let text = |s: &OsStr| s.to_str().map(str::to_owned);
++        Some(Command {
++            program: text(process.get_program())?,
++            args: process.get_args().map(|a| text(a)).collect::<Option<_>>()?,
++            env: process
++                .get_envs()
++                .iter()
++                .map(|(k, v)| {
++                    let v = match v {
++                        Some(v) => Some(text(v)?),
++                        None => None,
++                    };
++                    Some((k.clone(), v))
++                })
++                .collect::<Option<_>>()?,
++            cwd: text(process.get_cwd()?.as_os_str())?,
++            outputs: outputs.to_vec(),
++        })
++    }
++
++    fn process(&self) -> ProcessBuilder {
++        let mut process = ProcessBuilder::new(&self.program);
++        process.args(&self.args).cwd(&self.cwd);
++        for (k, v) in &self.env {
++            match v {
++                Some(v) => process.env(k, v),
++                None => process.env_remove(k),
++            };
++        }
++        process
++    }
++}
++
++impl Output {
++    pub fn all(outputs: &[OutputFile]) -> Vec<Output> {
++        outputs
++            .iter()
++            .map(|o| Output {
++                path: o.path.clone(),
++                hardlink: o.hardlink.is_some(),
++            })
++            .collect()
++    }
++}
++
++/// Deletes what must not be there while rustc runs.
++pub fn remove_old_outputs(outputs: &[Output]) -> CargoResult<()> {
++    for output in outputs {
++        // If there is both an rmeta and rlib, rustc will prefer to use the
++        // rlib, even if it is older. Therefore, we must delete the rlib to
++        // force using the new rmeta.
++        if output.path.extension() == Some(OsStr::new("rmeta")) {
++            let dst = output.path.with_extension("rlib");
++            if dst.exists() {
++                paths::remove_file(&dst)?;
++            }
++        }
++
++        // Some linkers do not remove the executable, but truncate and modify it.
++        // That results in the old hard-link being modified even after renamed.
++        // We delete the old artifact here to prevent this behavior from confusing users.
++        // See rust-lang/cargo#8348.
++        if output.hardlink && output.path.exists() {
++            _ = paths::remove_file(&output.path).map_err(|e| {
++                debug!(
++                    "failed to delete previous output file `{:?}`: {e:?}",
++                    output.path
++                );
++            });
++        }
++    }
++    Ok(())
++}
++
++pub fn enabled(ws: &Workspace<'_>, config: &BuildConfig, exec: &dyn Executor) -> bool {
++    let unstable = ws.gctx().cli_unstable();
++    unstable.early_start
++        && exec.may_start_early()
++        // These have locks of their own, or do not go by the time of files.
++        && !(unstable.fine_grain_locking || unstable.checksum_freshness)
++        && matches!(config.intent, UserIntent::Build | UserIntent::Check { .. } | UserIntent::Test)
++        && config.requested_kinds.iter().all(|kind| kind.is_host())
++        && !(config.force_rebuild || config.dry_run || config.unit_graph)
++        // `cargo fix` puts itself in place of rustc, and changes source files.
++        && config.primary_unit_rustc.is_none()
++}
++
++/// Local units that [`super::rustc`] compiles.
++pub fn is_recorded(unit: &Unit) -> bool {
++    unit.is_local()
++        && !unit.mode.is_run_custom_build()
++        && !unit.mode.is_doc()
++        && !unit.mode.is_doc_scrape()
++        && !unit.mode.is_doc_test()
++        && !unit.artifact.is_true()
++}
++
++/// Notes the command of a unit that is about to be compiled.
++pub fn record_command(loc: &Path, rustc: &ProcessBuilder, outputs: &[Output]) {
++    if let Some(command) = Command::new(rustc, outputs) {
++        record(
++            loc,
++            command,
++            read_command(loc).map_or(0, |before| before.in_vain),
++        );
++    }
++}
++
++fn read_command(loc: &Path) -> CargoResult<Recorded> {
++    Ok(serde_json::from_str(&paths::read(&command_path(loc))?)?)
++}
++
++fn record(loc: &Path, command: Command, in_vain: u32) {
++    let recorded = Recorded { command, in_vain };
++    let path = command_path(loc);
++    if let Err(e) = paths::write_atomic(&path, serde_json::to_string(&recorded).unwrap()) {
++        debug!("cannot write {}: {e:?}", path.display());
++    }
++}
++
++/// Notes the local units of this build for the next one with the same arguments.
++pub fn record_plan(build_runner: &BuildRunner<'_, '_>, exec: &dyn Executor) -> CargoResult<()> {
++    let bcx = build_runner.bcx;
++    if !enabled(bcx.ws, bcx.build_config, exec) {
++        return Ok(());
++    }
++    let mut units: Vec<&Unit> = bcx
++        .unit_graph
++        .keys()
++        .filter(|unit| is_recorded(unit))
++        .collect();
++    units.sort_unstable();
++    let index: HashMap<&Unit, usize> = units
++        .iter()
++        .enumerate()
++        .map(|(i, unit)| (*unit, i))
++        .collect();
++    let mut inputs: Vec<PathBuf> = units
++        .iter()
++        .map(|u| u.pkg.manifest_path().to_path_buf())
++        .collect();
++    inputs.extend(bcx.ws.members().map(|p| p.manifest_path().to_path_buf()));
++    inputs.push(bcx.ws.root_manifest().to_path_buf());
++    inputs.push(bcx.ws.lock_root().as_path_unlocked().join("Cargo.lock"));
++    let homes = bcx.gctx.cwd().ancestors().map(|dir| dir.join(".cargo"));
++    for dir in homes.chain([bcx.gctx.home().as_path_unlocked().to_path_buf()]) {
++        inputs.extend([dir.join("config.toml"), dir.join("config")]);
++    }
++    let rustc = bcx.rustc();
++    inputs.push(rustc.path.clone());
++    inputs.extend(
++        rustc
++            .wrapper
++            .iter()
++            .chain(&rustc.workspace_wrapper)
++            .cloned(),
++    );
++    inputs.extend(bcx.gctx.cargo_exe().map(Path::to_path_buf));
++    inputs.sort_unstable();
++    inputs.dedup();
++    let plan = Plan {
++        inputs: inputs
++            .into_iter()
++            .map(|path| (path.clone(), mtime(&path)))
++            .collect(),
++        profile_dir: build_runner
++            .files()
++            .layout(CompileKind::Host)
++            .build_dir()
++            .profile_dir()
++            .to_path_buf(),
++        units: units
++            .iter()
++            .map(|unit| PlannedUnit {
++                fingerprint: build_runner.files().fingerprint_file_path(unit, ""),
++                package: unit.pkg.root().to_path_buf(),
++                deps: local_deps(build_runner, unit, &index),
++            })
++            .collect(),
++    };
++    let path = plan_path(bcx.ws);
++    paths::create_dir_all(path.parent().unwrap())?;
++    paths::write_if_changed(&path, serde_json::to_string(&plan)?)
++}
++
++/// The local units that a unit depends on, also if a build script is in between.
++fn local_deps(
++    build_runner: &BuildRunner<'_, '_>,
++    unit: &Unit,
++    index: &HashMap<&Unit, usize>,
++) -> Vec<usize> {
++    let mut deps = Vec::new();
++    for dep in build_runner.unit_deps(unit) {
++        if let Some(&i) = index.get(&dep.unit) {
++            deps.push(i);
++        } else if dep.unit.mode.is_run_custom_build() {
++            deps.extend(local_deps(build_runner, &dep.unit, index));
++        }
++    }
++    deps.sort_unstable();
++    deps.dedup();
++    deps
++}
++
++/// Whether a unit depends on one of these.
++fn uses_any(build_runner: &BuildRunner<'_, '_>, unit: &Unit, units: &HashSet<Unit>) -> bool {
++    let mut seen = HashSet::default();
++    let mut open = vec![unit];
++    while let Some(unit) = open.pop() {
++        for dep in build_runner.unit_deps(unit) {
++            if units.contains(&dep.unit) {
++                return true;
++            }
++            if seen.insert(&dep.unit) {
++                open.push(&dep.unit);
++            }
++        }
++    }
++    false
++}
++
++fn depends_on<T>(units: &[PlannedUnit], unit: usize, on: &HashMap<usize, T>) -> bool {
++    let mut seen = HashSet::default();
++    let mut open = vec![unit];
++    while let Some(i) = open.pop() {
++        for &dep in &units[i].deps {
++            if on.contains_key(&dep) {
++                return true;
++            }
++            if seen.insert(dep) {
++                open.push(dep);
++            }
++        }
++    }
++    false
++}
++
++/// If a source file of the unit is newer than its last build: all of them.
++fn changed_sources(
++    unit: &PlannedUnit,
++    build_root: &Path,
++) -> CargoResult<Option<Vec<(PathBuf, Time)>>> {
++    let dep_info = beside(&unit.fingerprint, "dep-");
++    let Some(info) = fingerprint::parse_dep_info(&unit.package, build_root, &dep_info)? else {
++        return Ok(None); // never built
++    };
++    let files: Vec<PathBuf> = info.files.into_keys().collect();
++    let stale = fingerprint::find_newer_file(&dep_info, &files);
++    let times = || {
++        files
++            .into_iter()
++            .map(|path| (path.clone(), mtime(&path)))
++            .collect()
++    };
++    Ok(matches!(stale, Some(StaleItem::ChangedFile { .. })).then(times))
++}
++
++fn mtime(path: &Path) -> Time {
++    paths::mtime(path)
++        .ok()
++        .map(|time| (time.unix_seconds(), time.nanoseconds()))
++}
++
++/// A file next to the fingerprint of the same unit.
++fn beside(loc: &Path, prefix: &str) -> PathBuf {
++    loc.with_file_name(format!(
++        "{prefix}{}",
++        loc.file_name().unwrap().to_str().unwrap()
++    ))
++}
++
++fn command_path(loc: &Path) -> PathBuf {
++    beside(loc, "command-")
++}
++
++/// There is a plan for all combinations of arguments, directory and settings.
++fn plan_path(ws: &Workspace<'_>) -> PathBuf {
++    let mut vars: Vec<_> = std::env::vars_os()
++        .filter(|(k, _)| {
++            k.to_str()
++                .is_some_and(|k| k.starts_with("CARGO") || k.starts_with("RUST") || k == "PATH")
++        })
++        .collect();
++    vars.sort_unstable();
++    let args: Vec<_> = std::env::args_os().collect();
++    let key = short_hash(&(args, ws.gctx().cwd(), vars));
++    ws.build_dir()
++        .into_path_unlocked()
++        .join(".early-start")
++        .join(format!("{key}.json"))
++}
+diff --git a/src/compiler/fingerprint/mod.rs b/src/compiler/fingerprint/mod.rs
+index 425c393..ed6bfe2 100644
+--- a/src/compiler/fingerprint/mod.rs
++++ b/src/compiler/fingerprint/mod.rs
+@@ -420,6 +420,7 @@ use super::Unit;
+ use super::UnitIndex;
+ use super::Work;
+ use super::custom_build::BuildDeps;
++use super::early_start::EarlyStart;
+ 
+ pub use self::dep_info::Checksum;
+ pub use self::dep_info::parse_dep_info;
+@@ -1254,6 +1255,7 @@ impl Fingerprint {
+     /// it to `UpToDate` if it can.
+     fn check_filesystem(
+         &mut self,
++        early_start: &EarlyStart,
+         mtime_cache: &mut HashMap<PathBuf, FileTime>,
+         checksum_cache: &mut HashMap<PathBuf, Checksum>,
+         pkg: &Package,
+@@ -1271,7 +1273,7 @@ impl Fingerprint {
+         // minimum mtime as it's the one we'll be comparing to inputs and
+         // dependencies.
+         for output in self.outputs.iter() {
+-            let Ok(mtime) = paths::mtime(output) else {
++            let Ok(mtime) = early_start.mtime(output) else {
+                 // This path failed to report its `mtime`. It probably doesn't
+                 // exists, so leave ourselves as stale and bail out.
+                 let item = StaleItem::FailedToReadMetadata {
+@@ -1558,6 +1560,7 @@ fn calculate(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResult
+     let build_root = build_root(build_runner);
+     let cargo_exe = build_runner.bcx.gctx.cargo_exe()?;
+     fingerprint.check_filesystem(
++        &build_runner.early_start,
+         &mut build_runner.mtime_cache,
+         &mut build_runner.checksum_cache,
+         &unit.pkg,
+@@ -2101,6 +2104,17 @@ fn pkg_fingerprint(bcx: &BuildContext<'_, '_>, pkg: &Package) -> CargoResult<Str
+ }
+ 
+ /// The `reference` file is considered as "stale" if any file from `paths` has a newer mtime.
++/// The first of these files that is missing or newer than the dep-info.
++pub fn find_newer_file(dep_info: &Path, files: &[PathBuf]) -> Option<StaleItem> {
++    find_stale_file(
++        &mut HashMap::default(),
++        &mut HashMap::default(),
++        dep_info,
++        files.iter().map(|file| (file, None)),
++        FingerprintMethod::Mtime,
++    )
++}
++
+ fn find_stale_file<I, P>(
+     mtime_cache: &mut HashMap<PathBuf, FileTime>,
+     checksum_cache: &mut HashMap<PathBuf, Checksum>,
+diff --git a/src/compiler/layout.rs b/src/compiler/layout.rs
+index adb148b..0d8972a 100644
+--- a/src/compiler/layout.rs
++++ b/src/compiler/layout.rs
+@@ -207,7 +207,7 @@
+ //! When cross-compiling, the layout is the same, except it appears in
+ //! `target/$TUPLE`.
+ 
+-use crate::compiler::CompileTarget;
++use crate::compiler::{CompileTarget, EarlyStart};
+ use crate::util::flock::is_on_nfs_mount;
+ use crate::util::{CargoResult, FileLock};
+ use crate::workspace::Workspace;
+@@ -223,6 +223,9 @@ pub struct Layout {
+     _lock: Option<FileLock>,
+ }
+ 
++/// The lock of a build directory, in the directory of the profile.
++pub const BUILD_LOCK: &str = ".cargo-build-lock";
++
+ impl Layout {
+     /// Calculate the paths for build output, lock the build directory, and return as a Layout.
+     ///
+@@ -236,6 +239,7 @@ impl Layout {
+         dest: &str,
+         must_take_artifact_dir_lock: bool,
+         must_take_build_dir_lock_exclusively: bool,
++        early_start: &EarlyStart,
+     ) -> CargoResult<Layout> {
+         let is_new_layout = ws.gctx().cli_unstable().build_dir_new_layout;
+         let mut root = ws.target_dir();
+@@ -261,17 +265,17 @@ impl Layout {
+ 
+         let build_dir_lock = if is_on_nfs_mount(build_root.as_path_unlocked()) {
+             None
++        } else if let Some(lock) =
++            early_start.take_lock(&build_dest.as_path_unlocked().join(BUILD_LOCK))
++        {
++            Some(lock)
+         } else {
+             if ws.gctx().cli_unstable().fine_grain_locking && !must_take_build_dir_lock_exclusively
+             {
+-                Some(build_dest.open_ro_shared_create(
+-                    ".cargo-build-lock",
+-                    ws.gctx(),
+-                    "build directory",
+-                )?)
++                Some(build_dest.open_ro_shared_create(BUILD_LOCK, ws.gctx(), "build directory")?)
+             } else {
+                 Some(build_dest.open_rw_exclusive_create(
+-                    ".cargo-build-lock",
++                    BUILD_LOCK,
+                     ws.gctx(),
+                     "build directory",
+                 )?)
+@@ -420,6 +424,11 @@ pub struct BuildDirLayout {
+ }
+ 
+ impl BuildDirLayout {
++    /// The directory of the profile, which has [`BUILD_LOCK`].
++    pub fn profile_dir(&self) -> &Path {
++        self.build.parent().unwrap()
++    }
++
+     /// Makes sure all directories stored in the Layout exist on the filesystem.
+     pub fn prepare(&mut self) -> CargoResult<()> {
+         if !self.is_new_layout {
+diff --git a/src/compiler/mod.rs b/src/compiler/mod.rs
+index 9983a55..5fbdb3b 100644
+--- a/src/compiler/mod.rs
++++ b/src/compiler/mod.rs
+@@ -36,6 +36,7 @@ mod compilation;
+ mod compile_kind;
+ mod crate_type;
+ mod custom_build;
++mod early_start;
+ pub(crate) mod fingerprint;
+ pub mod future_incompat;
+ pub(crate) mod job_queue;
+@@ -58,7 +59,7 @@ use crate::util::data_structures::{HashMap, HashSet};
+ use std::borrow::Cow;
+ use std::cell::OnceCell;
+ use std::env;
+-use std::ffi::{OsStr, OsString};
++use std::ffi::OsString;
+ use std::fmt::Display;
+ use std::fs::{self, File};
+ use std::io::{BufRead, BufWriter, Write};
+@@ -85,6 +86,8 @@ pub use self::compilation::{Compilation, Doctest, UnitOutput};
+ pub use self::compile_kind::{CompileKind, CompileKindFallback, CompileTarget};
+ pub use self::crate_type::CrateType;
+ pub use self::custom_build::LinkArgTarget;
++pub(crate) use self::early_start::EarlyStart;
++use self::early_start::Output;
+ pub use self::custom_build::{BuildOutput, BuildScriptOutputs, BuildScripts, LibraryPath};
+ pub(crate) use self::fingerprint::DirtyReason;
+ pub use self::fingerprint::RustdocFingerprint;
+@@ -148,6 +151,12 @@ pub trait Executor: Send + Sync + 'static {
+     fn force_rebuild(&self, _unit: &Unit) -> bool {
+         false
+     }
++
++    /// Whether [`Executor::exec`] does nothing but to run the command. Only then, `-Zearly-start`
++    /// can run it before it is asked to.
++    fn may_start_early(&self) -> bool {
++        false
++    }
+ }
+ 
+ /// A `DefaultExecutor` calls rustc without doing anything else. It is Cargo's
+@@ -169,6 +178,10 @@ impl Executor for DefaultExecutor {
+         cmd.exec_with_streaming(on_stdout_line, on_stderr_line, false)
+             .map(drop)
+     }
++
++    fn may_start_early(&self) -> bool {
++        true
++    }
+ }
+ 
+ /// Builds up and enqueue a list of pending jobs onto the `job` queue.
+@@ -271,6 +284,9 @@ fn compile<'gctx>(
+ 
+             job
+         };
++        if job.freshness().is_dirty() {
++            build_runner.dirty.insert(unit.clone());
++        }
+         jobs.enqueue(build_runner, unit, job)?;
+     }
+ 
+@@ -395,6 +411,11 @@ fn rustc(
+         output_options.show_diagnostics = false;
+     }
+     let env_config = Arc::clone(build_runner.bcx.gctx.env_config()?);
++    let early_start = Arc::clone(&build_runner.early_start);
++    let bcx = build_runner.bcx;
++    let record = early_start::enabled(bcx.ws, bcx.build_config, &*exec)
++        && early_start::is_recorded(unit);
++    let fingerprint_loc = build_runner.files().fingerprint_file_path(unit, "");
+     return Ok(Work::new(move |state| {
+         // Artifacts are in a different location than typical units,
+         // hence we must assure the crate- and target-dependent
+@@ -427,33 +448,20 @@ fn rustc(
+             add_custom_flags(&mut rustc, &script_outputs, script_metadatas)?;
+         }
+ 
+-        for output in outputs.iter() {
+-            // If there is both an rmeta and rlib, rustc will prefer to use the
+-            // rlib, even if it is older. Therefore, we must delete the rlib to
+-            // force using the new rmeta.
+-            if output.path.extension() == Some(OsStr::new("rmeta")) {
+-                let dst = root.join(&output.path).with_extension("rlib");
+-                if dst.exists() {
+-                    paths::remove_file(&dst)?;
+-                }
+-            }
+-
+-            // Some linkers do not remove the executable, but truncate and modify it.
+-            // That results in the old hard-link being modified even after renamed.
+-            // We delete the old artifact here to prevent this behavior from confusing users.
+-            // See rust-lang/cargo#8348.
+-            if output.hardlink.is_some() && output.path.exists() {
+-                _ = paths::remove_file(&output.path).map_err(|e| {
+-                    tracing::debug!(
+-                        "failed to delete previous output file `{:?}`: {e:?}",
+-                        output.path
+-                    );
+-                });
++        let old_outputs = Output::all(&outputs);
++        let early = early_start.take(&fingerprint_loc, &rustc, &old_outputs);
++        if early.is_none() {
++            early_start::remove_old_outputs(&old_outputs)?;
++            if record {
++                early_start::record_command(&fingerprint_loc, &rustc, &old_outputs);
+             }
+         }
+ 
+         state.running(&rustc);
+-        let timestamp = paths::set_invocation_time(&fingerprint_dir)?;
++        let (timestamp, child) = match early {
++            Some(early) => (early.timestamp, Some(early.child)),
++            None => (paths::set_invocation_time(&fingerprint_dir)?, None),
++        };
+         if let Some(sbom) = sbom {
+             for file in sbom_files {
+                 tracing::debug!("writing sbom to {}", file.display());
+@@ -469,24 +477,17 @@ fn rustc(
+             }
+         }
+ 
+-        let result = exec
+-            .exec(
+-                &rustc,
+-                package_id,
+-                &target,
+-                mode,
+-                &mut |line| on_stdout_line(state, line, package_id, &target),
+-                &mut |line| {
+-                    on_stderr_line(
+-                        state,
+-                        line,
+-                        package_id,
+-                        &manifest,
+-                        &target,
+-                        &mut output_options,
+-                    )
+-                },
+-            )
++        let on_stdout_line = &mut |line: &str| on_stdout_line(state, line, package_id, &target);
++        let on_stderr_line = &mut |line: &str| {
++            on_stderr_line(state, line, package_id, &manifest, &target, &mut output_options)
++        };
++        let result = match child {
++            Some(child) => {
++                rustc.finish_streaming(child, on_stdout_line, on_stderr_line, false).map(drop)
++            }
++            None => exec.exec(&rustc, package_id, &target, mode, on_stdout_line, on_stderr_line),
++        };
++        let result = result
+             .map_err(|e| {
+                 if output_options.errors_seen == 0 {
+                     // If we didn't expect an error, do not require --verbose to fail.
+diff --git a/src/ops/cargo_clean.rs b/src/ops/cargo_clean.rs
+index fa33bb2..59ab1de 100644
+--- a/src/ops/cargo_clean.rs
++++ b/src/ops/cargo_clean.rs
+@@ -1,5 +1,5 @@
+ use crate::compiler::trim_paths;
+-use crate::compiler::{CompileKind, CompileMode, Layout, RustcTargetData};
++use crate::compiler::{CompileKind, CompileMode, EarlyStart, Layout, RustcTargetData};
+ use crate::ops;
+ use crate::util::HumanBytes;
+ use crate::util::data_structures::{HashSet, IndexMap, IndexSet};
+@@ -198,13 +198,20 @@ fn clean_specs(
+     let target_data = RustcTargetData::new(ws, &requested_kinds)?;
+     let (pkg_set, resolve) = ops::resolve_ws(ws, dry_run)?;
+     let prof_dir_name = profiles.get_dir_name();
+-    let host_layout = Layout::new(ws, None, &prof_dir_name, true, true)?;
++    let host_layout = Layout::new(ws, None, &prof_dir_name, true, true, &EarlyStart::default())?;
+     // Convert requested kinds to a Vec of layouts.
+     let target_layouts: Vec<(CompileKind, Layout)> = requested_kinds
+         .into_iter()
+         .filter_map(|kind| match kind {
+             CompileKind::Target(target) => {
+-                match Layout::new(ws, Some(target), &prof_dir_name, true, true) {
++                match Layout::new(
++                    ws,
++                    Some(target),
++                    &prof_dir_name,
++                    true,
++                    true,
++                    &EarlyStart::default(),
++                ) {
+                     Ok(layout) => Some(Ok((kind, layout))),
+                     Err(e) => Some(Err(e)),
+                 }
+diff --git a/src/ops/cargo_compile/mod.rs b/src/ops/cargo_compile/mod.rs
+index bf55ba1..cd348a6 100644
+--- a/src/ops/cargo_compile/mod.rs
++++ b/src/ops/cargo_compile/mod.rs
+@@ -45,7 +45,7 @@ use crate::compiler::unit_graph::{self, UnitDep, UnitGraph};
+ use crate::compiler::{BuildConfig, BuildContext, BuildRunner, Compilation};
+ use crate::compiler::{CompileKind, CompileTarget, RustcTargetData, Unit};
+ use crate::compiler::{CrateType, TargetInfo, apply_env_config, standard_lib};
+-use crate::compiler::{DefaultExecutor, Executor, UnitInterner};
++use crate::compiler::{DefaultExecutor, EarlyStart, Executor, UnitInterner};
+ use crate::compiler::{DepKindSet, UnitIndex};
+ use crate::context::{GlobalContext, WarningHandling};
+ use crate::drop_println;
+@@ -195,6 +195,7 @@ fn compile_ws<'a>(
+         }
+     }
+ 
++    let early_start = EarlyStart::begin(ws, &options.build_config, &**exec);
+     let bcx = create_bcx(ws, options, &interner, logger.as_ref())?;
+ 
+     if options.build_config.unit_graph {
+@@ -202,7 +203,7 @@ fn compile_ws<'a>(
+         return Compilation::new(&bcx);
+     }
+     crate::workspace::gc::auto_gc(bcx.gctx);
+-    let build_runner = BuildRunner::new(&bcx)?;
++    let build_runner = BuildRunner::new(&bcx, early_start)?;
+     if options.build_config.dry_run {
+         build_runner.dry_run()
+     } else {
+diff --git a/src/workspace/features.rs b/src/workspace/features.rs
+index 35b8fe3..9da2f0a 100644
+--- a/src/workspace/features.rs
++++ b/src/workspace/features.rs
+@@ -896,6 +896,7 @@ unstable_cli_options!(
+     critical_path: bool = ("Start the units first that the rest of the build waits for longest, by the times of earlier builds"),
+     direct_minimal_versions: bool = ("Resolve minimal dependency versions instead of maximum (direct dependencies only)"),
+     dual_proc_macros: bool = ("Build proc-macros for both the host and the target"),
++    early_start: bool = ("Start rustc for changed crates before the build is planned, as in the last build"),
+     feature_unification: bool = ("Enable new feature unification modes in workspaces"),
+     features: Option<Vec<String>>,
+     fine_grain_locking: bool = ("Use fine grain locking instead of locking the entire build cache"),
+@@ -1445,6 +1446,7 @@ impl CliUnstable {
+                 )?
+             }
+             "critical-path" => self.critical_path = parse_empty(k, v)?,
++            "early-start" => self.early_start = parse_empty(k, v)?,
+             "headstart" => self.headstart = parse_empty(k, v)?,
+             "host-config" => self.host_config = parse_empty(k, v)?,
+             "json-target-spec" => self.json_target_spec = parse_empty(k, v)?,
+diff --git a/tests/testsuite/cargo/z_help/stdout.term.svg b/tests/testsuite/cargo/z_help/stdout.term.svg
+index 356199b..2031b49 100644
+--- a/tests/testsuite/cargo/z_help/stdout.term.svg
++++ b/tests/testsuite/cargo/z_help/stdout.term.svg
+@@ -1,4 +1,4 @@
+-<svg width="1255px" height="1010px" xmlns="http://www.w3.org/2000/svg">
++<svg width="1255px" height="1028px" xmlns="http://www.w3.org/2000/svg">
+   <style>
+     .fg { fill: #AAAAAA }
+     .bg { fill: #000000 }
+@@ -50,81 +50,83 @@
+ </tspan>
+     <tspan x="10px" y="316px"><tspan>    -Z dual-proc-macros            Build proc-macros for both the host and the target</tspan>
+ </tspan>
+-    <tspan x="10px" y="334px"><tspan>    -Z feature-unification         Enable new feature unification modes in workspaces</tspan>
++    <tspan x="10px" y="334px"><tspan>    -Z early-start                 Start rustc for changed crates before the build is planned, as in the last build</tspan>
+ </tspan>
+-    <tspan x="10px" y="352px"><tspan>    -Z fine-grain-locking          Use fine grain locking instead of locking the entire build cache</tspan>
++    <tspan x="10px" y="352px"><tspan>    -Z feature-unification         Enable new feature unification modes in workspaces</tspan>
+ </tspan>
+-    <tspan x="10px" y="370px"><tspan>    -Z fix-edition                 Permanently unstable edition migration helper</tspan>
++    <tspan x="10px" y="370px"><tspan>    -Z fine-grain-locking          Use fine grain locking instead of locking the entire build cache</tspan>
+ </tspan>
+-    <tspan x="10px" y="388px"><tspan>    -Z gc                          Track cache usage and "garbage collect" unused files</tspan>
++    <tspan x="10px" y="388px"><tspan>    -Z fix-edition                 Permanently unstable edition migration helper</tspan>
+ </tspan>
+-    <tspan x="10px" y="406px"><tspan>    -Z git                         Enable support for shallow git fetch operations</tspan>
++    <tspan x="10px" y="406px"><tspan>    -Z gc                          Track cache usage and "garbage collect" unused files</tspan>
+ </tspan>
+-    <tspan x="10px" y="424px"><tspan>    -Z gitoxide                    Use gitoxide for the given git interactions, or all of them if no argument is given</tspan>
++    <tspan x="10px" y="424px"><tspan>    -Z git                         Enable support for shallow git fetch operations</tspan>
+ </tspan>
+-    <tspan x="10px" y="442px"><tspan>    -Z headstart                   Start dependent crates on their dependencies' early metadata, written before function bodies are checked</tspan>
++    <tspan x="10px" y="442px"><tspan>    -Z gitoxide                    Use gitoxide for the given git interactions, or all of them if no argument is given</tspan>
+ </tspan>
+-    <tspan x="10px" y="460px"><tspan>    -Z hint-msrv                   Enable passing `package.rust-version` to rustc for lints</tspan>
++    <tspan x="10px" y="460px"><tspan>    -Z headstart                   Start dependent crates on their dependencies' early metadata, written before function bodies are checked</tspan>
+ </tspan>
+-    <tspan x="10px" y="478px"><tspan>    -Z host-config                 Enable the `[host]` section in the .cargo/config.toml file</tspan>
++    <tspan x="10px" y="478px"><tspan>    -Z hint-msrv                   Enable passing `package.rust-version` to rustc for lints</tspan>
+ </tspan>
+-    <tspan x="10px" y="496px"><tspan>    -Z json-target-spec            Enable `.json` target spec files</tspan>
++    <tspan x="10px" y="496px"><tspan>    -Z host-config                 Enable the `[host]` section in the .cargo/config.toml file</tspan>
+ </tspan>
+-    <tspan x="10px" y="514px"><tspan>    -Z minimal-versions            Resolve minimal dependency versions instead of maximum</tspan>
++    <tspan x="10px" y="514px"><tspan>    -Z json-target-spec            Enable `.json` target spec files</tspan>
+ </tspan>
+-    <tspan x="10px" y="532px"><tspan>    -Z msrv-policy                 Enable rust-version aware policy within cargo</tspan>
++    <tspan x="10px" y="532px"><tspan>    -Z minimal-versions            Resolve minimal dependency versions instead of maximum</tspan>
+ </tspan>
+-    <tspan x="10px" y="550px"><tspan>    -Z mtime-on-use                Configure Cargo to update the mtime of used files</tspan>
++    <tspan x="10px" y="550px"><tspan>    -Z msrv-policy                 Enable rust-version aware policy within cargo</tspan>
+ </tspan>
+-    <tspan x="10px" y="568px"><tspan>    -Z no-index-update             Do not update the registry index even if the cache is outdated</tspan>
++    <tspan x="10px" y="568px"><tspan>    -Z mtime-on-use                Configure Cargo to update the mtime of used files</tspan>
+ </tspan>
+-    <tspan x="10px" y="586px"><tspan>    -Z panic-abort-tests           Enable support to run tests with -Cpanic=abort</tspan>
++    <tspan x="10px" y="586px"><tspan>    -Z no-index-update             Do not update the registry index even if the cache is outdated</tspan>
+ </tspan>
+-    <tspan x="10px" y="604px"><tspan>    -Z panic-immediate-abort       Enable setting `panic = "immediate-abort"` in profiles</tspan>
++    <tspan x="10px" y="604px"><tspan>    -Z panic-abort-tests           Enable support to run tests with -Cpanic=abort</tspan>
+ </tspan>
+-    <tspan x="10px" y="622px"><tspan>    -Z prerelease                  Allow selecting pre-release versions with `update --precise`</tspan>
++    <tspan x="10px" y="622px"><tspan>    -Z panic-immediate-abort       Enable setting `panic = "immediate-abort"` in profiles</tspan>
+ </tspan>
+-    <tspan x="10px" y="640px"><tspan>    -Z profile-hint-mostly-unused  Enable the `hint-mostly-unused` setting in profiles to mark a crate as mostly unused.</tspan>
++    <tspan x="10px" y="640px"><tspan>    -Z prerelease                  Allow selecting pre-release versions with `update --precise`</tspan>
+ </tspan>
+-    <tspan x="10px" y="658px"><tspan>    -Z profile-rustflags           Enable the `rustflags` option in profiles in .cargo/config.toml file</tspan>
++    <tspan x="10px" y="658px"><tspan>    -Z profile-hint-mostly-unused  Enable the `hint-mostly-unused` setting in profiles to mark a crate as mostly unused.</tspan>
+ </tspan>
+-    <tspan x="10px" y="676px"><tspan>    -Z public-dependency           Respect a dependency's `public` field in Cargo.toml to control public/private dependencies</tspan>
++    <tspan x="10px" y="676px"><tspan>    -Z profile-rustflags           Enable the `rustflags` option in profiles in .cargo/config.toml file</tspan>
+ </tspan>
+-    <tspan x="10px" y="694px"><tspan>    -Z publish-timeout             Enable the `publish.timeout` key in .cargo/config.toml file</tspan>
++    <tspan x="10px" y="694px"><tspan>    -Z public-dependency           Respect a dependency's `public` field in Cargo.toml to control public/private dependencies</tspan>
+ </tspan>
+-    <tspan x="10px" y="712px"><tspan>    -Z root-dir                    Set the root directory relative to which paths are printed (defaults to workspace root)</tspan>
++    <tspan x="10px" y="712px"><tspan>    -Z publish-timeout             Enable the `publish.timeout` key in .cargo/config.toml file</tspan>
+ </tspan>
+-    <tspan x="10px" y="730px"><tspan>    -Z rustc-unicode               Enable `rustc`'s unicode error format in Cargo's error messages</tspan>
++    <tspan x="10px" y="730px"><tspan>    -Z root-dir                    Set the root directory relative to which paths are printed (defaults to workspace root)</tspan>
+ </tspan>
+-    <tspan x="10px" y="748px"><tspan>    -Z rustdoc-depinfo             Use dep-info files in rustdoc rebuild detection</tspan>
++    <tspan x="10px" y="748px"><tspan>    -Z rustc-unicode               Enable `rustc`'s unicode error format in Cargo's error messages</tspan>
+ </tspan>
+-    <tspan x="10px" y="766px"><tspan>    -Z rustdoc-map                 Allow passing external documentation mappings to rustdoc</tspan>
++    <tspan x="10px" y="766px"><tspan>    -Z rustdoc-depinfo             Use dep-info files in rustdoc rebuild detection</tspan>
+ </tspan>
+-    <tspan x="10px" y="784px"><tspan>    -Z rustdoc-mergeable-info      Use rustdoc mergeable cross-crate-info files</tspan>
++    <tspan x="10px" y="784px"><tspan>    -Z rustdoc-map                 Allow passing external documentation mappings to rustdoc</tspan>
+ </tspan>
+-    <tspan x="10px" y="802px"><tspan>    -Z rustdoc-scrape-examples     Allows Rustdoc to scrape code examples from reverse-dependencies</tspan>
++    <tspan x="10px" y="802px"><tspan>    -Z rustdoc-mergeable-info      Use rustdoc mergeable cross-crate-info files</tspan>
+ </tspan>
+-    <tspan x="10px" y="820px"><tspan>    -Z sbom                        Enable the `sbom` option in build config in .cargo/config.toml file</tspan>
++    <tspan x="10px" y="820px"><tspan>    -Z rustdoc-scrape-examples     Allows Rustdoc to scrape code examples from reverse-dependencies</tspan>
+ </tspan>
+-    <tspan x="10px" y="838px"><tspan>    -Z script                      Enable support for single-file, `.rs` packages</tspan>
++    <tspan x="10px" y="838px"><tspan>    -Z sbom                        Enable the `sbom` option in build config in .cargo/config.toml file</tspan>
+ </tspan>
+-    <tspan x="10px" y="856px"><tspan>    -Z section-timings             Enable support for extended compilation sections in --timings output</tspan>
++    <tspan x="10px" y="856px"><tspan>    -Z script                      Enable support for single-file, `.rs` packages</tspan>
+ </tspan>
+-    <tspan x="10px" y="874px"><tspan>    -Z target-applies-to-host      Enable the `target-applies-to-host` key in the .cargo/config.toml file</tspan>
++    <tspan x="10px" y="874px"><tspan>    -Z section-timings             Enable support for extended compilation sections in --timings output</tspan>
+ </tspan>
+-    <tspan x="10px" y="892px"><tspan>    -Z trim-paths                  Enable the `trim-paths` option in profiles</tspan>
++    <tspan x="10px" y="892px"><tspan>    -Z target-applies-to-host      Enable the `target-applies-to-host` key in the .cargo/config.toml file</tspan>
+ </tspan>
+-    <tspan x="10px" y="910px"><tspan>    -Z unstable-options            Allow the usage of unstable options</tspan>
++    <tspan x="10px" y="910px"><tspan>    -Z trim-paths                  Enable the `trim-paths` option in profiles</tspan>
+ </tspan>
+-    <tspan x="10px" y="928px">
++    <tspan x="10px" y="928px"><tspan>    -Z unstable-options            Allow the usage of unstable options</tspan>
+ </tspan>
+-    <tspan x="10px" y="946px"><tspan>Run with `cargo -Z [FLAG] [COMMAND]`</tspan>
++    <tspan x="10px" y="946px">
+ </tspan>
+-    <tspan x="10px" y="964px">
++    <tspan x="10px" y="964px"><tspan>Run with `cargo -Z [FLAG] [COMMAND]`</tspan>
+ </tspan>
+-    <tspan x="10px" y="982px"><tspan>See https://doc.rust-lang.org/nightly/cargo/reference/unstable.html for more information about these flags.</tspan>
++    <tspan x="10px" y="982px">
+ </tspan>
+-    <tspan x="10px" y="1000px">
++    <tspan x="10px" y="1000px"><tspan>See https://doc.rust-lang.org/nightly/cargo/reference/unstable.html for more information about these flags.</tspan>
++</tspan>
++    <tspan x="10px" y="1018px">
+ </tspan>
+   </text>
+ 

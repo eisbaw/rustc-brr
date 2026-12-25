@@ -20,7 +20,7 @@ symbols, and a profile from training runs. Every other variant says only what it
 | `best` | `native`, `small` and `trained` together | -2%, -1% | -4%, 0% | H-3ec528b2, falsified: 5% less elapsed time was predicted, it is 3% |
 | `fat` | fat LTO | not built | not built | H-822345cf, inconclusive: one process needs more than the 14 GB that were free, so it was never measured |
 
-The numbers are processor time compared with `base`, medians of 4 rounds in turns on the GX10, with "ours + Cranelift", then still with the
+The numbers are processor time compared with `base`, medians of 4 rounds in turns on the GX10, with an older version of [rustc-brr](../rustc-brr/README.md), then still with the
 single-pass allocator. Less is better. "First edit" is the first build after an edit inside a function that follows a full build. It also saves state for
 later edits, so it does more work than those, which we did not measure here. In the data, it is named `body`. They come from two
 series, each with its own `base`: [variants.jsonl](results/variants.jsonl) (`mimalloc` to `relr`, without `small`) and
@@ -48,11 +48,10 @@ nix run path:. -- native SOURCE WORK OUT               # builds it
 python3 start.py 150 OUT/bin/rustc OTHER/bin/rustc   # what does a process cost that has nothing to do?
 ```
 
-WORK is the folder of [optimized.sh](../interface-hash/optimized.sh) and then [train.sh](../cranelift/train.sh), which make the profiles. SOURCE
-is `WORK/source/rustc`, with [bootstrap-pgo.patch](../cranelift/bootstrap-pgo.patch). The benchmark finds a compiler as `v-NAME` if OUT is
+WORK is the folder that [build.sh](../rustc-brr/build.sh) of rustc-brr has used for the profiles. SOURCE is `WORK/source/rustc`. The benchmark finds a compiler as `v-NAME` if OUT is
 `variants/NAME` in its folder. `v-slots` is `base` from a SOURCE that also has
-[regalloc2-stack-slots.patch](../cranelift/regalloc2-stack-slots.patch). The training for `trained` and `best` still uses the single-pass
-allocator. Each compiler keeps its settings in `variant.json`. A build stops if less than half of its functions are in the profile, because LLVM
+[regalloc2-stack-slots.patch](../cranelift/regalloc2-stack-slots.patch). The training for `trained` and `best` used the single-pass
+allocator when we measured them, and now uses the default one. Each compiler keeps its settings in `variant.json`. A build stops if less than half of its functions are in the profile, because LLVM
 ignores a profile that does not fit without a word.
 
 ## What the flake does not pin

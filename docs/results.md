@@ -5,6 +5,12 @@ The [README](../README.md) has the short version. This page has every compared s
 How many times as fast as the official compiler? 2x is half the time, and below 1x is slower. The best value of each row is bold, and so are all
 within 10% of it.
 
+**These series are from before all parts were in one place, [candidates/rustc-brr](../candidates/rustc-brr/README.md).** "Ours + Cranelift" is what `brr build` runs now, and "Ours" is
+`BRR_BACKEND=llvm brr build`, with two differences: today, the output of macros is only kept if you ask for it (`BRR_MACROS`), and a program that is not affected by an edit is only linked again.
+Without the output of macros, edits in ruff are slower: 2.4x for the first one, 2.2x inside a function, and 2.3x for the interface, instead of the 2.6x, 2.6x and 2.7x below
+([data](../candidates/suite/results/macros-ruff.jsonl), medians of 4 rounds, compared with the official compiler in the series below). Linking only saves 45% after an edit in a library of
+ripgrep and 21% to 26% in uv, and costs 8% to 9% in both for edits in the program itself ([data](../candidates/suite/results/link.jsonl), medians of 3 rounds).
+
 **Which of our setups to use:** for full builds, "ours + Cranelift". After an edit, both take about the same time, except in ruff, where
 Cranelift is faster when the interface changes, and in the first edit after a full build. So if you run tests or the program after each
 edit, use "ours" with LLVM: dev builds of ripgrep and rust-analyzer made with Cranelift took 1.4 to 1.9 times as long for the same work
@@ -106,7 +112,7 @@ cores will gain less from our setup.
 * **Ours**: our compiler, wrapper and Cargo with the settings of "tuned", and huge memory pages after an edit. This includes
   [Headstart](https://github.com/PowderworksCode/headstart), which is not our work. Cargo also knows from earlier builds how long each crate
   takes, even for a full build. And the output of macros is reused for a list of crates that we have checked by hand
-  ([setups.py](../candidates/suite/setups.py)); see the [limits](../README.md#try-it).
+  ([setups.py](../candidates/suite/setups.py)); see [macros](../candidates/rustc-brr/README.md#macros).
 * **+ Cranelift**: with Cranelift, also not our work, instead of LLVM. The stable release has no Cranelift, so the first two columns with it use
   the official build of a newer commit. In an earlier and less careful series, that commit was 2% to 9% slower in full builds with LLVM, so
   its Cranelift may be a little better than it looks here. On the other hand, it cannot unwind: a panic always ends the program, even inside

@@ -7,9 +7,10 @@ libraries add up. After each, builds from nothing in another directory, and comp
 Crates share instances of generic functions, and the symbol names the crate that made the instance. A library that was left out can keep
 its own copy where a build from nothing takes the one of another crate. That is counted apart, and only if the code is the same:
 without that crate in all names, every function has to be equal, and every surplus copy has to be in another library too."""
-import collections, hashlib, re, shutil, struct, subprocess, sys, time
+import bisect, collections, hashlib, re, shutil, struct, subprocess, sys, time
 import replay
 private = re.compile(r'^(\.L|anon\.|\$|switch\.table|__covrec|$)|\.llvm\.')
+common = re.compile(r'\.subsection$|^\.(text|rodata|data|bss|tdata|tbss|data\.rel\.ro)$')  # Cranelift: many functions under one name, or many constants in one section
 def plain(name): return name
 def shared(name):
     """The name without the crate that made the instance."""
@@ -26,7 +27,7 @@ def code(f, short=plain):
         def text(sec, at):
             if sec not in raw: raw[sec] = bytes(d[s[sec][4]:s[sec][4] + s[sec][5]])
             return raw[sec][at:raw[sec].index(b'\0', at)].decode(errors='replace')
-        names = [text(idx, h[0]) for h in s]; relocations = {h[7]: h for h in s if h[1] == 4}; symbols = {}; done = {}
+        names = [text(idx, h[0]) for h in s]; relocations = {h[7]: h for h in s if h[1] == 4}; lists = {}; done = {}
         table = next((h for h in s if h[1] == 2), None)
         if table is None: continue
         wide = next((h for h in s if h[1] == 18), None); entries = list(struct.iter_unpack('<IBBHQQ', d[table[4]:table[4] + table[5]]))
@@ -34,18 +35,22 @@ def code(f, short=plain):
         def target(k, depth):
             e = entries[k]; name = text(table[6], e[0]) if e[0] else ''; sec = section(e, k)
             if e[1] & 15 != 3 and not private.search(name): return short(name)
-            return f'{hashed(sec, depth + 1)}+{e[4]}' if 0 < sec < len(s) and depth < 4 else 'deep'
-        def hashed(k, depth=0):
-            if k in done: return done[k]
-            h = s[k]; m = hashlib.md5(d[h[4]:h[4] + h[5]] if h[1] != 8 else str(h[5]).encode())
-            if k in relocations:
-                r = relocations[k]
-                for at, info, add in struct.iter_unpack('<QQq', d[r[4]:r[4] + r[5]]): m.update(f'{at} {info & 0xffffffff} {target(info >> 32, depth)} {add}'.encode())
-            if depth == 0: done[k] = m.hexdigest()
-            return m.hexdigest()
-        for k, h in enumerate(s):
-            if h[1] not in (1, 8, 14, 15) or not h[2] & 2 or not h[5] or names[k].startswith(('.eh_frame', '.rmeta', '.note', '.gcc_except_table')): continue
-            got['private' if re.search(r'\.L|anon\.|\.llvm\.', names[k]) or names[k].count('.') == 1 else short(names[k])].add(hashed(k))
+            if not 0 < sec < len(s) or depth == 4: return 'deep'
+            if e[1] & 15 == 1 and not e[5]: return 'empty'  # such as "", which can be at any place
+            return piece(sec, e[4], e[5], depth + 1) if e[1] & 15 != 3 and e[5] else f'{piece(sec, 0, s[sec][5], depth + 1)}+{e[4]}'
+        def piece(k, start, size, depth=0):  # the content of one function or constant, and of what it refers to
+            if (k, start, size, depth) in done: return done[k, start, size, depth]
+            h = s[k]; m = hashlib.md5(d[h[4] + start:h[4] + start + size] if h[1] != 8 else str(size).encode())
+            if k in relocations and k not in lists: r = relocations[k]; lists[k] = sorted(struct.iter_unpack('<QQq', d[r[4]:r[4] + r[5]]))
+            here = lists.get(k, [])
+            for at, info, add in here[bisect.bisect_left(here, (start,)):bisect.bisect_left(here, (start + size,))]: m.update(f'{at - start} {info & 0xffffffff} {target(info >> 32, depth)} {add}'.encode())
+            done[k, start, size, depth] = m.hexdigest(); return done[k, start, size, depth]
+        used = {k for k, h in enumerate(s) if h[1] in (1, 8, 14, 15) and h[2] & 2 and h[5] and not names[k].startswith(('.eh_frame', '.rmeta', '.note', '.gcc_except_table'))}
+        for k in used:
+            if not common.search(names[k]): got['private' if re.search(r'\.L|anon\.|\.llvm\.', names[k]) or names[k].count('.') == 1 else short(names[k])].add(piece(k, 0, s[k][5]))
+        for n, e in enumerate(entries):
+            sec = section(e, n); name = text(table[6], e[0]) if e[0] else ''
+            if e[1] & 15 in (1, 2, 6) and e[5] and sec in used and common.search(names[sec]): got['private' if private.search(name) else short(name)].add(piece(sec, e[4], e[5]))
     return got
 sizes = lambda f: collections.Counter((x[3], int(x[1], 16)) for x in (l.split() for l in subprocess.run(['nm', '-S', '--defined-only', str(f)], capture_output=True, text=True).stdout.split('\n')) if len(x) == 4 and x[2] in 'tTwW')
 def libs(d): return {str(f.relative_to(d)): f for g in ('deps/lib*.rlib', 'build/*/*/out/lib*.rlib') for f in d.glob(g)}

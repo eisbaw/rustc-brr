@@ -1,17 +1,3 @@
-diff --git a/compiler/rustc_codegen_cranelift/Cargo.toml b/compiler/rustc_codegen_cranelift/Cargo.toml
-index ca03be20c..4cc5c497e 100644
---- a/compiler/rustc_codegen_cranelift/Cargo.toml
-+++ b/compiler/rustc_codegen_cranelift/Cargo.toml
-@@ -46,7 +46,8 @@ smallvec = "1.8.1"
- unstable-features = ["jit", "inline_asm_sym"]
- jit = ["cranelift-jit", "libloading"]
- inline_asm_sym = []
--unwinding = [] # Not yet included in unstable-features for performance reasons
-+unwinding = []
-+default = ["unwinding"]
- 
- [package.metadata.rust-analyzer]
- rustc_private = true
 diff --git a/compiler/rustc_codegen_cranelift/src/lib.rs b/compiler/rustc_codegen_cranelift/src/lib.rs
 index 28f9d5c..9dae676 100644
 --- a/compiler/rustc_codegen_cranelift/src/lib.rs
@@ -33,10 +19,10 @@ index 28f9d5c..9dae676 100644
              flags_builder.set("opt_level", "none").unwrap();
          }
 diff --git a/compiler/rustc_session/src/options.rs b/compiler/rustc_session/src/options.rs
-index 9ec0754..402fd97 100644
+index 61aa0cd..5d6f4f8 100644
 --- a/compiler/rustc_session/src/options.rs
 +++ b/compiler/rustc_session/src/options.rs
-@@ -2457,6 +2457,11 @@ options! {
+@@ -2460,6 +2460,11 @@ options! {
          "emit runtime checks for contract pre- and post-conditions (default: no)"),
      coverage_options: CoverageOptions = (CoverageOptions::default(), parse_coverage_options, [TRACKED],
          "control details of coverage instrumentation"),
