@@ -61,11 +61,17 @@ a library can be left out is only known when all items of its dependencies are. 
 build. After an edit the wrapper turns it off (`-Zearly-metadata-skip`), and dependents wait for the full list. What was read from
 early and full metadata is joined.
 
-### Experimental: huge pages
+### Huge pages after an edit
 
-`again.patch` is not part of the wrapper. With it, the wrapper asks for huge memory pages for each crate that was compiled in the same build folder
-before. That made builds after an edit 5% to 15% faster, but it is open whether it slows down full builds (hypothesis H-3d9ace53). To try it, run
-`git apply candidates/interface-hash/again.patch` in this repository before `build.sh`.
+The wrapper asks for huge memory pages for each crate that was compiled in the same build folder before. That saves 5% to 15% of the time
+after an edit in one library (`../suite/results/again.jsonl`), and needs about a tenth more memory. In a full build, many compilers at once would
+look for free blocks of 2 MB, so there it does not ask. We found no slowdown of full builds, but a few percent are not excluded
+(`../suite/results/full.jsonl`).
+
+This needs a rustc with jemalloc, which `optimized.sh` builds and `build.sh` does not, and a kernel that gives huge pages to programs that ask
+(`madvise` or `always` in `/sys/kernel/mm/transparent_hugepage/enabled`; it was `madvise` here). The wrapper sets `MALLOC_CONF` for that, and
+leaves it alone if it is set already. So `MALLOC_CONF= cargo build` switches it off. The linker inherits the variable, and so do programs that
+macros start.
 
 ### More work at the same time
 

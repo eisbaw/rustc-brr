@@ -15,9 +15,10 @@ FLAGS = '-Zinterface-hash -Zstable-impl-numbers -Zparallel-metadata -Zearly-coll
 # Macros of crates that the four projects use and that read nothing but their input and the environment (their sources were searched for files, clocks, commands and state).
 # Not: xflags_macros (writes files), const_random_macro (random), jiff_static and zerocopy_derive (files), rustversion (made by a build script). -Zcache-proc-macros is wrong (H-04396444).
 PURE = 'tracing_attributes,salsa_macros,macros,serde_derive,thiserror_impl,clap_derive,async_trait,tokio_macros,ruff_macros,uv_macros,strum_macros,schemars_derive,rkyv_derive,bytecheck_derive,get_size_derive2,is_macro,displaydoc'
-VARIANTS = {  # what a "+..." after the name adds: flags of rustc, variables, or a list of options for Cargo. 'unchecked' is an experiment that no patch here has yet
+VARIANTS = {  # what a "+..." after the name adds: flags of rustc, variables, or a list of options for Cargo. 'unchecked' and 'keys' are experiments that no patch here has yet
   'exit': '-Zfast-exit', 'meta': '-Zmetadata-beside-lints', 'macros': f'-Zcache-macros-of={PURE}', 'share': '-Zshare-async-methods', 'clif': '-Zcodegen-backend=cranelift',
   'complete': '-Zcomplete-units', 'unchecked': '-Zearly-metadata-unchecked', 'single': '-Zcranelift-single-pass-regalloc',  # not in "ours + Cranelift" any more: slow programs that need more stack
+  'keys': '-Zgeneric-keys',  # finds generic functions of other crates by a hash instead of their types
   'noopt': '-Zcranelift-no-opt', 'mir0': '-Zmir-opt-level=0', 'noborrow': '-Zskip-dep-borrowck', 'nochecks': '-Zskip-dep-borrowck -Zskip-dep-checks', 'untrained': f'-Zcodegen-backend={pathlib.Path.home()}/topics/rustbench/untrained/librustc_codegen_cranelift.so',  # candidates/cranelift
   'o0': '-Copt-level=0',  # whatever the project says
   'nice': {'RUSTC_WRAPPER': str(B/'cutoff-nice')},  # a script: exec nice -n 5 .../cutoff-ours "$@"
@@ -25,7 +26,7 @@ VARIANTS = {  # what a "+..." after the name adds: flags of rustc, variables, or
   'noembed': ['-Zembed-metadata=no'],  # for Cargo
   'noinc': {'CARGO_INCREMENTAL': '0'},
   'keep': {'MALLOC_CONF': 'dirty_decay_ms:-1,muzzy_decay_ms:-1'},  # jemalloc never gives memory back to the kernel
-  'again': {'RUSTC_WRAPPER': str(B/'cutoff-again')},  # the wrapper with candidates/interface-hash/again.patch: huge pages, but only for crates that were compiled before
+  'again': {'RUSTC_WRAPPER': str(B/'cutoff-again')},  # the wrapper that asks for huge pages for crates that were compiled before. cutoff.rs does that now; in all series up to readme.jsonl, cutoff-ours was built from an older one that does not
   'same': {'RUSTC_WRAPPER': str(B/'cutoff-same')},  # a copy of cutoff-ours: how much do two equal setups differ?
   'memory': {'BENCH_STATE': '/dev/shm/rustbench-state'},  # the state for later edits never reaches the disk
   'huge': {'MALLOC_CONF': 'thp:always,metadata_thp:always'},  # bad for full builds on fragmented memory (results/huge-pages.txt)

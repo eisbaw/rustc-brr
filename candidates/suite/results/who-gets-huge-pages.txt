@@ -1,4 +1,4 @@
-# Which crates got huge pages from the wrapper with again.patch, by a script around rustc (GX10, 2026-12-25)
+# Which crates got huge pages from the wrapper that asks for them after an edit, by a script around rustc (GX10, 2026-12-25)
 clean - with huge pages: [] - without: 50
 first - with huge pages: ['ignore', 'rg'] - without: 0
 branch - with huge pages: ['build_script_build', 'globset', 'grep', 'grep_cli', 'grep_matcher', 'grep_printer', 'grep_regex', 'grep_searcher', 'ignore', 'rg'] - without: 0

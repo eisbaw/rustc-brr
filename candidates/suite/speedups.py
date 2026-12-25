@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The tables of the README: how many times as fast as the official compiler? The files are from bench.py run. Each setup is compared with the official compiler in the same file"""
 import collections, json, pathlib, statistics, sys
-FIRST, LATER, STATE = 'final.jsonl', 'allocators.jsonl', 'state.jsonl'
-SETUPS = {'Official + Cranelift': (FIRST, 'stock-clif'), 'Tuned': (FIRST, 'tuned'), 'Tuned + Cranelift': (FIRST, 'base+clif'), 'Ours': (FIRST, 'ours+all+best+complete+path'),
-    'Ours + Cranelift': (LATER, 'v-slots+all+best+complete+clif+path')}
+FIRST, LATER, STATE = 'final.jsonl', 'readme.jsonl', 'state.jsonl'
+SETUPS = {'Official + Cranelift': (FIRST, 'stock-clif'), 'Tuned': (LATER, 'tuned'), 'Tuned + Cranelift': (FIRST, 'base+clif'), 'Ours': (LATER, 'ours+all+best+complete+again+path'),
+    'Ours + Cranelift': (LATER, 'ours+all+best+complete+clif+again+path')}
 SCENARIOS = {'clean': 'Full build from nothing', 'body': 'Edit inside a function of a library', 'iface': 'Change of the interface of a library'}
-SAME = 1.1  # a setup that is in both files differs by up to 9% between them
+SAME = 1.1  # values within this factor of the best one are bold, too
 times = collections.defaultdict(list)
 for f in (FIRST, LATER, STATE):
     for r in map(json.loads, open(pathlib.Path(__file__).parent/'results'/f)):

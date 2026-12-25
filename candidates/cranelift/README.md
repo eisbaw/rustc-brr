@@ -56,7 +56,7 @@ the change. The libraries differ in metadata, also between two builds without it
 crates of rust-analyzer that we looked at.
 
 On the GX10, with 20 cores and an optimized compiler, whole builds from nothing took this long (medians of 3 to 4 rounds, [raw
-data](../suite/results/complete-units.jsonl)). They ran with huge pages, unlike the tables in the [main README](../../README.md), so do not
+data](../suite/results/complete-units.jsonl)). They ran with huge pages, unlike the full builds in the [main README](../../README.md), so do not
 compare the seconds.
 
 | | LLVM | with `-Zcomplete-units` | Cranelift | with `-Zcomplete-units` |
