@@ -68,7 +68,7 @@ The kinds of edits:
   In ripgrep, all three need about a quarter of a second, and rustc-brr gains nothing.
 * **Building all tests after an edit** (`cargo test --no-run --workspace`) is our weakest case. It is not in the table, because there are only 3 builds for each value and none of rust-analyzer. In ripgrep, rustc-brr was
   3.5x as fast as the official compiler ("tuned": 1.93x). But **"tuned" was faster in the large projects**: in ruff, rustc-brr took as long as the official compiler, and "tuned" was 1.30x as fast.
-  In uv, rustc-brr took 38% longer than "tuned". One reason is known: the huge memory pages that our wrapper asks for after an edit. Without them (`MALLOC_CONF= brr test`), these builds took 31% less time in ruff and 23% less in uv ([data](candidates/suite/results/tests-why.jsonl), medians of 4). That is still 18% to 21% longer than with "tuned".
+  In uv, rustc-brr took 38% longer than "tuned". With rustc-brr, there is little to compile first, so many linkers run at once: up to 25 in uv, and 8 with "tuned". Files that they need are then pushed out of memory and read again from the disk ([counts](candidates/suite/results/waits.txt)). The huge memory pages that our wrapper asks for after an edit make it worse. Without them (`MALLOC_CONF= brr test`), these builds took 31% less time in ruff and 23% less in uv ([data](candidates/suite/results/tests-why.jsonl), medians of 4). That is still 18% to 21% longer than with "tuned".
 
 Read these numbers with care:
 

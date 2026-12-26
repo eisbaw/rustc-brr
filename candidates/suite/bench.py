@@ -21,7 +21,7 @@ Edits start from the original file. So that no scenario also takes back what the
 The setups take turns: in N rounds of N setups, each one takes each place once, and if N is even, also comes once after each other one. The rest is random for each project and scenario. Series up to again.jsonl had a random order in each round. The order also depends on the name of FILE, so that rounds added later do not repeat it.
 With --idle, each build waits until the GPU is idle, however long that takes. Without it, the setups of a round are compared in the state that the GPU is in.
 """
-import argparse, collections, json, os, pathlib, random, re, resource, shutil, statistics, subprocess, sys, threading, time
+import argparse, collections, ctypes, json, os, pathlib, random, re, resource, shutil, statistics, subprocess, sys, threading, time
 B = pathlib.Path(os.environ.get('RUSTBENCH', pathlib.Path.home()/'topics/rustbench')); SRC, WORK, TARGETS = B/'src', B/'work', B/'targets'
 PROJECTS = {  # package, program, (library file, function), (top file, function)
     'ripgrep': ('ripgrep', 'rg', ('crates/ignore/src/walk.rs', 'pub fn build(&self) -> Walk {'), ('crates/core/main.rs', 'fn run(result: crate::flags::ParseResult<HiArgs>) -> anyhow::Result<ExitCode> {')),
@@ -40,6 +40,7 @@ extra = pathlib.Path(__file__).with_name('setups.py')
 assert not (m := B/'mold/bin/ld.mold').exists() or m.open('rb').read(2) != b'#!', f'{m} is a script around the linker'
 if extra.exists(): exec(extra.read_text())
 count = int(time.time()) % 10**8 * 10
+ctypes.CDLL(None).prctl(36, 1, 0, 0, 0)  # PR_SET_CHILD_SUBREAPER: mold works in a child that nobody waits for. Such orphans come to this process, see Tree.cargo
 def cpu():
     """Seconds of processor time of all processes that have ended below this one."""
     r = resource.getrusage(resource.RUSAGE_CHILDREN); return r.ru_utime + r.ru_stime
@@ -68,8 +69,11 @@ class Tree:
         e, s.args = SETUPS[setup]; s.env = {**{k: v for k, v in os.environ.items() if not k.startswith(('CARGO', 'RUST', 'BRR_', 'MALLOC_CONF', 'LD_'))}, 'CARGO_HOME': str(B/'cargo-home'), 'PATH': f'{OFFICIAL}:{B/"mold/bin"}:' + os.environ['PATH'], **{k: v.format(target=s.target) for k, v in e.items()}}
     def cargo(s, what, target):
         if 'BENCH_FORGET' in s.env: pathlib.Path(s.env['CARGO_HOME'], '.unit-times').unlink(missing_ok=True)
-        a = s.env.get('BENCH_CARGO', 'cargo'); e = {**s.env, 'CARGO_TARGET_DIR': str(target)}; c = cpu(); p = stalled(); t = time.time(); r = subprocess.run([a, what, '--offline', '-q', *(['--no-run', '--workspace'] if what == 'test' else ['-p', s.package, '--bin', s.program]), *s.args], cwd=s.dir, env=e, capture_output=True, text=True, errors='replace'); w = time.time() - t; s.window = t, t + w; s.cpu = cpu() - c; s.stalls = [round(y - x, 2) for x, y in zip(p, stalled())]
-        assert r.returncode == 0, f'{s.p}, {s.setup}, {what}: ' + r.stderr[-3000:]; return w
+        a = s.env.get('BENCH_CARGO', 'cargo'); e = {**s.env, 'CARGO_TARGET_DIR': str(target)}; c = cpu(); p = stalled(); t = time.time(); r = subprocess.Popen([a, what, '--offline', '-q', *(['--no-run', '--workspace'] if what == 'test' else ['-p', s.package, '--bin', s.program]), *s.args], cwd=s.dir, env=e, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors='replace', process_group=0); err = r.communicate()[1]; w = time.time() - t; s.window = t, t + w; s.stalls = [round(y - x, 2) for x, y in zip(p, stalled())]
+        try:
+            while True: os.waitpid(-r.pid, 0)  # without this, the time of the linker is missing, as in all results before 2026-12-26 06:00
+        except ChildProcessError: s.cpu = cpu() - c
+        assert r.returncode == 0, f'{s.p}, {s.setup}, {what}: ' + err[-3000:]; return w
     def inputs(s):
         """What every build from nothing reads: the compiler with its libraries, the project, and the sources of its packages."""
         rustc = s.env.get('RUSTC', f'{OFFICIAL}/rustc'); names = set(re.findall(r'name = "([^"]+)"\nversion = "([^"]+)"\nsource = "registry', (s.dir/'Cargo.lock').read_text()))
