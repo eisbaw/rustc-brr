@@ -42,13 +42,13 @@ def home(name):
 # The candidate, as candidates/rustc-brr/build.sh has put it into the folder brr. It brings its own flags, so nothing is set here: RUSTC is only for bench.py, which reads
 # the files of the compiler before a build. Everything else in this file belongs to baselines, older series and experiments.
 BRR = {'rustc-brr': {}, 'rustc-brr+llvm': {'BRR_BACKEND': 'llvm'}, 'rustc-brr+noinc': {'CARGO_INCREMENTAL': '0'},
-    'rustc-brr+no-keys': {'RUSTFLAGS': '-Zgeneric-keys=no'}, 'rustc-brr+no-ahead': {'RUSTFLAGS': '-Zmacros-ahead=no'}, 'rustc-brr+no-files': {'RUSTFLAGS': '-Zincremental-result-files=1'}, 'rustc-brr+no-parsing': {'RUSTFLAGS': '-Zparallel-parsing=no'}, 'rustc-brr+no-lowering': {'RUSTFLAGS': '-Zparallel-lowering=no'},
+    'rustc-brr+no-keys': {'RUSTFLAGS': '-Zgeneric-keys=no'}, 'rustc-brr+no-ahead': {'RUSTFLAGS': '-Zmacros-ahead=no'}, 'rustc-brr+no-files': {'RUSTFLAGS': '-Zincremental-result-files=1'}, 'rustc-brr+no-parsing': {'RUSTFLAGS': '-Zparallel-parsing=no'},
     'rustc-brr+no-huge': {'MALLOC_CONF': ''},  # no huge pages after an edit
     'rustc-brr+turns': {'MOLD_JOBS': '1'}, 'rustc-brr+turns+no-huge': {'MOLD_JOBS': '1', 'MALLOC_CONF': ''},  # one linker at a time
     'rustc-brr+mold-no-huge': {'MIMALLOC_ALLOW_THP': '0'},  # the allocator of mold does not ask for huge pages
     'rustc-brr+mold-huge': {'MIMALLOC_ALLOW_THP': '1'},  # as before 2026-12-26
     # The same with another Cargo: with link-time optimization and mimalloc (lto), also with profile data (quick), and one that starts rustc before it has planned (candidates/early-start)
-    **{'rustc-brr+' + n: {'BENCH_CARGO': str(B/f'brr-{n}/brr')} for n in ('lto', 'quick', 'early', 'prev', 'slots')},
+    **{'rustc-brr+' + n: {'BENCH_CARGO': str(B/f'brr-{n}/brr')} for n in ('lto', 'quick', 'early', 'prev')},
     # The inliner of rustc, as Cranelift has none: with its own limits, with low ones, and also without making more functions known to other crates
     'rustc-brr+inline': {'RUSTFLAGS': '-Zinline-mir=yes'}, 'rustc-brr+inline20': {'RUSTFLAGS': '-Zinline-mir=yes -Zinline-mir-threshold=20 -Zinline-mir-hint-threshold=20 -Zinline-mir-forwarder-threshold=20'}, 'rustc-brr+inline20-own': {'RUSTFLAGS': '-Zinline-mir=yes -Zinline-mir-threshold=20 -Zinline-mir-hint-threshold=20 -Zinline-mir-forwarder-threshold=20 -Zcross-crate-inline-threshold=never'},
     'rustc-brr+mold-no-huge+no-huge': {'MIMALLOC_ALLOW_THP': '0', 'MALLOC_CONF': ''}, 'rustc-brr+mold-no-huge+turns': {'MIMALLOC_ALLOW_THP': '0', 'MOLD_JOBS': '1'},

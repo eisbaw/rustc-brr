@@ -23,4 +23,4 @@ run ends python3 ends.py "$r" "$("$o/brr" --flags) -Zearly-metadata" 30 || bad=1
 TESTDIR=$d run order python3 order.py "$h" "$r" || bad=1; TESTDIR=$d CARGO_ARGS=-Zheadstart run order-early python3 order.py "$h" "$r" || bad=1
 TESTDIR=$d run ahead python3 ahead.py "$r" "$c" || bad=1; TESTDIR=$d CARGO_ARGS=-Zheadstart run ahead-early python3 ahead.py "$r" "$h" || bad=1
 TESTDIR=$d run histories python3 histories.py "$r" || bad=1
-TESTDIR=$d run modules python3 modules.py "$r" || bad=1; TESTDIR=$d run lowering python3 lowering.py "$r" || bad=1; exit $bad
+TESTDIR=$d run modules python3 modules.py "$r" || bad=1; TESTDIR=$d run slots python3 slots.py "$r" || bad=1; exit $bad

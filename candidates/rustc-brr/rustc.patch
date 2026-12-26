@@ -95,95 +95,10 @@ index 42a5914..78604c3 100644
  /// this dummy AST [`NodeId`]. Then, during a later phase of expansion, we renumber them
  /// to have small, positive IDs.
 diff --git a/compiler/rustc_ast_lowering/src/lib.rs b/compiler/rustc_ast_lowering/src/lib.rs
-index 4b6e897..fb70b1d 100644
+index 4b6e897..d213b21 100644
 --- a/compiler/rustc_ast_lowering/src/lib.rs
 +++ b/compiler/rustc_ast_lowering/src/lib.rs
-@@ -53,6 +53,7 @@ use rustc_data_structures::fx::FxIndexMap;
- use rustc_data_structures::sorted_map::SortedMap;
- use rustc_data_structures::stable_hash::{StableHash, StableHasher};
- use rustc_data_structures::steal::Steal;
-+use rustc_data_structures::sync::{end_turn, wait_for_turn};
- use rustc_data_structures::tagged_ptr::TaggedRef;
- use rustc_errors::codes::*;
- use rustc_errors::{DiagArgFromDisplay, DiagCtxtHandle, ErrorGuaranteed};
-@@ -242,6 +243,9 @@ impl<'a, 'hir> PerOwnerLoweringState<'a, 'hir> {
-             }
-         }
- 
-+        // Hashing takes long, and no definition or message comes from it.
-+        end_turn();
-+
-         bodies.sort_by_key(|(k, _)| *k);
-         let bodies = SortedMap::from_presorted_elements(bodies);
- 
-@@ -608,6 +612,9 @@ fn index_ast<'tcx>(
-     resolver.next_node_id = indexer.next_node_id;
- 
-     let index = indexer.index;
-+    if tcx.sess.opts.unstable_opts.parallel_lowering {
-+        create_extra_lifetimes(tcx, &mut resolver, &index);
-+    }
-     let resolver = Arc::new(resolver);
-     return tcx.arena.alloc_index_slice_from_iter::<LocalDefId, _, _>(
-         index.into_iter().map(|owner| Steal::new((Arc::clone(&resolver), owner))),
-@@ -700,6 +707,48 @@ fn index_ast<'tcx>(
-     }
- }
- 
-+/// The lifetimes that name resolution has added to an owner, in the order of the source.
-+fn extra_lifetimes(owner: &PerOwnerResolverData<'_>) -> Vec<(Ident, NodeId)> {
-+    let binders = owner.extra_lifetime_params_map.items();
-+    let binders = binders.map(|(binder, lifetimes)| (binder.as_u32(), lifetimes));
-+    let binders = binders.into_sorted_stable_ord_by_key(|(binder, _)| binder);
-+    let lifetimes = binders.into_iter().flat_map(|(_, lifetimes)| lifetimes);
-+    lifetimes.map(|&(ident, id, _)| (ident, id)).collect()
-+}
-+
-+/// Creates the definitions for the lifetimes that name resolution has added. Most functions have
-+/// some, so the threads would wait for each other if lowering created them.
-+fn create_extra_lifetimes<'tcx>(
-+    tcx: TyCtxt<'tcx>,
-+    resolver: &mut ResolverAstLowering<'tcx>,
-+    index: &IndexSlice<LocalDefId, AstOwner>,
-+) {
-+    for (owner, node) in index.iter_enumerated() {
-+        let id = match node {
-+            AstOwner::NonOwner => continue,
-+            AstOwner::Crate(_) => CRATE_NODE_ID,
-+            AstOwner::Item(item) => item.id,
-+            AstOwner::TraitItem(item) | AstOwner::ImplItem(item) => item.id,
-+            AstOwner::ForeignItem(item) => item.id,
-+        };
-+        let lifetimes = extra_lifetimes(&resolver.owners[&id]);
-+        if lifetimes.is_empty() {
-+            continue;
-+        }
-+        let mut disambiguator = resolver
-+            .disambiguators
-+            .get(&owner)
-+            .map_or_else(|| PerParentDisambiguatorState::new(owner), |state| state.steal());
-+        for (ident, node_id) in lifetimes {
-+            let name = Some(kw::UnderscoreLifetime);
-+            let kind = DefKind::LifetimeParam;
-+            let feed = tcx.at(ident.span).create_def(owner, name, kind, None, &mut disambiguator);
-+            resolver.extra_lifetime_defs.insert(node_id, feed.def_id());
-+        }
-+        resolver.disambiguators.insert(owner, Steal::new(disambiguator));
-+    }
-+}
-+
- #[instrument(level = "trace", skip(tcx))]
- fn lower_to_hir(tcx: TyCtxt<'_>, def_id: LocalDefId) -> hir::MaybeOwner<'_> {
-     tcx.ensure_done().resolve_type_relative_delegations(());
-@@ -747,6 +796,7 @@ fn lower_to_hir(tcx: TyCtxt<'_>, def_id: LocalDefId) -> hir::MaybeOwner<'_> {
-     ) -> hir::MaybeOwner<'hir> {
-         let mut lctx = LoweringContext::new(tcx, resolver, owner);
-         let item = f(&mut lctx);
-+        lctx.add_unused_lifetimes();
-         hir::MaybeOwner::Owner(lctx.curr_owner.into_owner_info(tcx, item))
-     }
- 
-@@ -775,7 +825,12 @@ fn lower_to_hir(tcx: TyCtxt<'_>, def_id: LocalDefId) -> hir::MaybeOwner<'_> {
+@@ -775,7 +775,12 @@ fn lower_to_hir(tcx: TyCtxt<'_>, def_id: LocalDefId) -> hir::MaybeOwner<'_> {
          AstOwner::NonOwner => fallback_to_ancestor(),
      };
  
@@ -197,71 +112,6 @@ index 4b6e897..fb70b1d 100644
  
      item
  }
-@@ -808,6 +863,21 @@ enum GenericArgsMode {
- }
- 
- impl<'hir> LoweringContext<'_, 'hir> {
-+    /// A lifetime from `create_extra_lifetimes` is not used if the code for it is not lowered after
-+    /// an error. Every definition needs a place in the HIR.
-+    fn add_unused_lifetimes(&mut self) {
-+        if self.resolver.extra_lifetime_defs.is_empty() {
-+            return;
-+        }
-+        let owner = hir::HirId::make_owner(self.curr_owner.owner_id().def_id);
-+        for (_, id) in extra_lifetimes(self.curr_owner.owner) {
-+            let def_id = self.resolver.extra_lifetime_defs[&id];
-+            if !self.curr_owner.children.contains_key(&def_id) {
-+                self.curr_owner.children.insert(def_id, hir::MaybeOwner::NonOwner(owner));
-+            }
-+        }
-+    }
-+
-     fn create_def(
-         &mut self,
-         node_id: NodeId,
-@@ -815,6 +885,7 @@ impl<'hir> LoweringContext<'_, 'hir> {
-         def_kind: DefKind,
-         span: Span,
-     ) -> LocalDefId {
-+        wait_for_turn();
-         let parent = self.curr_owner.owner_id().def_id;
-         assert_ne!(node_id, ast::DUMMY_NODE_ID);
-         assert!(
-@@ -1010,7 +1081,9 @@ impl<'hir> LoweringContext<'_, 'hir> {
-         allow_internal_unstable: Option<Arc<[Symbol]>>,
-     ) -> Span {
-         self.tcx.with_stable_hashing_context(|hcx| {
--            span.mark_with_reason(allow_internal_unstable, reason, span.edition(), hcx)
-+            let owner = self.curr_owner.owner_id().def_id;
-+            let owner = self.tcx.sess.opts.unstable_opts.parallel_lowering.then_some(owner);
-+            span.mark_with_reason(allow_internal_unstable, reason, span.edition(), owner, hcx)
-         })
-     }
- 
-@@ -1041,12 +1114,17 @@ impl<'hir> LoweringContext<'_, 'hir> {
-         source: hir::GenericParamSource,
-     ) -> hir::GenericParam<'hir> {
-         // Late resolution delegates to us the creation of the `LocalDefId`.
--        let _def_id = self.create_def(
--            node_id,
--            Some(kw::UnderscoreLifetime),
--            DefKind::LifetimeParam,
--            ident.span,
--        );
-+        let _def_id = if let Some(&def_id) = self.resolver.extra_lifetime_defs.get(&node_id) {
-+            self.node_id_to_def_id.insert(node_id, def_id);
-+            def_id
-+        } else {
-+            self.create_def(
-+                node_id,
-+                Some(kw::UnderscoreLifetime),
-+                DefKind::LifetimeParam,
-+                ident.span,
-+            )
-+        };
-         debug!(?_def_id);
- 
-         let hir_id = self.lower_node_id(node_id);
 diff --git a/compiler/rustc_builtin_macros/src/env.rs b/compiler/rustc_builtin_macros/src/env.rs
 index cced54e..f3dd178 100644
 --- a/compiler/rustc_builtin_macros/src/env.rs
@@ -1549,29 +1399,11 @@ index 022d837..094fc44 100644
      let hash_len = size_of::<usize>();
      // Ignore the top 7 bits as hashbrown uses these and get the next SHARD_BITS highest bits.
      // hashbrown also uses the lowest bits, so we can't use those
-diff --git a/compiler/rustc_data_structures/src/steal.rs b/compiler/rustc_data_structures/src/steal.rs
-index 6af6107..89901b4 100644
---- a/compiler/rustc_data_structures/src/steal.rs
-+++ b/compiler/rustc_data_structures/src/steal.rs
-@@ -71,6 +71,13 @@ impl<T> Steal<T> {
-     }
- }
- 
-+impl<T> Steal<T> {
-+    /// Whether the value is still there and `test` accepts it.
-+    pub fn is_there_and(&self, test: impl FnOnce(&T) -> bool) -> bool {
-+        self.value.borrow().as_ref().is_some_and(test)
-+    }
-+}
-+
- impl<T: StableHash> StableHash for Steal<T> {
-     fn stable_hash<Hcx: StableHashCtxt>(&self, hcx: &mut Hcx, hasher: &mut StableHasher) {
-         self.borrow().stable_hash(hcx, hasher);
 diff --git a/compiler/rustc_data_structures/src/sync.rs b/compiler/rustc_data_structures/src/sync.rs
-index 85e030c..ea2a212 100644
+index 85e030c..9db7e2a 100644
 --- a/compiler/rustc_data_structures/src/sync.rs
 +++ b/compiler/rustc_data_structures/src/sync.rs
-@@ -38,9 +38,10 @@ pub use self::mode::{
+@@ -38,8 +38,8 @@ pub use self::mode::{
      FromDyn, check_dyn_thread_safe, is_dyn_thread_safe, set_dyn_thread_safe_mode,
  };
  pub use self::parallel::{
@@ -1580,18 +1412,8 @@ index 85e030c..ea2a212 100644
 +    broadcast, par_beside, par_fns, par_for_each_in, par_for_each_slice, par_join, par_map,
 +    parallel_guard, spawn, try_par_for_each_in,
  };
-+pub use self::turns::{end_turn, par_in_turns, wait_for_turn};
  pub use self::vec::{AppendOnlyIndexVec, AppendOnlyVec};
  pub use self::worker_local::{Registry, WorkerLocal};
- pub use crate::marker::*;
-@@ -48,6 +49,7 @@ pub use crate::marker::*;
- mod freeze;
- mod lock;
- mod parallel;
-+mod turns;
- mod vec;
- mod worker_local;
- 
 diff --git a/compiler/rustc_data_structures/src/sync/parallel.rs b/compiler/rustc_data_structures/src/sync/parallel.rs
 index f8ddde4..3e0828e 100644
 --- a/compiler/rustc_data_structures/src/sync/parallel.rs
@@ -1625,139 +1447,6 @@ index f8ddde4..3e0828e 100644
  pub fn par_join<A, B, RA: DynSend, RB: DynSend>(oper_a: A, oper_b: B) -> (RA, RB)
  where
      A: FnOnce() -> RA + DynSend,
-diff --git a/compiler/rustc_data_structures/src/sync/turns.rs b/compiler/rustc_data_structures/src/sync/turns.rs
-new file mode 100644
-index 0000000..8f867bd
---- /dev/null
-+++ b/compiler/rustc_data_structures/src/sync/turns.rs
-@@ -0,0 +1,127 @@
-+//! Work on all threads in which some steps keep the order that they have on one thread.
-+
-+use std::cell::Cell;
-+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
-+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-+use std::sync::{Condvar, Mutex};
-+
-+use crate::sync::{DynSend, DynSync, is_dyn_thread_safe, par_for_each_in};
-+use crate::{FatalErrorMarker, jobserver};
-+
-+struct Turns {
-+    /// The first item that no thread has started with. Threads take the items in their order. So
-+    /// some thread is always busy with the first item whose turn has not ended, and nobody waits
-+    /// forever.
-+    next: AtomicUsize,
-+    /// The turns of all items before this one have ended.
-+    first: AtomicUsize,
-+    /// The compiler stops because of an item.
-+    failed: AtomicBool,
-+    waiting: Mutex<Waiting>,
-+    changed: Condvar,
-+}
-+
-+struct Waiting {
-+    /// For each item: whether its turn has ended.
-+    ended: Vec<bool>,
-+    threads: usize,
-+}
-+
-+thread_local! {
-+    /// What the thread is working on, until the end of its turn.
-+    static TURN: Cell<Option<(*const Turns, usize)>> = const { Cell::new(None) };
-+}
-+
-+/// Calls `work` for the numbers from 0 to `items`, on all threads.
-+///
-+/// `work` calls [`wait_for_turn`] before anything whose order matters. If `work` panics, the later
-+/// items stop when they wait for their turn, as they would not have come to that on one thread.
-+///
-+/// While it waits, a thread does nothing else, and lends its job slot to others. So `work` must not need anything from an item with a
-+/// higher number, nor the result of a query that waits for its turn while another item computes it.
-+pub fn par_in_turns(items: usize, work: impl Fn(usize) + DynSend + DynSync) {
-+    let threads = if is_dyn_thread_safe() { rustc_thread_pool::current_num_threads() } else { 1 };
-+    if threads == 1 {
-+        return (0..items).for_each(work);
-+    }
-+    let turns = Turns {
-+        next: AtomicUsize::new(0),
-+        first: AtomicUsize::new(0),
-+        failed: AtomicBool::new(false),
-+        waiting: Mutex::new(Waiting { ended: vec![false; items], threads: 0 }),
-+        changed: Condvar::new(),
-+    };
-+    par_for_each_in(0..threads, |_| {
-+        assert!(TURN.get().is_none(), "work in turns inside of work in turns");
-+        while !turns.failed.load(Ordering::Relaxed) {
-+            let item = turns.next.fetch_add(1, Ordering::Relaxed);
-+            if item >= items {
-+                break;
-+            }
-+            TURN.set(Some((&raw const turns, item)));
-+            let result = catch_unwind(AssertUnwindSafe(|| work(item)));
-+            if result.is_err() {
-+                turns.failed.store(true, Ordering::Relaxed);
-+            }
-+            end_turn();
-+            if let Err(panic) = result {
-+                resume_unwind(panic);
-+            }
-+        }
-+    });
-+}
-+
-+/// Returns when the turns of all earlier items have ended. Outside of [`par_in_turns`], that is at
-+/// once.
-+#[inline]
-+pub fn wait_for_turn() {
-+    if let Some((turns, item)) = TURN.get() {
-+        // SAFETY: `par_in_turns` returns after the work on all items, and `TURN` is empty then.
-+        unsafe { &*turns }.wait(item);
-+    }
-+}
-+
-+/// The item will not wait for its turn again. Without this call, its turn ends with its work.
-+#[inline]
-+pub fn end_turn() {
-+    if let Some((turns, item)) = TURN.take() {
-+        // SAFETY: As in `wait_for_turn`.
-+        unsafe { &*turns }.end(item);
-+    }
-+}
-+
-+impl Turns {
-+    #[cold]
-+    fn wait(&self, item: usize) {
-+        if self.first.load(Ordering::Acquire) != item {
-+            // An earlier item may need the job slot to go on. This comes before the lock, so that the
-+            // thread waits for a slot again only after it has released the lock.
-+            let _token = jobserver::lend_token();
-+            let mut waiting = self.waiting.lock().unwrap();
-+            waiting.threads += 1;
-+            while self.first.load(Ordering::Relaxed) != item {
-+                waiting = self.changed.wait(waiting).unwrap();
-+            }
-+            waiting.threads -= 1;
-+        }
-+        // Set before the turn of the item that has failed has ended, which is an earlier one.
-+        if self.failed.load(Ordering::Relaxed) {
-+            resume_unwind(Box::new(FatalErrorMarker));
-+        }
-+    }
-+
-+    fn end(&self, item: usize) {
-+        let mut waiting = self.waiting.lock().unwrap();
-+        waiting.ended[item] = true;
-+        let mut first = self.first.load(Ordering::Relaxed);
-+        if first == item {
-+            while waiting.ended.get(first) == Some(&true) {
-+                first += 1;
-+            }
-+            self.first.store(first, Ordering::Release);
-+            if waiting.threads > 0 {
-+                self.changed.notify_all();
-+            }
-+        }
-+    }
-+}
 diff --git a/compiler/rustc_driver_impl/src/lib.rs b/compiler/rustc_driver_impl/src/lib.rs
 index 63f7bd3..a4f01ff 100644
 --- a/compiler/rustc_driver_impl/src/lib.rs
@@ -1835,7 +1524,7 @@ index 63f7bd3..a4f01ff 100644
      exit_code
  }
 diff --git a/compiler/rustc_errors/src/lib.rs b/compiler/rustc_errors/src/lib.rs
-index 4cc5d5c..8a5fbfd 100644
+index 4cc5d5c..9cd3028 100644
 --- a/compiler/rustc_errors/src/lib.rs
 +++ b/compiler/rustc_errors/src/lib.rs
 @@ -494,6 +494,10 @@ impl DiagCtxt {
@@ -1849,15 +1538,7 @@ index 4cc5d5c..8a5fbfd 100644
  impl<'a> DiagCtxtHandle<'a> {
      pub fn make_silent(&self) {
          let mut inner = self.dcx.inner.borrow_mut();
-@@ -597,6 +601,7 @@ impl<'a> DiagCtxtHandle<'a> {
-         key: StashKey,
-         diag: DiagInner,
-     ) -> Option<ErrorGuaranteed> {
-+        rustc_data_structures::sync::wait_for_turn();
-         let guar = match diag.level {
-             Bug | Fatal => {
-                 self.span_bug(
-@@ -708,6 +713,9 @@ impl<'a> DiagCtxtHandle<'a> {
+@@ -708,6 +712,9 @@ impl<'a> DiagCtxtHandle<'a> {
  
      /// Emit all stashed diagnostics.
      pub fn emit_stashed_diagnostics(&self) -> Option<ErrorGuaranteed> {
@@ -1867,7 +1548,7 @@ index 4cc5d5c..8a5fbfd 100644
          self.dcx.inner.borrow_mut().emit_stashed_diagnostics()
      }
  
-@@ -864,10 +872,23 @@ impl<'a> DiagCtxtHandle<'a> {
+@@ -864,10 +871,23 @@ impl<'a> DiagCtxtHandle<'a> {
      }
  
      pub fn emit_diagnostic(&self, diagnostic: DiagInner) -> Option<ErrorGuaranteed> {
@@ -1891,7 +1572,7 @@ index 4cc5d5c..8a5fbfd 100644
          self.dcx.inner.borrow_mut().emitter.emit_artifact_notification(path, artifact_type);
      }
  
-@@ -880,6 +901,7 @@ impl<'a> DiagCtxtHandle<'a> {
+@@ -880,6 +900,7 @@ impl<'a> DiagCtxtHandle<'a> {
      }
  
      pub fn emit_future_breakage_report(&self) {
@@ -1899,7 +1580,7 @@ index 4cc5d5c..8a5fbfd 100644
          let inner = &mut *self.dcx.inner.borrow_mut();
          let diags = mem::take(&mut inner.future_breakage_diagnostics);
          if !diags.is_empty() {
-@@ -893,6 +915,7 @@ impl<'a> DiagCtxtHandle<'a> {
+@@ -893,6 +914,7 @@ impl<'a> DiagCtxtHandle<'a> {
          loud: bool,
          unused_externs: &[&str],
      ) {
@@ -1907,7 +1588,7 @@ index 4cc5d5c..8a5fbfd 100644
          let mut inner = self.dcx.inner.borrow_mut();
  
          // This "error" is an odd duck.
-@@ -940,6 +963,7 @@ impl<'a> DiagCtxtHandle<'a> {
+@@ -940,6 +962,7 @@ impl<'a> DiagCtxtHandle<'a> {
      /// This will panic if there are any stashed diagnostics. You can call
      /// `emit_stashed_diagnostics` to emit those before calling `flush_delayed`.
      pub fn flush_delayed(&self) {
@@ -3098,10 +2779,10 @@ index abf932e..5f128ee 100644
  # tidy-alphabetical-end
 diff --git a/compiler/rustc_expand_queries/src/ahead.rs b/compiler/rustc_expand_queries/src/ahead.rs
 new file mode 100644
-index 0000000..327bd7a
+index 0000000..b379533
 --- /dev/null
 +++ b/compiler/rustc_expand_queries/src/ahead.rs
-@@ -0,0 +1,634 @@
+@@ -0,0 +1,633 @@
 +//! `-Zmacros-ahead`: the expansion goes on with what the procedural macros returned for the same input
 +//! in the last build, while they run again on another thread. If one of them returns anything else
 +//! now, the compiler starts again.
@@ -3309,7 +2990,6 @@ index 0000000..327bd7a
 +
 +/// Called before the user or Cargo is told something.
 +pub fn before_output() {
-+    rustc_data_structures::sync::wait_for_turn();
 +    settle();
 +    OUTPUT_IS_OUT.store(true, Ordering::Relaxed);
 +}
@@ -5612,7 +5292,7 @@ index 5db727e..9d96b35 100644
          &self,
          tcx: TyCtxt<'_>,
 diff --git a/compiler/rustc_metadata/src/rmeta/encoder.rs b/compiler/rustc_metadata/src/rmeta/encoder.rs
-index 6feb4eb..ccc6540 100644
+index 6feb4eb..a847b4b 100644
 --- a/compiler/rustc_metadata/src/rmeta/encoder.rs
 +++ b/compiler/rustc_metadata/src/rmeta/encoder.rs
 @@ -2,6 +2,7 @@ use std::borrow::Borrow;
@@ -5945,7 +5625,7 @@ index 6feb4eb..ccc6540 100644
      }
  
      fn encode_syntax_context(&mut self, syntax_context: SyntaxContext) {
-@@ -187,11 +408,294 @@ impl<'a, 'tcx> SpanEncoder for EncodeContext<'a, 'tcx> {
+@@ -187,11 +408,292 @@ impl<'a, 'tcx> SpanEncoder for EncodeContext<'a, 'tcx> {
              // metadata from proc-macro crates.
              self.hygiene_ctxt.borrow_mut().schedule_expn_data_for_encoding(expn_id);
          }
@@ -5958,9 +5638,7 @@ index 6feb4eb..ccc6540 100644
 +        }
          expn_id.krate.encode(self);
 -        expn_id.local_id.encode(self);
-+        let number =
-+            expn_id.as_local().map_or(expn_id.local_id, |local| local.number_in_metadata());
-+        self.muted(|this| number.encode(this));
++        self.muted(|this| expn_id.local_id.encode(this));
      }
  
      fn encode_span(&mut self, span: Span) {
@@ -6241,7 +5919,7 @@ index 6feb4eb..ccc6540 100644
          match self.span_shorthands.entry(span) {
              Entry::Occupied(o) => {
                  // If an offset is smaller than the absolute position, we encode with the offset.
-@@ -224,22 +728,39 @@ impl<'a, 'tcx> SpanEncoder for EncodeContext<'a, 'tcx> {
+@@ -224,22 +726,39 @@ impl<'a, 'tcx> SpanEncoder for EncodeContext<'a, 'tcx> {
              }
          }
      }
@@ -6291,7 +5969,7 @@ index 6feb4eb..ccc6540 100644
  impl<'a, 'tcx> Encodable<EncodeContext<'a, 'tcx>> for SpanData {
      fn encode(&self, s: &mut EncodeContext<'a, 'tcx>) {
          // Don't serialize any `SyntaxContext`s from a proc-macro crate,
-@@ -333,15 +854,11 @@ impl<'a, 'tcx> Encodable<EncodeContext<'a, 'tcx>> for SpanData {
+@@ -333,15 +852,11 @@ impl<'a, 'tcx> Encodable<EncodeContext<'a, 'tcx>> for SpanData {
              //
              // All of this logic ensures that the final result of deserialization is a 'normal'
              // Span that can be used without any additional trouble.
@@ -6312,7 +5990,7 @@ index 6feb4eb..ccc6540 100644
          } else {
              // Record the fact that we need to encode the data for this `SourceFile`
              let source_files =
-@@ -356,6 +873,8 @@ impl<'a, 'tcx> Encodable<EncodeContext<'a, 'tcx>> for SpanData {
+@@ -356,6 +871,8 @@ impl<'a, 'tcx> Encodable<EncodeContext<'a, 'tcx>> for SpanData {
          // Encode the start position relative to the file start, so we profit more from the
          // variable-length integer encoding.
          let lo = self.lo - source_file.start_pos;
@@ -6321,7 +5999,7 @@ index 6feb4eb..ccc6540 100644
  
          // Encode length which is usually less than span.hi and profits more
          // from the variable-length integer encoding that we use.
-@@ -366,19 +885,27 @@ impl<'a, 'tcx> Encodable<EncodeContext<'a, 'tcx>> for SpanData {
+@@ -366,19 +883,27 @@ impl<'a, 'tcx> Encodable<EncodeContext<'a, 'tcx>> for SpanData {
          if tag.context().is_none() {
              ctxt.encode(s);
          }
@@ -6355,7 +6033,7 @@ index 6feb4eb..ccc6540 100644
          }
      }
  }
-@@ -397,6 +924,30 @@ impl<'a, 'tcx> TyEncoder<'tcx> for EncodeContext<'a, 'tcx> {
+@@ -397,6 +922,30 @@ impl<'a, 'tcx> TyEncoder<'tcx> for EncodeContext<'a, 'tcx> {
          self.opaque.position()
      }
  
@@ -6386,7 +6064,7 @@ index 6feb4eb..ccc6540 100644
      fn type_shorthands(&mut self) -> &mut FxHashMap<Ty<'tcx>, usize> {
          &mut self.type_shorthands
      }
-@@ -407,8 +958,13 @@ impl<'a, 'tcx> TyEncoder<'tcx> for EncodeContext<'a, 'tcx> {
+@@ -407,8 +956,13 @@ impl<'a, 'tcx> TyEncoder<'tcx> for EncodeContext<'a, 'tcx> {
  
      fn encode_alloc_id(&mut self, alloc_id: &rustc_middle::mir::interpret::AllocId) {
          let (index, _) = self.interpret_allocs.insert_full(*alloc_id);
@@ -6401,7 +6079,7 @@ index 6feb4eb..ccc6540 100644
      }
  }
  
-@@ -418,7 +974,9 @@ macro_rules! record {
+@@ -418,7 +972,9 @@ macro_rules! record {
      ($self:ident.$tables:ident.$table:ident[$def_id:expr] <- $value:expr) => {{
          {
              let value = $value;
@@ -6411,7 +6089,7 @@ index 6feb4eb..ccc6540 100644
              $self.$tables.$table.set_some($def_id.index, lazy);
          }
      }};
-@@ -426,11 +984,44 @@ macro_rules! record {
+@@ -426,11 +982,44 @@ macro_rules! record {
  
  // Shorthand for `$self.$tables.$table.set_some($def_id.index, $self.lazy_array($value))`, which would
  // normally need extra variables to avoid errors about multiple mutable borrows.
@@ -6456,7 +6134,7 @@ index 6feb4eb..ccc6540 100644
              $self.$tables.$table.set_some($def_id.index, lazy);
          }
      }};
-@@ -440,7 +1031,9 @@ macro_rules! record_defaulted_array {
+@@ -440,7 +1029,9 @@ macro_rules! record_defaulted_array {
      ($self:ident.$tables:ident.$table:ident[$def_id:expr] <- $value:expr) => {{
          {
              let value = $value;
@@ -6466,7 +6144,7 @@ index 6feb4eb..ccc6540 100644
              $self.$tables.$table.set($def_id.index, lazy);
          }
      }};
-@@ -466,7 +1059,7 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -466,7 +1057,7 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
              }
          };
          self.lazy_state = LazyState::Previous(NonZero::new(pos).unwrap());
@@ -6475,7 +6153,7 @@ index 6feb4eb..ccc6540 100644
      }
  
      fn lazy<T: ParameterizedOverTcx, B: Borrow<T::Value<'tcx>>>(&mut self, value: B) -> LazyValue<T>
-@@ -550,29 +1143,50 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -550,29 +1141,50 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
              }
          } else {
              for (def_index, def_key, def_path_hash) in defs.enumerated_keys_and_path_hashes() {
@@ -6532,7 +6210,7 @@ index 6feb4eb..ccc6540 100644
  
          let local_crate_stable_id = self.tcx.stable_crate_id(LOCAL_CRATE);
  
-@@ -580,8 +1194,7 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -580,8 +1192,7 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
          //
          // The order in which we encode source files is important here: the on-disk format for
          // `Span` contains the index of the corresponding `SourceFile`.
@@ -6542,7 +6220,7 @@ index 6feb4eb..ccc6540 100644
              // Don't serialize imported `SourceFile`s, unless we're in a proc-macro crate.
              assert!(!source_file.is_imported() || self.is_proc_macro);
  
-@@ -625,10 +1238,21 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -625,10 +1236,21 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
  
              let on_disk_index: u32 =
                  on_disk_index.try_into().expect("cannot export more than U32_MAX files");
@@ -6566,7 +6244,7 @@ index 6feb4eb..ccc6540 100644
      }
  
      fn encode_crate_root(&mut self) -> (LazyValue<CrateRoot>, LazyValue<CrateRootUnhashed>) {
-@@ -637,7 +1261,12 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -637,7 +1259,12 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
  
          macro_rules! stat {
              ($label:literal, $f:expr) => {{
@@ -6579,7 +6257,7 @@ index 6feb4eb..ccc6540 100644
                  let res = $f();
                  stats.push(($label, self.position() - orig_pos));
                  res
-@@ -662,7 +1291,10 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -662,7 +1289,10 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
              (self.encode_lang_items(), self.encode_lang_items_missing())
          });
  
@@ -6591,7 +6269,7 @@ index 6feb4eb..ccc6540 100644
  
          let diagnostic_items = stat!("diagnostic-items", || self.encode_diagnostic_items());
  
-@@ -677,7 +1309,7 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -677,7 +1307,7 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
          _ = stat!("def-path-table", || self.encode_def_path_table());
  
          // Encode the def IDs of traits, for rustdoc and diagnostics.
@@ -6600,7 +6278,7 @@ index 6feb4eb..ccc6540 100644
  
          // Encode the def IDs of impls, for coherence checking.
          let impls = stat!("impls", || self.encode_impls());
-@@ -704,11 +1336,18 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -704,11 +1334,18 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
                      let id = self.interpret_allocs[idx];
                      let pos = self.position() as u64;
                      interpret_alloc_index.push(pos);
@@ -6620,7 +6298,7 @@ index 6feb4eb..ccc6540 100644
          });
  
          // Encode the proc macro data. This affects `tables`, so we need to do this before we
-@@ -716,6 +1355,12 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -716,6 +1353,12 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
          // encode_def_path_table.
          let proc_macro_data = stat!("proc-macro-data", || self.encode_proc_macros());
  
@@ -6633,7 +6311,7 @@ index 6feb4eb..ccc6540 100644
          let tables = stat!("tables", || self.tables.encode(&mut self.opaque));
  
          let debugger_visualizers =
-@@ -731,16 +1376,18 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -731,16 +1374,18 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
          // monomorphizations, which needs its bodies and its dependencies' full
          // metadata, and only code generation and linking read them, from full
          // metadata.
@@ -6662,7 +6340,7 @@ index 6feb4eb..ccc6540 100644
  
          // Encode the hygiene data.
          // IMPORTANT: this *must* be the last thing that we encode (other than `SourceMap`). The
-@@ -754,11 +1401,14 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -754,11 +1399,14 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
  
          // Encode source_map. This needs to be done last, because encoding `Span`s tells us which
          // `SourceFiles` we actually need to encode.
@@ -6678,7 +6356,7 @@ index 6feb4eb..ccc6540 100644
          let root = stat!("crate-root", || {
              let attrs = tcx.hir_krate_attrs();
              self.lazy(CrateRoot {
-@@ -816,6 +1466,7 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -816,6 +1464,7 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
                  stable_order_of_exportable_impls,
                  exported_non_generic_symbols,
                  exported_generic_symbols,
@@ -6686,7 +6364,7 @@ index 6feb4eb..ccc6540 100644
                  interpret_alloc_index,
                  tables,
                  syntax_contexts,
-@@ -823,6 +1474,9 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -823,6 +1472,9 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
                  expn_hashes,
                  def_path_hash_map,
                  specialization_enabled_in: tcx.specialization_enabled_in(LOCAL_CRATE),
@@ -6696,7 +6374,7 @@ index 6feb4eb..ccc6540 100644
              })
          });
  
-@@ -836,8 +1490,9 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -836,8 +1488,9 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
          // interface (and every dependency's hash), and the supplement mixed
          // into the hasher covers all HIR, bodies included, and the tracked
          // options, the inputs full metadata is a function of.
@@ -6708,7 +6386,7 @@ index 6feb4eb..ccc6540 100644
              early_hash
          } else if tcx.sess.opts.unstable_opts.metadata_crate_hash {
              self.opaque.flush();
-@@ -847,9 +1502,22 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -847,9 +1500,22 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
          } else {
              tcx.crate_hash(LOCAL_CRATE)
          };
@@ -6731,7 +6409,7 @@ index 6feb4eb..ccc6540 100644
  
          let unhashed = stat!("final", || {
              // Indexed by dependency `CrateNum`, matching the numbering `encode_crate_deps` uses.
-@@ -861,9 +1529,16 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -861,9 +1527,16 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
                      assert_eq!(idx, cnum, "dep_extra_filenames must be indexed by CrateNum");
                  }
              }
@@ -6748,7 +6426,7 @@ index 6feb4eb..ccc6540 100644
                  dep_extra_filenames,
              })
          });
-@@ -1510,6 +2185,13 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -1510,6 +2183,13 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
          } else {
              tcx.iter_local_def_id().collect()
          };
@@ -6762,7 +6440,7 @@ index 6feb4eb..ccc6540 100644
          for local_id in local_ids {
              if let Some(body) = self.early_enclosing_body(local_id) {
                  self.tables.def_kind.set_some(local_id.local_def_index, tcx.def_kind(local_id));
-@@ -1541,6 +2223,13 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -1541,6 +2221,13 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
          let def_id = local_id.to_def_id();
          let def_kind = tcx.def_kind(local_id);
          self.tables.def_kind.set_some(def_id.index, def_kind);
@@ -6776,7 +6454,7 @@ index 6feb4eb..ccc6540 100644
  
          // The `DefCollector` will sometimes create unnecessary `DefId`s
          // for trivial const arguments which are directly lowered to
-@@ -1566,7 +2255,19 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -1566,7 +2253,19 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
  
          if should_encode_span(def_kind) {
              let def_span = tcx.def_span(local_id);
@@ -6797,7 +6475,7 @@ index 6feb4eb..ccc6540 100644
          }
          if should_encode_attrs(def_kind) {
              self.encode_attrs(local_id);
-@@ -1587,7 +2288,17 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -1587,7 +2286,17 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
                  .tcx
                  .local_visibility(local_id)
                  .map_id(|mod_id| mod_id.to_local_def_id().local_def_index);
@@ -6816,7 +6494,7 @@ index 6feb4eb..ccc6540 100644
          }
          if should_encode_stability(def_kind) {
              self.encode_stability(def_id);
-@@ -1661,12 +2372,20 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -1661,12 +2370,20 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
          }
          if let DefKind::Trait | DefKind::Impl { .. } = def_kind {
              let associated_item_def_ids = self.tcx.associated_item_def_ids(def_id);
@@ -6843,7 +6521,7 @@ index 6feb4eb..ccc6540 100644
              for &def_id in associated_item_def_ids {
                  self.encode_info_for_assoc_item(def_id);
              }
-@@ -1679,20 +2398,21 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -1679,20 +2396,21 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
          if def_kind == DefKind::Closure && tcx.type_of(def_id).skip_binder().is_coroutine_closure()
          {
              let coroutine_for_closure = self.tcx.coroutine_for_closure(def_id);
@@ -6871,7 +6549,7 @@ index 6feb4eb..ccc6540 100644
                      Err(err) => match err {
                          interpret::ErrorHandled::Reported(_, _) => {
                              self.tcx.dcx().delayed_bug(format!(
-@@ -1755,11 +2475,21 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -1755,11 +2473,21 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
          if tcx.impl_method_has_trait_impl_trait_tys(def_id)
              && let Ok(table) = self.tcx.collect_return_position_impl_trait_in_trait_tys(def_id)
          {
@@ -6895,7 +6573,7 @@ index 6feb4eb..ccc6540 100644
          }
      }
  
-@@ -1851,12 +2581,49 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -1851,12 +2579,49 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
          } else {
              let module_children = tcx.module_children_local(local_def_id);
  
@@ -6951,7 +6629,7 @@ index 6feb4eb..ccc6540 100644
  
              let ambig_module_children = tcx
                  .resolutions(())
-@@ -1927,17 +2694,19 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -1927,17 +2692,19 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
  
          debug!("EntryBuilder::encode_mir({:?})", def_id);
          if encode_opt {
@@ -6975,7 +6653,7 @@ index 6feb4eb..ccc6540 100644
              }
          }
          let mut is_trivial = false;
-@@ -1947,7 +2716,7 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -1947,7 +2714,7 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
                  record!(self.tables.trivial_const[def_id.to_def_id()] <- (val, ty));
              } else {
                  is_trivial = false;
@@ -6984,7 +6662,7 @@ index 6feb4eb..ccc6540 100644
              }
  
              // FIXME(generic_const_exprs): this feels wrong to have in `encode_mir`
-@@ -1967,13 +2736,13 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -1967,13 +2734,13 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
              }
          }
          if !is_trivial {
@@ -7000,7 +6678,7 @@ index 6feb4eb..ccc6540 100644
          }
      }
  
-@@ -2115,7 +2884,8 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -2115,7 +2882,8 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
  
          let (_, macro_def, _) = tcx.hir_expect_item(def_id).expect_macro();
          self.tables.is_macro_rules.set(def_id.local_def_index, macro_def.macro_rules);
@@ -7010,7 +6688,7 @@ index 6feb4eb..ccc6540 100644
      }
  
      fn encode_native_libraries(&mut self) -> LazyArray<NativeLib> {
-@@ -2139,14 +2909,24 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -2139,14 +2907,25 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
              &Rc::clone(&self.hygiene_ctxt),
              &mut (&mut *self, &mut syntax_contexts, &mut expn_data_table, &mut expn_hash_table),
              |(this, syntax_contexts, _, _), index, ctxt_data| {
@@ -7018,30 +6696,28 @@ index 6feb4eb..ccc6540 100644
 +                syntax_contexts.set_some(index, this.muted(|this| this.lazy(ctxt_data)));
              },
              |(this, _, expn_data_table, expn_hash_table), index, expn_data, hash| {
--                if let Some(index) = index.as_local() {
--                    expn_data_table
--                        .set_some(index.as_raw(), this.lazy(expn_data.expect("local expn")));
--
--                    expn_hash_table.set_some(index.as_raw(), this.lazy(hash));
-+                if let Some(index) = index.as_local().map(|index| index.number_in_metadata()) {
+                 if let Some(index) = index.as_local() {
 +                    if let Some(i) = &mut this.interface {
 +                        i.begin();
 +                        i.in_body = true;
 +                    }
-+                    expn_data_table.set_some(index, this.lazy(expn_data.expect("local expn")));
+                     expn_data_table
+                         .set_some(index.as_raw(), this.lazy(expn_data.expect("local expn")));
+-
+-                    expn_hash_table.set_some(index.as_raw(), this.lazy(hash));
 +                    if let Some(i) = &mut this.interface {
 +                        i.in_body = false;
 +                        let hashed = i.end();
-+                        let key = item_key(Part::Expansion, index.as_u32() as u64);
++                        let key = item_key(Part::Expansion, index.as_raw().as_u32() as u64);
 +                        i.items.entry(key).or_default().push(hashed);
 +                    }
 +
 +                    // This hash covers the span of the macro call.
-+                    expn_hash_table.set_some(index, this.muted(|this| this.lazy(hash)));
++                    expn_hash_table.set_some(index.as_raw(), this.muted(|this| this.lazy(hash)));
                  }
              },
          );
-@@ -2413,7 +3193,8 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -2413,7 +3192,8 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
                  if let Ok(mut an) = trait_def.ancestors(tcx, def_id)
                      && let Some(specialization_graph::Node::Impl(parent)) = an.nth(1)
                  {
@@ -7051,7 +6727,7 @@ index 6feb4eb..ccc6540 100644
                  }
  
                  // if this is an impl of `CoerceUnsized`, create its
-@@ -2427,13 +3208,34 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -2427,13 +3207,34 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
  
          let trait_impls: Vec<_> = trait_impls
              .into_iter()
@@ -7090,7 +6766,7 @@ index 6feb4eb..ccc6540 100644
      }
  
      #[instrument(level = "debug", skip(self))]
-@@ -2475,13 +3277,63 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
+@@ -2475,13 +3276,63 @@ impl<'a, 'tcx> EncodeContext<'a, 'tcx> {
      // middle::reachable module but filters out items that either don't have a
      // symbol associated with them (they weren't translated) or if they're an FFI
      // definition (as that's not defined in this crate).
@@ -7155,7 +6831,7 @@ index 6feb4eb..ccc6540 100644
      }
  
      fn encode_dylib_dependency_formats(&mut self) -> LazyArray<Option<LinkagePreference>> {
-@@ -2528,6 +3380,64 @@ fn prefetch_mir(tcx: TyCtxt<'_>) {
+@@ -2528,6 +3379,64 @@ fn prefetch_mir(tcx: TyCtxt<'_>) {
      })
  }
  
@@ -7220,7 +6896,7 @@ index 6feb4eb..ccc6540 100644
  /// With `-Zearly-metadata`, function bodies aren't type-checked yet when
  /// metadata is encoded. If `def_id` is nested in one (a closure, an inline
  /// const, a const argument), returns that body's owner: `def_id` is encoded
-@@ -2809,8 +3719,11 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
+@@ -2809,8 +3718,11 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
  
      let dep_node = tcx.metadata_dep_node();
  
@@ -7233,7 +6909,7 @@ index 6feb4eb..ccc6540 100644
          && let incr_comp_session = tcx.incr_comp_session.unwrap()
          && let Some(old_incr_comp_session_dir) = &incr_comp_session.old_session_directory
          && let work_product_id =
-@@ -2832,11 +3745,7 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
+@@ -2832,11 +3744,7 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
          let owned = slice_owned(mmap, Deref::deref);
          let blob = MetadataBlob::new(owned);
          let hash = blob.expect("file already created").get_crate_hash();
@@ -7246,7 +6922,7 @@ index 6feb4eb..ccc6540 100644
  
          // Generate the metadata stub manually, as that is a small file compared to full metadata.
          if let Some(ref_path) = ref_path {
-@@ -2856,44 +3765,56 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
+@@ -2856,44 +3764,56 @@ pub fn encode_metadata(tcx: TyCtxt<'_>, path: &Path, ref_path: Option<&Path>) {
          return;
      };
  
@@ -7337,7 +7013,7 @@ index 6feb4eb..ccc6540 100644
  
      // Generate the metadata stub manually, as that is a small file compared to full metadata.
      if let Some(ref_path) = ref_path {
-@@ -2929,6 +3850,14 @@ pub fn encode_early_metadata(tcx: TyCtxt<'_>, path: &Path) {
+@@ -2929,6 +3849,14 @@ pub fn encode_early_metadata(tcx: TyCtxt<'_>, path: &Path) {
      })
  }
  
@@ -7352,7 +7028,7 @@ index 6feb4eb..ccc6540 100644
  fn with_encode_metadata_header(
      tcx: TyCtxt<'_>,
      path: &Path,
-@@ -2948,12 +3877,27 @@ fn with_encode_metadata_header(
+@@ -2948,12 +3876,27 @@ fn with_encode_metadata_header(
          // Fold in inputs that are not part of the encoded metadata bytes, reduced to a single
          // fingerprint via the stable hasher and then mixed into the byte digest.
          let hir_body_hash = compute_hir_hash(tcx);
@@ -7380,7 +7056,7 @@ index 6feb4eb..ccc6540 100644
              hasher.finish()
          });
          metadata_hasher.lock().unwrap().write(&supplement.to_le_bytes());
-@@ -2982,6 +3926,8 @@ fn with_encode_metadata_header(
+@@ -2982,6 +3925,8 @@ fn with_encode_metadata_header(
      // Same with crate_hash.
      encoder.emit_raw_bytes(&Fingerprint::ZERO.to_le_bytes());
  
@@ -7389,7 +7065,7 @@ index 6feb4eb..ccc6540 100644
      let source_map_files = tcx.sess.source_map().files();
      let source_file_cache = (Arc::clone(&source_map_files[0]), 0);
      let required_source_files = Some(FxIndexSet::default());
-@@ -2990,6 +3936,10 @@ fn with_encode_metadata_header(
+@@ -2990,6 +3935,10 @@ fn with_encode_metadata_header(
      let mut ecx = EncodeContext {
          opaque: encoder,
          metadata_hasher: Arc::clone(&metadata_hasher),
@@ -7897,63 +7573,6 @@ index 1c476fc..e24509f 100644
      pub(crate) fn finish(&self, current: &CurrentDepGraph) -> FileEncodeResult {
          let _prof_timer = self.profiler.generic_activity("incr_comp_encode_dep_graph_finish");
  
-diff --git a/compiler/rustc_middle/src/hir/map.rs b/compiler/rustc_middle/src/hir/map.rs
-index ea266e0..5f482d4 100644
---- a/compiler/rustc_middle/src/hir/map.rs
-+++ b/compiler/rustc_middle/src/hir/map.rs
-@@ -9,9 +9,11 @@ use rustc_data_structures::fingerprint::Fingerprint;
- use rustc_data_structures::stable_hash::{StableHash, StableHasher};
- use rustc_data_structures::steal::Steal;
- use rustc_data_structures::svh::Svh;
--use rustc_data_structures::sync::{DynSend, DynSync, par_for_each_in, try_par_for_each_in};
-+use rustc_data_structures::sync::{
-+    DynSend, DynSync, par_for_each_in, par_in_turns, try_par_for_each_in,
-+};
- use rustc_hir::def::{DefKind, Res};
--use rustc_hir::def_id::{DefId, LocalDefId, LocalModId};
-+use rustc_hir::def_id::{DefId, DefIndex, LocalDefId, LocalModId};
- use rustc_hir::definitions::{DefKey, DefPath, DefPathHash};
- use rustc_hir::intravisit::Visitor;
- use rustc_hir::lints::DelayedLints;
-@@ -22,6 +24,7 @@ use rustc_span::{ErrorGuaranteed, Ident, Span, Symbol, bug, kw, span_bug, with_m
- use crate::hir::def_id::LOCAL_CRATE;
- use crate::hir::{ModuleItems, ProjectedMaybeOwner, nested_filter};
- use crate::middle::debugger_visualizer::DebuggerVisualizerFile;
-+use crate::middle::resolve::AstOwner;
- use crate::query::{IntoQueryKey, LocalCrate};
- use crate::ty::{self, TyCtxt};
- 
-@@ -1342,7 +1345,30 @@ pub(super) fn hir_module_items(tcx: TyCtxt<'_>, module_id: LocalModId) -> Module
-     }
- }
- 
-+/// Lowers all items on all threads. Definitions and messages are the same as with one thread, and in
-+/// the same order.
-+fn lower_all_items(tcx: TyCtxt<'_>) {
-+    // To lower a delegation, others may have to be lowered first, which can have higher numbers.
-+    if !tcx.resolutions(()).delegation_infos.is_empty() {
-+        return;
-+    }
-+    let _timer = tcx.prof.verbose_generic_activity("lower_all_items");
-+    tcx.ensure_done().resolve_type_relative_delegations(());
-+    let ast_index = tcx.index_ast(());
-+    par_in_turns(ast_index.len(), |item| {
-+        let id = LocalDefId { local_def_index: DefIndex::from_usize(item) };
-+        let is_owner = |(_, owner): &(_, AstOwner)| !matches!(owner, AstOwner::NonOwner);
-+        if ast_index[id].is_there_and(is_owner) {
-+            tcx.ensure_ok().lower_to_hir(id);
-+        }
-+    });
-+    rustc_span::hygiene::sort_expansions_of_owners();
-+}
-+
- pub(crate) fn hir_crate_items(tcx: TyCtxt<'_>, _: ()) -> ModuleItems {
-+    if tcx.sess.opts.unstable_opts.parallel_lowering {
-+        lower_all_items(tcx);
-+    }
-     let mut collector = ItemCollector::new(tcx, true);
- 
-     // A "crate collector" and "module collector" start at a
 diff --git a/compiler/rustc_middle/src/ich.rs b/compiler/rustc_middle/src/ich.rs
 index 6e0a855..96d0dd9 100644
 --- a/compiler/rustc_middle/src/ich.rs
@@ -8063,7 +7682,7 @@ index e23ad3c..3474345 100644
  
  pub fn metadata_symbol_name(tcx: TyCtxt<'_>) -> String {
 diff --git a/compiler/rustc_middle/src/middle/resolve.rs b/compiler/rustc_middle/src/middle/resolve.rs
-index bafb454..2bf1732 100644
+index bafb454..cf84447 100644
 --- a/compiler/rustc_middle/src/middle/resolve.rs
 +++ b/compiler/rustc_middle/src/middle/resolve.rs
 @@ -1,7 +1,7 @@
@@ -8084,17 +7703,6 @@ index bafb454..2bf1732 100644
  
      pub next_node_id: NodeId,
  
-@@ -264,6 +264,10 @@ pub struct ResolverAstLowering<'tcx> {
-     pub lint_buffer: Steal<LintBuffer>,
- 
-     pub disambiguators: LocalDefIdMap<Steal<PerParentDisambiguatorState>>,
-+
-+    /// The definitions of all `extra_lifetime_params` if they exist before lowering, which is with
-+    /// `-Zparallel-lowering`.
-+    pub extra_lifetime_defs: NodeMap<LocalDefId>,
- }
- 
- #[derive(Debug, Clone, Copy, StableHash)]
 diff --git a/compiler/rustc_middle/src/mir/query.rs b/compiler/rustc_middle/src/mir/query.rs
 index 616b171..e7a5b3a 100644
 --- a/compiler/rustc_middle/src/mir/query.rs
@@ -8280,7 +7888,7 @@ index eae4148..a9b3f52 100644
      type Cache<V> = SingleCache<V>;
  
 diff --git a/compiler/rustc_middle/src/query/on_disk_cache.rs b/compiler/rustc_middle/src/query/on_disk_cache.rs
-index 20c1c5c..61ef57b 100644
+index 20c1c5c..f2c91bc 100644
 --- a/compiler/rustc_middle/src/query/on_disk_cache.rs
 +++ b/compiler/rustc_middle/src/query/on_disk_cache.rs
 @@ -12,6 +12,7 @@ use rustc_data_structures::unord::{UnordMap, UnordSet};
@@ -8721,18 +8329,7 @@ index 20c1c5c..61ef57b 100644
  
          if let Some(&ty) = tcx.caches.ty_rcache.borrow().get(&cache_key) {
              return ty;
-@@ -579,8 +698,9 @@ impl<'a, 'tcx> SpanDecoder for CacheDecoder<'a, 'tcx> {
-                 self.with_position(pos.to_usize(), |decoder| decode_tagged(decoder, TAG_EXPN_DATA));
-             let expn_id = rustc_span::hygiene::register_local_expn_id(data, hash);
- 
-+            // With `-Zparallel-lowering`, some hashes also contain the owner.
-             #[cfg(debug_assertions)]
--            {
-+            if !self.tcx.sess.opts.unstable_opts.parallel_lowering {
-                 use rustc_data_structures::stable_hash::{StableHash, StableHasher};
-                 let local_hash = self.tcx.with_stable_hashing_context(|mut hcx| {
-                     let mut hasher = StableHasher::new();
-@@ -736,6 +856,10 @@ impl_decodable_via_ref_decodable_for_foreign_types! {
+@@ -736,6 +855,10 @@ impl_decodable_via_ref_decodable_for_foreign_types! {
  pub struct CacheEncoder<'tcx> {
      tcx: TyCtxt<'tcx>,
      encoder: FileEncoder<'static>,
@@ -8743,7 +8340,7 @@ index 20c1c5c..61ef57b 100644
      type_shorthands: FxHashMap<Ty<'tcx>, usize>,
      predicate_shorthands: FxHashMap<ty::PredicateKind<'tcx>, usize>,
      interpret_allocs: FxIndexSet<interpret::AllocId>,
-@@ -745,8 +869,8 @@ pub struct CacheEncoder<'tcx> {
+@@ -745,8 +868,8 @@ pub struct CacheEncoder<'tcx> {
      // Used for both `Symbol`s and `ByteSymbol`s.
      symbol_index_table: FxHashMap<u32, usize>,
  
@@ -8754,7 +8351,7 @@ index 20c1c5c..61ef57b 100644
  }
  
  impl<'tcx> fmt::Debug for CacheEncoder<'tcx> {
-@@ -777,17 +901,29 @@ impl<'tcx> CacheEncoder<'tcx> {
+@@ -777,17 +900,29 @@ impl<'tcx> CacheEncoder<'tcx> {
          ((end_pos - start_pos) as u64).encode(self);
      }
  
@@ -9451,7 +9048,7 @@ index f3329c3..a2e92d1 100644
              i.id,
              i.kind.ident().map(|ident| ident.name),
 diff --git a/compiler/rustc_resolve/src/lib.rs b/compiler/rustc_resolve/src/lib.rs
-index b92da68..aea0717 100644
+index b92da68..913269a 100644
 --- a/compiler/rustc_resolve/src/lib.rs
 +++ b/compiler/rustc_resolve/src/lib.rs
 @@ -38,7 +38,7 @@ use late::{
@@ -9472,15 +9069,7 @@ index b92da68..aea0717 100644
      /// An import will be inserted into this map if it has been used.
      import_use_map: FxHashMap<Import<'ra>, Used> = default::fx_hash_map(),
  
-@@ -2030,6 +2030,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
-             owners: self.owners,
-             lint_buffer: Steal::new(self.lint_buffer),
-             disambiguators,
-+            extra_lifetime_defs: Default::default(),
-         };
-         ResolverOutputs { global_ctxt, ast_lowering }
-     }
-@@ -2230,6 +2231,14 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
+@@ -2230,6 +2230,14 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
      }
  
      fn resolutions(&self, module: Module<'ra>) -> CmRef<'ra, ResolutionTable<'ra>> {
@@ -9495,7 +9084,7 @@ index b92da68..aea0717 100644
          match &module.0.0.lazy_resolutions {
              Resolutions::Local(local_res) => local_res.borrow_checked(self),
              Resolutions::Extern(extern_res) => {
-@@ -2260,7 +2269,10 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
+@@ -2260,7 +2268,10 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
          module: Module<'ra>,
          key: BindingKey,
      ) -> Option<CmRef<'ra, NameResolution<'ra>>> {
@@ -9508,7 +9097,7 @@ index b92da68..aea0717 100644
  
      #[track_caller]
 diff --git a/compiler/rustc_session/src/options.rs b/compiler/rustc_session/src/options.rs
-index 979407d..a095608 100644
+index 979407d..460b3fe 100644
 --- a/compiler/rustc_session/src/options.rs
 +++ b/compiler/rustc_session/src/options.rs
 @@ -2444,8 +2444,14 @@ options! {
@@ -9602,12 +9191,10 @@ index 979407d..a095608 100644
      metrics_dir: Option<PathBuf> = (None, parse_opt_pathbuf, [UNTRACKED],
          "the directory metrics emitted by rustc are dumped into (implicitly enables default set of metrics)"),
      min_function_alignment: Option<Align> = (None, parse_align, [TRACKED],
-@@ -2758,6 +2792,12 @@ options! {
+@@ -2758,6 +2792,10 @@ options! {
          "support compiling tests with panic=abort (default: no)"),
      panic_in_drop: PanicStrategy = (PanicStrategy::Unwind, parse_panic_strategy, [TRACKED],
          "panic strategy for panics in drops"),
-+    parallel_lowering: bool = (false, parse_bool, [TRACKED],
-+        "lower items to HIR with all frontend threads (default: no)"),
 +    parallel_metadata: bool = (false, parse_bool, [UNTRACKED],
 +        "write metadata while code is generated, with several frontend threads (default: no)"),
 +    parallel_parsing: bool = (false, parse_bool, [UNTRACKED],
@@ -9615,7 +9202,7 @@ index 979407d..a095608 100644
      parse_crate_root_only: bool = (false, parse_bool, [UNTRACKED],
          "parse the crate root file only; do not parse other files, compile, assemble, or link \
          (default: no)"),
-@@ -2918,6 +2958,9 @@ written to standard error output)"),
+@@ -2918,6 +2956,9 @@ written to standard error output)"),
          "enable LTO unit splitting (default: no)"),
      src_hash_algorithm: Option<SourceFileHashAlgorithm> = (None, parse_src_file_hash, [TRACKED],
          "hash algorithm of source files in debug info (`md5`, `sha1`, or `sha256`)"),
@@ -9775,135 +9362,10 @@ index b9555e6..836b77e 100644
      }
  
 diff --git a/compiler/rustc_span/src/hygiene.rs b/compiler/rustc_span/src/hygiene.rs
-index a081bd1..204219e 100644
+index a081bd1..0c5674a 100644
 --- a/compiler/rustc_span/src/hygiene.rs
 +++ b/compiler/rustc_span/src/hygiene.rs
-@@ -42,7 +42,7 @@ use rustc_macros::{Decodable, Encodable, StableHash};
- use rustc_serialize::{Decodable, Decoder, Encodable};
- use tracing::{debug, trace};
- 
--use crate::def_id::{CRATE_DEF_ID, CrateNum, DefId, LOCAL_CRATE, ModId, StableCrateId};
-+use crate::def_id::{CRATE_DEF_ID, CrateNum, DefId, LOCAL_CRATE, LocalDefId, ModId, StableCrateId};
- use crate::edition::Edition;
- use crate::source_map::SourceMap;
- use crate::symbol::{Symbol, kw, sym};
-@@ -210,19 +210,38 @@ impl LocalExpnId {
-         })
-     }
- 
--    pub fn fresh(mut expn_data: ExpnData, hcx: impl StableHashCtxt) -> LocalExpnId {
-+    pub fn fresh(expn_data: ExpnData, hcx: impl StableHashCtxt) -> LocalExpnId {
-+        Self::fresh_in(None, expn_data, hcx)
-+    }
-+
-+    /// With an `owner`, the hash of the expansion does not depend on expansions in other owners.
-+    fn fresh_in(
-+        owner: Option<LocalDefId>,
-+        mut expn_data: ExpnData,
-+        hcx: impl StableHashCtxt,
-+    ) -> LocalExpnId {
-         debug_assert_eq!(expn_data.parent.krate, LOCAL_CRATE);
--        let expn_hash = update_disambiguator(&mut expn_data, hcx);
-+        let expn_hash = update_disambiguator(&mut expn_data, owner, hcx);
-         HygieneData::with(|data| {
-             let expn_id = data.local_expn_data.push(Some(expn_data));
-             let _eid = data.local_expn_hashes.push(expn_hash);
-             debug_assert_eq!(expn_id, _eid);
-             let _old_id = data.expn_hash_to_expn_id.insert(expn_hash, expn_id.to_expn_id());
-             debug_assert!(_old_id.is_none());
-+            if let Some(owner) = owner {
-+                data.expansions_of_owners.push((owner, expn_id));
-+            }
-             expn_id
-         })
-     }
- 
-+    /// The number that the expansion has in metadata.
-+    pub fn number_in_metadata(self) -> ExpnIndex {
-+        HygieneData::with(|data| data.numbers_in_metadata.get(&self).copied())
-+            .unwrap_or(self)
-+            .as_raw()
-+    }
-+
-     #[inline]
-     pub fn expn_data(self) -> ExpnData {
-         HygieneData::with(|data| data.local_expn_data(self).clone())
-@@ -236,7 +255,7 @@ impl LocalExpnId {
-     #[inline]
-     pub fn set_expn_data(self, mut expn_data: ExpnData, hcx: impl StableHashCtxt) {
-         debug_assert_eq!(expn_data.parent.krate, LOCAL_CRATE);
--        let expn_hash = update_disambiguator(&mut expn_data, hcx);
-+        let expn_hash = update_disambiguator(&mut expn_data, None, hcx);
-         HygieneData::with(|data| {
-             let old_expn_data = &mut data.local_expn_data[self];
-             assert!(old_expn_data.is_none(), "expansion data is reset for an expansion ID");
-@@ -361,6 +380,11 @@ pub(crate) struct HygieneData {
-     /// The keys of this map are always computed with `ExpnData.disambiguator`
-     /// set to 0.
-     expn_data_disambiguators: UnhashMap<Hash64, u32>,
-+
-+    /// The expansions that lowering has made for each owner, when several threads do that.
-+    expansions_of_owners: Vec<(LocalDefId, LocalExpnId)>,
-+    /// The numbers of these in metadata, if they differ. The real numbers depend on the threads.
-+    numbers_in_metadata: FxHashMap<LocalExpnId, LocalExpnId>,
- }
- 
- impl HygieneData {
-@@ -386,6 +410,8 @@ impl HygieneData {
-             syntax_context_data: vec![root_ctxt_data],
-             syntax_context_map: iter::once((root_ctxt_data.key(), SyntaxContext(0))).collect(),
-             expn_data_disambiguators: UnhashMap::default(),
-+            expansions_of_owners: Vec::new(),
-+            numbers_in_metadata: FxHashMap::default(),
-         }
-     }
- 
-@@ -620,6 +646,20 @@ impl HygieneData {
-     }
- }
- 
-+/// Gives the expansions of owners the numbers in metadata that they would have if one thread had made
-+/// them, for one owner after the other.
-+pub fn sort_expansions_of_owners() {
-+    HygieneData::with(|data| {
-+        let mut expansions = mem::take(&mut data.expansions_of_owners);
-+        let mut numbers: Vec<_> = expansions.iter().map(|(_, id)| *id).collect();
-+        numbers.sort_unstable_by_key(|id| id.as_u32());
-+        // Stable: those of one owner stay in the order in which its thread has made them.
-+        expansions.sort_by_key(|(owner, _)| owner.local_def_index.as_u32());
-+        let changed = expansions.iter().map(|(_, id)| *id).zip(numbers).filter(|(a, b)| a != b);
-+        data.numbers_in_metadata.extend(changed);
-+    })
-+}
-+
- pub fn walk_chain(span: Span, to: SyntaxContext) -> Span {
-     HygieneData::with(|data| data.walk_chain(span, to))
- }
-@@ -960,19 +1000,21 @@ impl fmt::Debug for SyntaxContext {
- 
- impl Span {
-     /// Reuses the span but adds information like the kind of the desugaring and features that are
--    /// allowed inside this span.
-+    /// allowed inside this span. The `owner` is given if several threads do this for different ones;
-+    /// [`sort_expansions_of_owners`] has to follow.
-     pub fn mark_with_reason(
-         self,
-         allow_internal_unstable: Option<Arc<[Symbol]>>,
-         reason: DesugaringKind,
-         edition: Edition,
-+        owner: Option<LocalDefId>,
-         hcx: impl StableHashCtxt,
-     ) -> Span {
-         let expn_data = ExpnData {
-             allow_internal_unstable,
-             ..ExpnData::default(ExpnKind::Desugaring(reason), self, edition, None, None)
-         };
--        let expn_id = LocalExpnId::fresh(expn_data, hcx);
-+        let expn_id = LocalExpnId::fresh_in(owner, expn_data, hcx);
-         self.apply_mark(expn_id.to_expn_id(), Transparency::Transparent)
-     }
- }
-@@ -1033,7 +1075,7 @@ pub struct ExpnData {
+@@ -1033,7 +1033,7 @@ pub struct ExpnData {
      pub local_inner_macros: bool,
      /// Should debuginfo for the macro be collapsed to the outermost expansion site (in other
      /// words, was the macro definition annotated with `#[collapse_debuginfo]`)?
@@ -9912,47 +9374,6 @@ index a081bd1..204219e 100644
      /// When true, we prevent diagnostics pointing into this macro, if it is one, and we do not
      /// display the note telling people to use the `-Zmacro-backtrace` flag.
      pub diagnostic_opaque: bool,
-@@ -1119,9 +1161,12 @@ impl ExpnData {
-     }
- 
-     #[inline]
--    fn hash_expn(&self, hcx: &mut impl StableHashCtxt) -> Hash64 {
-+    fn hash_expn(&self, owner: Option<LocalDefId>, hcx: &mut impl StableHashCtxt) -> Hash64 {
-         let mut hasher = StableHasher::new();
-         self.stable_hash(hcx, &mut hasher);
-+        if let Some(owner) = owner {
-+            owner.to_def_id().stable_hash(hcx, &mut hasher);
-+        }
-         hasher.finish()
-     }
- }
-@@ -1549,11 +1594,15 @@ impl<D: SpanDecoder> Decodable<D> for LocalExpnId {
- /// `set_expn_data`). It is *not* called for foreign `ExpnId`s deserialized
- /// from another crate's metadata - since `ExpnHash` includes the stable crate id,
- /// collisions are only possible between `ExpnId`s within the same crate.
--fn update_disambiguator(expn_data: &mut ExpnData, mut hcx: impl StableHashCtxt) -> ExpnHash {
-+fn update_disambiguator(
-+    expn_data: &mut ExpnData,
-+    owner: Option<LocalDefId>,
-+    mut hcx: impl StableHashCtxt,
-+) -> ExpnHash {
-     // This disambiguator should not have been set yet.
-     assert_eq!(expn_data.disambiguator, 0, "Already set disambiguator for ExpnData: {expn_data:?}");
-     hcx.assert_default_stable_hash_controls("ExpnData (disambiguator)");
--    let mut expn_hash = expn_data.hash_expn(&mut hcx);
-+    let mut expn_hash = expn_data.hash_expn(owner, &mut hcx);
- 
-     let disambiguator = HygieneData::with(|data| {
-         // If this is the first ExpnData with a given hash, then keep our
-@@ -1568,7 +1617,7 @@ fn update_disambiguator(expn_data: &mut ExpnData, mut hcx: impl StableHashCtxt)
-         debug!("Set disambiguator for expn_data={:?} expn_hash={:?}", expn_data, expn_hash);
- 
-         expn_data.disambiguator = disambiguator;
--        expn_hash = expn_data.hash_expn(&mut hcx);
-+        expn_hash = expn_data.hash_expn(owner, &mut hcx);
- 
-         // Verify that the new disambiguator makes the hash unique
-         #[cfg(debug_assertions)]
 diff --git a/compiler/rustc_span/src/lib.rs b/compiler/rustc_span/src/lib.rs
 index ddec29e..af6dc66 100644
 --- a/compiler/rustc_span/src/lib.rs

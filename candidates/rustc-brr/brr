@@ -7,7 +7,7 @@ set -euo pipefail
 here=$(realpath "$0"); here=${here%/*}; fail() { echo "brr: $*" >&2; exit 2; }
 flags="-Zunstable-options"; [[ ${RUSTFLAGS:-} == *--jobs-frontend* ]] || flags+=" --jobs-frontend=8"  # rustc takes it only once, and yours counts
 flags+=" -Zinterface-hash -Zstable-impl-numbers -Zgeneric-keys -Zmacros-ahead"
-flags+=" -Zparallel-metadata -Zearly-collection -Zmetadata-beside-lints -Zcodegen-beside-metadata -Zcomplete-units -Zincremental-result-files=32 -Zfast-exit -Zparallel-parsing -Zparallel-lowering"
+flags+=" -Zparallel-metadata -Zearly-collection -Zmetadata-beside-lints -Zcodegen-beside-metadata -Zcomplete-units -Zincremental-result-files=32 -Zfast-exit -Zparallel-parsing"
 backend=${BRR_BACKEND:-cranelift}; case $backend in cranelift | llvm) ;; *) fail "BRR_BACKEND is cranelift or llvm" ;; esac
 case ${1:-} in
   --flags) echo "$flags -Zcodegen-backend=$backend"; exit ;;
