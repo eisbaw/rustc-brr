@@ -3,9 +3,9 @@
 The [README](../README.md) has the short version. This page has every compared setup, how certain the values are, and what we read out of them.
 
 How many times as fast as the official compiler? 2x is half the time, and below 1x is slower. The best value of each row is bold, and so are all
-within 10% of it. All setups were measured in one series, in which they took turns, so no value compares builds of different days.
+within 10% of it. In each table, all setups come from one series, in which they took turns, so no value compares builds of different days.
 
-Each value compares medians of 6 builds (5 for "tuned" in the first edit of uv), and each setup took each place in the order equally often. Differences below about 10% mean little.
+For builds, each value compares medians of 6 (5 for "tuned" in the first edit of uv), and each setup took each place in the order equally often. Differences below about 10% mean little.
 
 Another program holds most of the memory of this machine and uses its GPU. Builds only count if the GPU was idle, because it shares the memory. One of the 864 builds is left out for that.
 Little memory is left for files on their way to the disk, and the disk is slow at times. In 16 of 36 full builds of rust-analyzer, 11 of 36 full builds of ruff and 24 of 36 full builds of uv,
@@ -85,6 +85,40 @@ ripgrep, whose builds take a fraction of a second, and up to 10% in the others.
 | ruff | 0.83x | 3.2x | 3.2x | **4.0x** | **4.3x** |
 | uv | 1.16x | **9.8x** | **10.1x** | 9.2x | **9.2x** |
 
+### `cargo check` from nothing
+
+| Project | Tuned | rustc-brr |
+| --- | ---: | ---: |
+| ripgrep | 1.40x | **1.77x** |
+| rust-analyzer | 1.59x | **2.3x** |
+| ruff | 1.22x | **1.39x** |
+| uv | 0.98x | **1.08x** |
+
+### `cargo check` after an edit inside a line
+
+| Project | Tuned | rustc-brr |
+| --- | ---: | ---: |
+| ripgrep | **0.88x** | **0.95x** |
+| rust-analyzer | 0.93x | **3.0x** |
+| ruff | 0.91x | **1.49x** |
+| uv | 0.90x | **2.5x** |
+
+### Building all tests after an edit
+
+| Project | Tuned | rustc-brr |
+| --- | ---: | ---: |
+| ripgrep | 1.93x | **3.5x** |
+| ruff | **1.30x** | 0.97x |
+| uv | **7.6x** | 5.5x |
+
+### Full build without state for later edits
+
+| Project | rustc-brr | Time that it saves without the state |
+| --- | ---: | ---: |
+| rust-analyzer | 2.8x | 14% |
+| ruff | 1.94x | 10% |
+| uv | 1.45x | 4% |
+
 The edits:
 
 * **First edit after a full build:** the function gets a line with a new text. The compiler saves some state only then, so it can take a little longer than the same edit later.
@@ -93,23 +127,17 @@ The edits:
 * **New function at the end of a library file:** it is public, and the function above calls it. No line moves, so this is a best case for us, too. In the middle of a file, expect less.
 * **Edit in the program itself:** as inside a line, but in the topmost crate.
 
-## Full build without state for later edits
+## Checks, tests, and builds without state
 
-These values are from older series, before all parts of rustc-brr were in one place. New ones are being measured.
+These have series of their own, in which their setups took turns: 6 builds for each value for checks and for builds without state, and 3 for tests.
 
-In dev builds, rustc saves state for your own crates, so that the next build after an edit has less to do. If a build server starts with an empty
-build folder and throws it away afterwards, this is wasted, and `CARGO_INCREMENTAL=0` switches it off. Here it is off on both sides.
-
-| Project | rustc-brr | Time that it saves without the state |
-| --- | ---: | ---: |
-| rust-analyzer | 2.6x | 18% |
-| ruff | 1.90x | 13% |
-| uv | 1.38x | 3% |
-
-The official compiler gains 6% to 17%. While you develop, leave the state on: without it, our first build after an edit took 1.6 to 1.8 times as
-long. The values are medians of 5 rounds from two series ([data](../candidates/suite/results/state.jsonl), [first edit](../candidates/suite/results/noinc.jsonl)), both without ripgrep. In uv, one of them has 3% and the other 9%, so that value is
-uncertain. All of this was measured with 20 cores, and Cargo knew from earlier builds how long each crate takes. A new build server with fewer
-cores will gain less from rustc-brr.
+* **`cargo check`** generates no code. It is measured from nothing, and after an edit inside a line of a library. After the edit, "tuned" is 8% to 13% slower than the default settings in all four projects. We have not looked for the reason. The slowest check took at most 23% longer than the fastest of the same setup.
+* **Building all tests** (`cargo test --no-run --workspace`) after the same edit makes every test program that contains the library.
+  **These values are uncertain.** With rustc-brr, something waited for memory for 34% to 68% of the time in ruff and uv, and with "tuned" for at most 10%. The official compiler took 38 to 72 s in uv, and something waited for the disk for 54% to 69% of that, so the values above 5x there say more about this machine than about the compilers. One reason is known: the huge memory pages that our wrapper asks for after an edit. Without them (`MALLOC_CONF= brr test`), these builds took 31% less time in ruff and 23% less in uv ([data](../candidates/suite/results/tests-why.jsonl), medians of 4). That is still 18% to 21% longer than with "tuned". rust-analyzer was not measured.
+* **Without state:** in dev builds, rustc saves state for your own crates, so that the next build after an edit has less to do. If a build server starts with
+  an empty build folder and throws it away afterwards, this is wasted, and `CARGO_INCREMENTAL=0` switches it off. In that table it is off on both sides. The last column compares rustc-brr
+  with itself. ripgrep was not measured. A new build server with fewer cores will gain less, and Cargo knew from earlier builds how long each crate takes.
+* While you develop, leave the state on: without it, our first build after an edit took 1.6 to 1.8 times as long in an older series ([data](../candidates/suite/results/noinc.jsonl)).
 
 ## What we see in them
 
@@ -144,5 +172,7 @@ cores will gain less from rustc-brr.
   ([data](../candidates/suite/results/full.jsonl)). So we found no slowdown, but one of a few percent is not excluded.
 
 Measured on a small workstation with 20 Arm cores (a GX10). Before each build, the files of all other setups are taken out of memory, and its own
-are read in, as on a machine with a single setup. The raw data, in seconds, are in [brr.jsonl](../candidates/suite/results/brr.jsonl).
+are read in, as on a machine with a single setup. The raw data, in seconds, are in [brr.jsonl](../candidates/suite/results/brr.jsonl) for builds,
+[brr-check.jsonl](../candidates/suite/results/brr-check.jsonl), [brr-tests.jsonl](../candidates/suite/results/brr-tests.jsonl) and
+[brr-state.jsonl](../candidates/suite/results/brr-state.jsonl).
 [speedups.py](../candidates/suite/speedups.py) makes the tables from them.

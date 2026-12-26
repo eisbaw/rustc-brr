@@ -160,8 +160,8 @@ more than its input (columns, source text, other files), gave a message, or name
 directory is deleted. A name stands for every crate with that name, your own too: `macros` in the list of the benchmark is a crate of
 rust-analyzer. What a macro prints itself (`eprintln!`) is missing when its output is reused.
 
-That is why it is off, and why the main results do not include it. After edits, it saves 15% to 18% in ruff ([data](../suite/results/macros-ruff.jsonl)) and
-about 3% in rust-analyzer. Whether rustc can find out by itself which macros are safe is the next question (H-4e56ea80). [setups.py](../suite/setups.py) has a list for the
+That is why it is off, and why the main results do not include it. After edits, it saves 16% to 20% in ruff and
+5% to 6% in rust-analyzer, and nothing in ripgrep and uv ([data](../suite/results/brr-macros.jsonl), medians of 6 rounds). Whether rustc can find out by itself which macros are safe is the next question (H-4e56ea80). [setups.py](../suite/setups.py) has a list for the
 projects of the benchmark, whose sources were searched for all that. Upstream's `-Zcache-proc-macros` trusts all macros and gives wrong
 results after some edits (H-04396444).
 
@@ -214,8 +214,7 @@ BOLT, which orders the code of the finished compiler anew, made a check only 1% 
 * If a crate fails, some errors differ from those of rustc without the flags: `-Zearly-collection` and `-Zmetadata-beside-lints` can add
   errors that rustc only finds when it generates code. `#[expect(...)]` for a lint that comes from there depends on which thread is first.
 * `brr` sets `RUSTFLAGS`. Cargo then ignores flags in `.cargo/config.toml`, as it always does, without a message. If your project needs some, such as
-  `--cfg` options, put them into `RUSTFLAGS`, which `brr` keeps. The one exception is `--jobs-frontend`: rustc stops if it
-  is given twice, and `brr` sets it.
+  `--cfg` options, put them into `RUSTFLAGS`, which `brr` keeps. Your own `--jobs-frontend=N` replaces the 8 threads of `brr`.
 * `brr` also takes the place of `rust-toolchain.toml`, of your own `RUSTC_WRAPPER` (such as sccache), and of `debug` in `[profile.dev]`. For full debug information, set
   `CARGO_PROFILE_DEV_DEBUG=full`.
 * **Cranelift does not know all processor instructions of `std::arch`.** It puts a trap in their place, so the program ends when it gets there, and only warns during the

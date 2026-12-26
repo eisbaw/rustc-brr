@@ -28,6 +28,7 @@ with tempfile.TemporaryDirectory(dir=os.environ.get('TESTDIR')) as d:
     run('build -v --release', 'opt-level=3', without=[CLIF], CARGO_TARGET_DIR='t1'); (d/'Cargo.toml').write_text(FILES['Cargo.toml'] + '[profile.dev.package.a]\ncodegen-backend = "llvm"\n')
     run('build -v', CLIF, LLVM, CARGO_TARGET_DIR='t3'); (d/'Cargo.toml').write_text(FILES['Cargo.toml'])
     run('build', CARGO_TARGET_DIR='t4', BRR_LOG='log'); logs = [str(f.relative_to(d)) for f in d.rglob('log')]; bad += logs != ['log']; print('ok   ' if logs == ['log'] else 'WRONG', 'a log with a relative path:', *logs)
+    run('build -v', '--jobs-frontend=2', without=['--jobs-frontend=8'], CARGO_TARGET_DIR='t7', RUSTFLAGS='--jobs-frontend=2')  # rustc takes it only once
     run('build -v', '-Zinterface-hash', CARGO_TARGET_DIR='t5', CARGO_ENCODED_RUSTFLAGS=''); run('build', 'RUSTFLAGS', fails=True, CARGO_ENCODED_RUSTFLAGS='-O'); run('clippy', 'cargo clippy', fails=True); run('build', fails=True, BRR_BACKEND='LLVM')
     new = d/'new'; new.mkdir(); shutil.copy(BRR, new); [(new/n).symlink_to(OUT/n) for n in ('rustc', 'cargo')]  # the same compiler, built from other patches
     subprocess.run([OUT/'rustc/bin/rustc', '-O', '--edition=2024', '-o', new/'wrapper', pathlib.Path(__file__).parent.parent/'wrapper.rs'], env={**os.environ, 'BRR_ID': 'other'}, check=True)

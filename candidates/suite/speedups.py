@@ -6,6 +6,7 @@ BUILD, CHECK, TESTS, STATE = 'brr.jsonl', 'brr-check.jsonl', 'brr-tests.jsonl', 
 SETUPS = {'Official + Cranelift': 'stock-clif', 'Tuned': 'tuned', 'Tuned + Cranelift': 'base+clif', 'rustc-brr with LLVM': 'rustc-brr+llvm', 'rustc-brr': 'rustc-brr'}
 SCENARIOS = {'clean': 'Full build from nothing', 'first': 'First edit after a full build', 'lines': 'Edit that adds a line in a library', 'body': 'Edit inside a line of a library',
              'iface': 'New function at the end of a library file', 'top': 'Edit in the program itself'}
+CHECKS = {'check': '`cargo check` from nothing', 'save': '`cargo check` after an edit inside a line'}
 SAME = 1.1  # values within this factor of the best one are bold, too
 P = 'ripgrep', 'rust-analyzer', 'ruff', 'uv'
 times = collections.defaultdict(list)
@@ -24,13 +25,13 @@ def table(title, f, c, setups):
         x = [ratio(f, s, p, c) for s in setups.values()]; print(f'| {p} | ' + ' | '.join(f'**{show(v)}**' if v >= max(x) / SAME else show(v) for v in x) + ' |')
     print()
 print('**Overview**\n\n| | ' + ' | '.join(P) + ' |\n| --- |' + ' ---: |' * len(P))
-for c, name in SCENARIOS.items():
-    print(f'| {name}: **rustc-brr** | ' + ' | '.join(f"**{show(ratio(BUILD, 'rustc-brr', p, c))}**" for p in P) + ' |')
-    print('| tuned | ' + ' | '.join(show(ratio(BUILD, 'tuned', p, c)) for p in P) + ' |')
+for f, c, name in [(BUILD, *x) for x in SCENARIOS.items()] + [(CHECK, *x) for x in CHECKS.items()]:
+    print(f'| {name}: **rustc-brr** | ' + ' | '.join(f"**{show(ratio(f, 'rustc-brr', p, c))}**" for p in P) + ' |')
+    print('| tuned | ' + ' | '.join(show(ratio(f, 'tuned', p, c)) for p in P) + ' |')
 print()
 for c, name in SCENARIOS.items(): table(name, BUILD, c, SETUPS)
 FEW = {k: SETUPS[k] for k in ('Tuned', 'rustc-brr')}
-for f, c, name in ((CHECK, 'check', 'cargo check from nothing'), (CHECK, 'save', 'cargo check after an edit'), (TESTS, 'tests', 'Building all tests after an edit')):
+for f, c, name in (*((CHECK, *x) for x in CHECKS.items()), (TESTS, 'tests', 'Building all tests after an edit')):
     if any(k[0] == f for k in times): table(name, f, c, FEW)
 if any(k[0] == STATE for k in times):
     print('**Full build without state for later edits**\n\n| Project | rustc-brr | Time that it saves without the state |\n| --- | ---: | ---: |')

@@ -49,6 +49,10 @@ compiler, to the reverse. The same as numbers, where 2x means half the time:
 | tuned | 2.1x | 1.94x | 1.35x | 2.5x |
 | Edit in the program itself: **rustc-brr** | **2.7x** | **5.2x** | **4.3x** | **9.2x** |
 | tuned | 2.5x | 3.8x | 3.2x | 9.8x |
+| `cargo check` from nothing: **rustc-brr** | **1.77x** | **2.3x** | **1.39x** | **1.08x** |
+| tuned | 1.40x | 1.59x | 1.22x | 0.98x |
+| `cargo check` after an edit inside a line: **rustc-brr** | **0.95x** | **3.0x** | **1.49x** | **2.5x** |
+| tuned | 0.88x | 0.93x | 0.91x | 0.90x |
 
 The kinds of edits:
 
@@ -57,16 +61,20 @@ The kinds of edits:
   debug information contains the lines. Many real edits are like this.
 * **An edit inside a line** and **a new public function at the end of a file** move no other line. They are the best cases for us: crates that do not use what has changed
   are left out, and often the program is only linked again. A new function in the middle of a file moves lines, so expect less there.
-* **For an edit in the program itself**, no other crate has to be compiled, so there is nothing to leave out. This is our
-  weakest case. In uv, "tuned" is even faster than rustc-brr, which takes 7% longer.
+* **For an edit in the program itself**, no other crate has to be compiled, so there is nothing to leave out, and we
+  gain less. In uv, "tuned" is even faster than rustc-brr, which takes 7% longer.
   The edited file has only 14 lines there, so these builds are almost only the linker, and mold is much faster than the default one.
+* **`cargo check`** generates no code. After an edit, "tuned" is slower there than the official compiler with default settings. rustc-brr is much faster in the three larger projects.
+  In ripgrep, all three need about a quarter of a second, and rustc-brr gains nothing.
+* **Building all tests after an edit** (`cargo test --no-run --workspace`) is our weakest case. It is not in the table, because there are only 3 builds for each value and none of rust-analyzer. In ripgrep, rustc-brr was
+  3.5x as fast as the official compiler ("tuned": 1.93x). But **"tuned" was faster in the large projects**: in ruff, rustc-brr took as long as the official compiler, and "tuned" was 1.30x as fast.
+  In uv, rustc-brr took 38% longer than "tuned". One reason is known: the huge memory pages that our wrapper asks for after an edit. Without them (`MALLOC_CONF= brr test`), these builds took 31% less time in ruff and 23% less in uv ([data](candidates/suite/results/tests-why.jsonl), medians of 4). That is still 18% to 21% longer than with "tuned".
 
 Read these numbers with care:
 
-* All setups took turns in one series, with 6 builds for each value (5 for one of them). Differences below about 10% mean little.
+* All setups took turns, with 6 builds for each value (5 for one of them). `cargo check` is from a second series, right after the first. Differences below about 10% mean little.
 * **Full builds with rustc-brr vary the most**, above all in uv, where single builds were 1.29x to 1.66x as fast as the official compiler. Something often waits for the disk there.
 * Cranelift can also be used without our work. Added to "tuned", it only makes a clear difference in ruff: full builds are 1.44x instead of 1.15x, and builds after a new function 1.57x instead of 1.35x.
-* `cargo check` and tests are not in the table. They are being measured.
 * All of this was measured on one machine with 20 Arm cores. With fewer cores, expect less.
 
 ### Which one to use
@@ -76,7 +84,8 @@ Read these numbers with care:
 | the shortest builds | `brr build` |
 | to run long tests or the program after each edit | `BRR_BACKEND=llvm brr build`. It builds about as fast after most edits, and programs made with Cranelift took 1.4 to 1.9 times as long for the same work. In ruff, builds take longer with LLVM: up to 37% after an edit, and full builds are only 1.13x |
 | nothing of our work | the settings of "tuned" (above). It gives 1.15x to 1.71x in full builds, 1.35x to 2.7x after an edit in a library, and 2.5x to 9.8x after one in the program itself |
-| builds on a server that throws everything away afterwards | `CARGO_INCREMENTAL=0 brr build`, which saved another 3% to 18% in an earlier version |
+| to build all tests of a large project after each edit | the settings of "tuned" (above). In ruff and uv, they were faster than rustc-brr for that |
+| builds on a server that throws everything away afterwards | `CARGO_INCREMENTAL=0 brr build`, which saved another 4% to 14% in the three larger projects |
 
 [docs/results.md](docs/results.md) has the tables with all setups, what exactly they are, and how certain each value is.
 
@@ -106,7 +115,7 @@ with a star come from edits in rust-analyzer with an earlier version that used L
 | [Parts of the compiler on a GPU](docs/gpu-experiments.md) | No robust gain for a complete build of real packages. The same algorithm on the CPU was mostly as fast or faster | stopped |
 | [Leaving out checks of dependencies](candidates/dependency-checks/README.md) that can only report errors | Full builds: 7% to 10% less processor time, and 2% to 9% less time, partly within the noise | off by default, because it hides errors |
 | [Compiling only the edited functions](candidates/edit-only/README.md) and patching the program | **Faster than rustc-brr**: 8.8x to 13.5x as fast as the official compiler, for edits in plain functions of ripgrep | a prototype, only tried in ripgrep. Line numbers and some messages can be old |
-| [Keeping the output of macros](candidates/rustc-brr/README.md#macros) | Edits: 15% to 18% less in ruff, about 3% in rust-analyzer. But if a macro reads something else than its input, the program silently keeps an old result | off by default. `BRR_MACROS` turns it on for macros that you name |
+| [Keeping the output of macros](candidates/rustc-brr/README.md#macros) | Edits: 16% to 20% less in ruff, 5% to 6% in rust-analyzer, nothing in ripgrep and uv. But if a macro reads something else than its input, the program silently keeps an old result | off by default. `BRR_MACROS` turns it on for macros that you name |
 | Linking while the state for later edits is saved | Not faster in ruff. The two slow each other down | removed |
 | [A faster register allocator](candidates/cranelift/README.md) in Cranelift | 1% to 3% less processor time, but programs are slow and can overflow their stack | removed |
 | Huge memory pages in full builds | 1.2 to 1.5 times as slow when free memory is in small pieces | only after edits |

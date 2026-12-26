@@ -46,7 +46,10 @@ def home(name):
 # The candidate, as candidates/rustc-brr/build.sh has put it into the folder brr. It brings its own flags, so nothing is set here: RUSTC is only for bench.py, which reads
 # the files of the compiler before a build. Everything else in this file belongs to baselines, older series and experiments.
 BRR = {'rustc-brr': {}, 'rustc-brr+llvm': {'BRR_BACKEND': 'llvm'}, 'rustc-brr+macros': {'BRR_MACROS': PURE}, 'rustc-brr+noinc': {'CARGO_INCREMENTAL': '0'},
-    'rustc-brr+no-keys': {'RUSTFLAGS': '-Zgeneric-keys=no'}, 'rustc-brr+no-keys+macros': {'RUSTFLAGS': '-Zgeneric-keys=no', 'BRR_MACROS': PURE}}
+    'rustc-brr+no-keys': {'RUSTFLAGS': '-Zgeneric-keys=no'}, 'rustc-brr+no-keys+macros': {'RUSTFLAGS': '-Zgeneric-keys=no', 'BRR_MACROS': PURE},
+    'rustc-brr+no-huge': {'MALLOC_CONF': ''},  # no huge pages after an edit
+    'rustc-brr+jobs6': {'CARGO_BUILD_JOBS': '6'},  # at most 6 compilers and linkers at once
+    **{f'rustc-brr+threads{n}': {'RUSTFLAGS': f'--jobs-frontend={n}'} for n in (1, 2, 4)}}  # instead of the 8 of brr
 class Setups(dict):
     """The four of bench.py, NAME, NAME+hs, NAME+clif, and NAME+all[+VARIANT...][+no-PART], the last two also with +path or +unknown at the end"""
     def __missing__(s, key):
@@ -70,5 +73,6 @@ SETUPS = Setups(SETUPS)
 # Baselines with the official Cranelift backend, default settings otherwise. The stable release has none, so it is rustc's own build of the commit that ours starts from,
 # and the same compiler with LLVM. As shipped, this backend cannot unwind: a panic ends the program, also inside catch_unwind.
 SETUPS['stock-nightly'] = ({'RUSTC': str(COMPILERS['base'])}, [])
+SETUPS['tuned-threads1'] = ({**SETUPS['tuned'][0], 'RUSTFLAGS': SETUPS['tuned'][0]['RUSTFLAGS'].replace(J, J[:-1] + '1')}, [])  # what do the 8 threads of "tuned" cost?
 SETUPS['stock-noinc'] = ({**SETUPS['stock'][0], **VARIANTS['noinc']}, [])  # as in CI, where nobody edits afterwards
 SETUPS['stock-clif'] = ({'RUSTC': str(COMPILERS['base']), 'RUSTFLAGS': VARIANTS['clif']}, [])

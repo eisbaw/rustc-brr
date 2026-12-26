@@ -28,6 +28,7 @@ PROJECTS = {  # package, program, (library file, function), (top file, function)
     'rust-analyzer': ('rust-analyzer', 'rust-analyzer', ('crates/hir-ty/src/infer.rs', 'pub fn has_type_mismatches(&self) -> bool {'), ('crates/rust-analyzer/src/main_loop.rs', 'pub fn main_loop(config: Config, connection: Connection) -> anyhow::Result<()> {')),
     'ruff': ('ruff', 'ruff', ('crates/ruff_linter/src/message/mod.rs', 'pub fn create_panic_diagnostic(error: &PanicError, path: Option<&Path>) -> Diagnostic {'), ('crates/ruff/src/lib.rs', 'pub fn run(args: Args) -> Result<ExitStatus> {')),
     'uv': ('uv', 'uv', ('crates/uv-resolver/src/python_requirement.rs', 'pub fn from_interpreter(interpreter: &Interpreter) -> Self {'), ('crates/uv/src/bin/uv.rs', 'fn main() -> ExitCode {'))}
+ROOM = 25  # GB that have to be free before each build: a full disk stops everybody on the machine. The tests of one project need up to 18 for each setup
 OFFICIAL = B/'1.100.0/bin'; J = '-Zunstable-options --jobs-frontend=8'
 SETUPS = {  # environment, extra arguments for Cargo
     'stock': ({}, []),
@@ -141,6 +142,7 @@ class Gpu:
     def measured(s, tree, scenario, want, times=6, most=90):
         """Runs until the machine was in the state WANT the whole time, and writes the output of earlier runs to the disk before, not during a run; returns the seconds, the state, the load, the latency after it, and how many runs before did not count."""
         for i in range(times):
+            assert (free := shutil.disk_usage(B).free / 1e9) > ROOM, f'only {free:.0f} GB are free'
             os.sync(); s.wait(want, most); w = tree.do(scenario); load = s.mean(*tree.window); load = 50 if load is None else load; slow = s.latency()
             if s.state(load, slow) == want: break
         return w, s.state(load, slow), round(load, 1), slow, i

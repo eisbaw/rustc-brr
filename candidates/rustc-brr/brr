@@ -6,7 +6,8 @@
 # brr --flags prints the flags for rustc. Your own RUSTFLAGS come after them; flags in .cargo/config.toml do not count, as always when RUSTFLAGS is set.
 set -euo pipefail
 here=$(realpath "$0"); here=${here%/*}; fail() { echo "brr: $*" >&2; exit 2; }
-flags="-Zunstable-options --jobs-frontend=8 -Zinterface-hash -Zstable-impl-numbers -Zgeneric-keys"
+flags="-Zunstable-options"; [[ ${RUSTFLAGS:-} == *--jobs-frontend* ]] || flags+=" --jobs-frontend=8"  # rustc takes it only once, and yours counts
+flags+=" -Zinterface-hash -Zstable-impl-numbers -Zgeneric-keys"
 flags+=" -Zparallel-metadata -Zearly-collection -Zmetadata-beside-lints -Zcodegen-beside-metadata -Zcomplete-units -Zfast-exit"
 [ -z "${BRR_MACROS:-}" ] || flags+=" -Zcache-macros-of=${BRR_MACROS//[[:space:]]/}"
 backend=${BRR_BACKEND:-cranelift}; case $backend in cranelift | llvm) ;; *) fail "BRR_BACKEND is cranelift or llvm" ;; esac
