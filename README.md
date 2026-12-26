@@ -83,7 +83,7 @@ Read these numbers with care:
 | --- | --- |
 | the shortest builds | `brr build` |
 | to run long tests or the program after each edit | `BRR_BACKEND=llvm brr build`. It builds about as fast after most edits, and programs made with Cranelift took 1.4 to 1.9 times as long for the same work. In ruff, builds take longer with LLVM: up to 37% after an edit, and full builds are only 1.13x |
-| nothing of our work | the settings of "tuned" (above). It gives 1.15x to 1.71x in full builds, 1.35x to 2.7x after an edit in a library, and 2.5x to 9.8x after one in the program itself |
+| nothing of our work | the settings of "tuned" (above). It gives 1.15x to 1.71x in full builds, 1.35x to 2.7x after an edit in a library, and 2.5x to 9.8x after one in the program itself. With `--jobs-frontend=1`, builds and checks after an edit take another 5% to 13% less time |
 | to build all tests of a large project after each edit | the settings of "tuned" (above). In ruff and uv, they were faster than rustc-brr for that |
 | builds on a server that throws everything away afterwards | `CARGO_INCREMENTAL=0 brr build`, which saved another 4% to 14% in the three larger projects |
 
