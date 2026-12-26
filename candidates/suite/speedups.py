@@ -1,32 +1,39 @@
 #!/usr/bin/env python3
-"""The tables of the README (the overview comes first) and of docs/results.md: how many times as fast as the official compiler? The files are from bench.py run. Each setup is compared with the official compiler in the same file"""
+"""The tables of the README (the overview comes first) and of docs/results.md: how many times as fast as the official compiler? The files are from bench.py run.
+In each file, all setups took turns, so nothing here compares builds of different series."""
 import collections, json, pathlib, statistics, sys
-FIRST, LATER, STATE = 'final.jsonl', 'readme.jsonl', 'state.jsonl'
-SETUPS = {'Official + Cranelift': (FIRST, 'stock-clif'), 'Tuned': (LATER, 'tuned'), 'Tuned + Cranelift': (FIRST, 'base+clif'), 'Ours': (LATER, 'ours+all+best+complete+again+path'),
-    'Ours + Cranelift': (LATER, 'ours+all+best+complete+clif+again+path')}
-SCENARIOS = {'clean': 'Full build from nothing', 'body': 'Edit inside a function of a library', 'iface': 'Change of the interface of a library'}
+BUILD, CHECK, TESTS, STATE = 'brr.jsonl', 'brr-check.jsonl', 'brr-tests.jsonl', 'brr-state.jsonl'
+SETUPS = {'Official + Cranelift': 'stock-clif', 'Tuned': 'tuned', 'Tuned + Cranelift': 'base+clif', 'rustc-brr with LLVM': 'rustc-brr+llvm', 'rustc-brr': 'rustc-brr'}
+SCENARIOS = {'clean': 'Full build from nothing', 'first': 'First edit after a full build', 'lines': 'Edit that adds a line in a library', 'body': 'Edit inside a line of a library',
+             'iface': 'New function at the end of a library file', 'top': 'Edit in the program itself'}
 SAME = 1.1  # values within this factor of the best one are bold, too
+P = 'ripgrep', 'rust-analyzer', 'ruff', 'uv'
 times = collections.defaultdict(list)
-for f in (FIRST, LATER, STATE):
-    for r in map(json.loads, open(pathlib.Path(__file__).parent/'results'/f)):
+for f in (BUILD, CHECK, TESTS, STATE):
+    if not (path := pathlib.Path(__file__).parent/'results'/f).exists(): print('Not measured yet:', f, file=sys.stderr); continue
+    for r in map(json.loads, open(path)):
         if r['state'] == 'idle': times[f, r['project'], r['scenario'], r['setup']].append(r['seconds'])  # while the GPU works, the machine is slower
         else: print('Left out:', r['project'], r['scenario'], r['setup'], f"round {r['round']}, {r['seconds']:.1f} s: {r['state']}", file=sys.stderr)
 def median(*k): return statistics.median(times[k]) if len(times[k]) >= 3 else sys.exit('Fewer than 3 builds in {}: {}, {}, {}'.format(*k))
 def show(x): return f'{x:.1f}x' if round(x, 1) >= 2 else f'{x:.2f}x'
-P = 'ripgrep', 'rust-analyzer', 'ruff', 'uv'
-def ratio(setup, p, c): f, s = SETUPS[setup]; return median(f, p, c, 'stock') / median(f, p, c, s)
-print('**Overview**\n\n| | ' + ' | '.join(P) + ' |\n| --- |' + ' ---: |' * len(P))
-for c, name in {'clean': 'Full build from nothing', 'first': 'First edit after a full build', 'body': 'Later edits inside a function of a library', 'iface': 'New public function in a library'}.items():
-    print(f'| {name}: **rustc-brr** | ' + ' | '.join(f"**{show(ratio('Ours + Cranelift', p, c))}**" for p in P) + ' |')
-    print('| tuned | ' + ' | '.join(show(ratio('Tuned', p, c)) for p in P) + ' |')
-print()
-for c, name in SCENARIOS.items():
-    print(f'**{name}**\n\n| Project | ' + ' | '.join(SETUPS) + ' |\n| --- |' + ' ---: |' * len(SETUPS))
+def ratio(f, setup, p, c, base='stock'): return median(f, p, c, base) / median(f, p, c, setup)
+def table(title, f, c, setups):
+    print(f'**{title}**\n\n| Project | ' + ' | '.join(setups) + ' |\n| --- |' + ' ---: |' * len(setups))
     for p in P:
-        x = [ratio(s, p, c) for s in SETUPS]
-        print(f'| {p} | ' + ' | '.join(f'**{show(v)}**' if v >= max(x) / SAME else show(v) for v in x) + ' |')
+        if not times[f, p, c, 'stock']: print('Not measured:', p, c, file=sys.stderr); continue
+        x = [ratio(f, s, p, c) for s in setups.values()]; print(f'| {p} | ' + ' | '.join(f'**{show(v)}**' if v >= max(x) / SAME else show(v) for v in x) + ' |')
     print()
-X = 'ours+all+best+complete+clif'  # with and without CARGO_INCREMENTAL=0
-print('**Full build without state for later edits**\n\n| Project | Ours + Cranelift | Time that this setup saves without the state |\n| --- | ---: | ---: |')
-for p in ('rust-analyzer', 'ruff', 'uv'):
-    official, ours, with_state = (median(STATE, p, 'clean', s) for s in ('stock-noinc', f'{X}+noinc+path', f'{X}+path')); print(f'| {p} | {show(official / ours)} | {1 - ours / with_state:.0%} |')
+print('**Overview**\n\n| | ' + ' | '.join(P) + ' |\n| --- |' + ' ---: |' * len(P))
+for c, name in SCENARIOS.items():
+    print(f'| {name}: **rustc-brr** | ' + ' | '.join(f"**{show(ratio(BUILD, 'rustc-brr', p, c))}**" for p in P) + ' |')
+    print('| tuned | ' + ' | '.join(show(ratio(BUILD, 'tuned', p, c)) for p in P) + ' |')
+print()
+for c, name in SCENARIOS.items(): table(name, BUILD, c, SETUPS)
+FEW = {k: SETUPS[k] for k in ('Tuned', 'rustc-brr')}
+for f, c, name in ((CHECK, 'check', 'cargo check from nothing'), (CHECK, 'save', 'cargo check after an edit'), (TESTS, 'tests', 'Building all tests after an edit')):
+    if any(k[0] == f for k in times): table(name, f, c, FEW)
+if any(k[0] == STATE for k in times):
+    print('**Full build without state for later edits**\n\n| Project | rustc-brr | Time that it saves without the state |\n| --- | ---: | ---: |')
+    for p in P:
+        if not times[STATE, p, 'clean', 'stock-noinc']: print('Not measured:', p, 'without state', file=sys.stderr)
+        else: print(f"| {p} | {show(ratio(STATE, 'rustc-brr+noinc', p, 'clean', 'stock-noinc'))} | {1 - median(STATE, p, 'clean', 'rustc-brr+noinc') / median(STATE, p, 'clean', 'rustc-brr'):.0%} |")

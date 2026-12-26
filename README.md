@@ -27,7 +27,8 @@ Three compilers build the same four Rust programs: ripgrep, which is of medium s
   RUSTC_BOOTSTRAP=1 CARGO_PROFILE_DEV_DEBUG=line-tables-only \
     RUSTFLAGS="-Clink-arg=-fuse-ld=mold -Zunstable-options --jobs-frontend=8" cargo build
   ```
-* **rustc-brr**: our compiler, with `brr build`. It includes the settings of "tuned", so the difference between these two is what our patches, Headstart and Cranelift add.
+* **rustc-brr**: our compiler, with `brr build`. It includes the settings of "tuned", so the difference between these two is what our patches,
+  Headstart, Cranelift and huge memory pages add.
 
 ![Speed-up of rustc-brr and of the tuned official compiler for four projects. The table below has the same numbers.](docs/speedups.svg)
 
@@ -36,31 +37,36 @@ compiler, to the reverse. The same as numbers, where 2x means half the time:
 
 | | ripgrep | rust-analyzer | ruff | uv |
 | --- | ---: | ---: | ---: | ---: |
-| Full build from nothing: **rustc-brr** | **2.3x** | **2.5x** | **1.79x** | **1.47x** |
-| tuned | 1.57x | 1.70x | 1.16x | 1.22x |
-| First edit after a full build: **rustc-brr** | **2.8x** | **5.3x** | **2.4x** | **5.3x** |
-| tuned | 2.1x | 1.92x | 1.44x | 2.6x |
-| Later edits inside a function of a library: **rustc-brr** | **2.8x** | **6.1x** | **2.2x** | **8.0x** |
-| tuned | 2.1x | 1.86x | 1.41x | 2.6x |
-| New public function in a library: **rustc-brr** | **2.9x** | **6.2x** | **2.3x** | **8.1x** |
-| tuned | 2.2x | 2.0x | 1.38x | 2.5x |
+| Full build from nothing: **rustc-brr** | **2.4x** | **2.8x** | **1.81x** | **1.51x** |
+| tuned | 1.59x | 1.71x | 1.15x | 1.26x |
+| First edit after a full build: **rustc-brr** | **2.7x** | **5.5x** | **2.4x** | **6.5x** |
+| tuned | 2.0x | 1.90x | 1.47x | 2.5x |
+| Edit that adds a line in a library: **rustc-brr** | **2.9x** | **5.4x** | **2.1x** | **7.1x** |
+| tuned | 2.1x | 1.88x | 1.36x | 2.6x |
+| Edit inside a line of a library: **rustc-brr** | **5.0x** | **6.2x** | **2.2x** | **11.3x** |
+| tuned | 2.1x | 1.91x | 1.40x | 2.7x |
+| New function at the end of a library file: **rustc-brr** | **5.2x** | **6.4x** | **2.3x** | **11.5x** |
+| tuned | 2.1x | 1.94x | 1.35x | 2.5x |
+| Edit in the program itself: **rustc-brr** | **2.7x** | **5.2x** | **4.3x** | **9.2x** |
+| tuned | 2.5x | 3.8x | 3.2x | 9.8x |
 
-Cranelift can also be used without our work. Added to "tuned", it only makes a clear difference in ruff: 1.45x for full builds, and 1.60x after a new public function.
+The kinds of edits:
+
+* **The first edit after a full build** also adds a line. The compiler saves some state only then, so it can take a little longer than the same edit later.
+* **An edit that adds a line** moves all lines below it. Crates that use generic or inline functions from the same file are then compiled again, because their
+  debug information contains the lines. Many real edits are like this.
+* **An edit inside a line** and **a new public function at the end of a file** move no other line. They are the best cases for us: crates that do not use what has changed
+  are left out, and often the program is only linked again. A new function in the middle of a file moves lines, so expect less there.
+* **For an edit in the program itself**, no other crate has to be compiled, so there is nothing to leave out. This is our
+  weakest case. In uv, "tuned" is even faster than rustc-brr, which takes 7% longer.
+  The edited file has only 14 lines there, so these builds are almost only the linker, and mold is much faster than the default one.
 
 Read these numbers with care:
 
-* **Most of them are from the version before all parts were in one place.** Only the edits in ruff were measured with rustc-brr as it is now (4 builds, compared with an earlier
-  series of the official compiler). They were 2.6x, 2.6x and 2.7x before. Now they are lower because the output of macros is not kept any more unless you ask for it: see
-  `BRR_MACROS` [below](#what-did-not-work-or-is-not-finished). For everything else, single builds with rustc-brr were as fast as before or faster.
-  A complete new series is being measured.
-* **The later edits are the best case for us**, because no line above or below them moves. When lines move, more crates have to be compiled again. The
-  first edit adds a line. For later ones, our only comparison with the official compiler is one build each with an older version: rust-analyzer
-  had 5.0x instead of 6.2x then, ruff 2.0x instead of 2.5x, and uv 5.7x instead of 7.7x.
-* **Our work helps most if many crates depend on the edited one**, because it leaves out those that the edit does not affect. For an edit in the
-  program itself, there is nothing to leave out. There, an older version was about as fast as "tuned" (one build each, 2.7x to 4.1x).
-* `cargo check` is not in the table. We have no good comparison with the official compiler yet.
-* Differences below about 10% mean little. Full builds of uv are the least certain values. The long line in ruff after a new public function comes from one of four builds,
-  which took twice as long with the same processor time. For 2 of its 7 seconds, something waited for the disk.
+* All setups took turns in one series, with 6 builds for each value (5 for one of them). Differences below about 10% mean little.
+* **Full builds with rustc-brr vary the most**, above all in uv, where single builds were 1.29x to 1.66x as fast as the official compiler. Something often waits for the disk there.
+* Cranelift can also be used without our work. Added to "tuned", it only makes a clear difference in ruff: full builds are 1.44x instead of 1.15x, and builds after a new function 1.57x instead of 1.35x.
+* `cargo check` and tests are not in the table. They are being measured.
 * All of this was measured on one machine with 20 Arm cores. With fewer cores, expect less.
 
 ### Which one to use
@@ -68,9 +74,9 @@ Read these numbers with care:
 | If you want | Use |
 | --- | --- |
 | the shortest builds | `brr build` |
-| to run long tests or the program after each edit | `BRR_BACKEND=llvm brr build`. It builds about as fast after most edits, and programs made with Cranelift took 1.4 to 1.9 times as long for the same work. In ruff, builds take longer with LLVM: up to 29% after an edit, and full builds are only 1.07x |
-| nothing of our work | the settings of "tuned" (above). It gives 1.2x to 1.7x in full builds, and 1.4x to 2.6x after an edit |
-| builds on a server that throws everything away afterwards | `CARGO_INCREMENTAL=0 brr build`, which saves another 3% to 18% |
+| to run long tests or the program after each edit | `BRR_BACKEND=llvm brr build`. It builds about as fast after most edits, and programs made with Cranelift took 1.4 to 1.9 times as long for the same work. In ruff, builds take longer with LLVM: up to 37% after an edit, and full builds are only 1.13x |
+| nothing of our work | the settings of "tuned" (above). It gives 1.15x to 1.71x in full builds, 1.35x to 2.7x after an edit in a library, and 2.5x to 9.8x after one in the program itself |
+| builds on a server that throws everything away afterwards | `CARGO_INCREMENTAL=0 brr build`, which saved another 3% to 18% in an earlier version |
 
 [docs/results.md](docs/results.md) has the tables with all setups, what exactly they are, and how certain each value is.
 
@@ -133,7 +139,7 @@ Every row has records in [hyp](hyp). They are plain Markdown, so `grep -ri WORD 
   the official compiler ([limits](candidates/rustc-brr/README.md#limits)).
 
 [speedups.py](candidates/suite/speedups.py) makes the table above from the raw data, which are in seconds, and
-[figure.py](candidates/suite/figure.py) the figure. The edits in ruff are from [macros-ruff.jsonl](candidates/suite/results/macros-ruff.jsonl).
+[figure.py](candidates/suite/figure.py) the figure.
 
 ## Try it
 
