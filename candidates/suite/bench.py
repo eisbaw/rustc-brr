@@ -109,6 +109,7 @@ class Tree:
             warm(*s.inputs(), d); s.edit(s.lib, False); a = time.time(); w = s.cargo('check', d); crate = s.lib[0].split('/')[1].replace('-', '_')
             assert any(f.stat().st_mtime >= a for f in (d/'debug/incremental').glob(f'{crate}-*/s-*')), f'{s.p}, {s.setup}: {crate} was not checked'; return w
         if scenario == 'tests':
+            f = s.top[0]; assert not (s.dir/f).exists() or s.state is None or (s.dir/f).read_bytes() == (SRC/s.p/f).read_bytes(), '"tests" needs a series of its own: "top" leaves an edit that the test programs would have, too'
             d = s.target.with_name(s.target.name + '-tests')
             if not d.exists(): s.restore(); s.cargo('test', d); s.edit(s.lib, False); s.cargo('test', d); os.sync()  # the first edit also saves state for later ones
             warm(*s.inputs(), d); mark = s.edit(s.lib, False).encode(); w = s.cargo('test', d)

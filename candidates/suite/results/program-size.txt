@@ -1,0 +1,8 @@
+Program ruff, dev profile (opt-level 1 in its Cargo.toml), body edit after a full build, GX10, 2026-12-26.
+tuned (LLVM): 164 MB, 79330 functions, 68622 distinct names, .text 19 MB
+rustc-brr, one section for all data of a unit: 226 MB, 341363 functions, .text 60 MB
+rustc-brr with a section for each data object: 217 MB, 330797 functions, 204732 distinct names with hashes, 180133 without, .text 59 MB
+
+lld --why-live for 14 functions that only rustc-brr has: every chain that was printed starts at main or at a constructor in .init_array, and goes over ordinary calls.
+Of the functions that only rustc-brr has, 59929 are in core, 16085 in alloc, 6551 in ruff_linter, 3794 in hashbrown: small ones that LLVM inlines at opt-level 1.
+Most frequent copies of one function, one for each unit that uses it: core::hint::assert_unchecked::precondition_check 918, from_raw_parts::precondition_check 877.

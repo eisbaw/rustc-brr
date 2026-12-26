@@ -5,7 +5,7 @@ set -euo pipefail
 o=$(realpath "$1"); c=$(realpath "$2"); r=$o/rustc/bin/rustc; h=$o/cargo; w=$o/wrapper
 cd "$(dirname "$0")"; d=$(mktemp -d); trap 'kill $(jobs -p) 2> /dev/null || true; rm -rf "$d"' EXIT; mkdir "$d"/{a,b,c,d,e,f}
 unset ONLY TIMES CARGO_ARGS TESTDIR BRR_BACKEND  # these would leave out a part
-FLAGS=$(BRR_MACROS=b "$o/brr" --flags); LLVM=$(BRR_BACKEND=llvm BRR_MACROS=b "$o/brr" --flags); export FLAGS
+FLAGS=$("$o/brr" --flags); LLVM=$(BRR_BACKEND=llvm "$o/brr" --flags); export FLAGS
 run() { n=$1; shift; { "$@" > "$d/$n" 2>&1 && echo "$n: $(tail -1 "$d/$n")"; } || { echo "$n FAILED"; tail -40 "$d/$n"; return 1; }; }
 all=()
 run hashes python3 hashes.py "$r" & all+=($!)
@@ -21,4 +21,6 @@ ONLY=link: FLAGS=$LLVM CARGO_ARGS=-Zheadstart TESTDIR=$d/e run links-llvm python
 ONLY=link: FLAGS=$LLVM TESTDIR=$d/f run links-llvm-cargo python3 holes.py "$r" "$c" "$w" || bad=1; wait $a || bad=1
 run ends python3 ends.py "$r" "$("$o/brr" --flags) -Zearly-metadata" 30 || bad=1
 TESTDIR=$d run order python3 order.py "$h" "$r" || bad=1; TESTDIR=$d CARGO_ARGS=-Zheadstart run order-early python3 order.py "$h" "$r" || bad=1
-FLAGS=-Zstable-impl-numbers TESTDIR=$d run reuse python3 reuse.py "$r" "$c" || bad=1; exit $bad
+TESTDIR=$d run ahead python3 ahead.py "$r" "$c" || bad=1; TESTDIR=$d CARGO_ARGS=-Zheadstart run ahead-early python3 ahead.py "$r" "$h" || bad=1
+TESTDIR=$d run histories python3 histories.py "$r" || bad=1
+TESTDIR=$d run modules python3 modules.py "$r" || bad=1; TESTDIR=$d run lowering python3 lowering.py "$r" || bad=1; exit $bad

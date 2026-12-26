@@ -9,7 +9,7 @@ FILES = {'Cargo.toml': '[workspace]\nmembers = ["a", "b", "m"]\nresolver = "2"\n
     'a/src/lib.rs': '/// Adds one.\n/// ```\n/// assert_eq!(a::inc(1), 2);\n/// ```\npub fn inc(x: u32) -> u32 { x + 1 }\npub fn map<T>(x: T, f: impl Fn(T) -> T) -> T { f(x) }\n',
     'm/src/lib.rs': 'extern crate proc_macro;\n#[proc_macro] pub fn three(_: proc_macro::TokenStream) -> proc_macro::TokenStream { "3".parse().unwrap() }\n',
     'b/src/lib.rs': '//! See [a::inc].\n/// ```\n/// assert_eq!(b::two(), 2);\n/// assert!(std::panic::catch_unwind(|| b::boom()).is_err());\n/// ```\npub fn two() -> u32 { a::map(1, a::inc) }\npub fn boom() { panic!("no") }\n#[test] fn t() { assert_eq!(two() + m::three!(), 5) }\n',
-    'b/src/main.rs': 'fn main() { println!("{} {}", b::two(), m::three!()) }\n'}
+    'b/src/main.rs': 'fn main() { println!("{} {}", b::two(), m::three!()); assert!(std::env::var("MIMALLOC_ALLOW_THP").as_deref() != Ok("0"), "only for linkers") }\n'}
 with tempfile.TemporaryDirectory(dir=os.environ.get('TESTDIR')) as d:
     d = pathlib.Path(d)
     for f, t in FILES.items(): (d/f).parent.mkdir(parents=True, exist_ok=True); (d/f).write_text(t)
@@ -21,13 +21,18 @@ with tempfile.TemporaryDirectory(dir=os.environ.get('TESTDIR')) as d:
     def edit(old, new): f = d/'a/src/lib.rs'; t = f.read_text(); assert old in t; f.write_text(t.replace(old, new))
     DOCS = 'a/src/lib.rs - inc (line 2) ... ok', 'b/src/lib.rs - two (line 2) ... ok', 'test t ... ok'
     run('run', '2 3\n'); run('test', *DOCS); edit('x + 1 }', 'x + 1 + 0 }'); run('test', *DOCS); run('doc', 'Generated'); run('run', '2 3\n'); run('check')
-    run('test', *DOCS, BRR_BACKEND='llvm'); run('run', '2 3\n', BRR_BACKEND='llvm'); run('test', *DOCS, BRR_MACROS='m'); run('run --release', '2 3\n'); run(f'test --target {host}', *DOCS)
+    run('test', *DOCS, BRR_BACKEND='llvm'); run('run', '2 3\n', BRR_BACKEND='llvm'); run('run --release', '2 3\n'); run(f'test --target {host}', *DOCS)
     edit('x + 1 + 0 }', 'x + 2 }'); run('run', '3 3\n'); run('test -p b --lib', 'test t ... FAILED', fails=True); run('test -p a --doc', 'inc (line 2) ... FAILED', fails=True); run('run', '3 3\n', BRR_BACKEND='llvm')
     CLIF, LLVM = 'codegen-backend=cranelift', 'codegen-backend=llvm'; target = f' --target {host}'
     for t in '', target: run('build -v' + t, CLIF, without=[LLVM], CARGO_TARGET_DIR='t1'); run('build -v' + t, LLVM, without=[CLIF], CARGO_TARGET_DIR='t2', BRR_BACKEND='llvm')
     run('build -v --release', 'opt-level=3', without=[CLIF], CARGO_TARGET_DIR='t1'); (d/'Cargo.toml').write_text(FILES['Cargo.toml'] + '[profile.dev.package.a]\ncodegen-backend = "llvm"\n')
     run('build -v', CLIF, LLVM, CARGO_TARGET_DIR='t3'); (d/'Cargo.toml').write_text(FILES['Cargo.toml'])
     run('build', CARGO_TARGET_DIR='t4', BRR_LOG='log'); logs = [str(f.relative_to(d)) for f in d.rglob('log')]; bad += logs != ['log']; print('ok   ' if logs == ['log'] else 'WRONG', 'a log with a relative path:', *logs)
+    (d/'cc').write_text(f'#!/bin/sh\necho "${{MIMALLOC_ALLOW_THP-none}}" >> {d}/told; exec cc "$@"\n'); (d/'cc').chmod(0o755)  # what each linker is told about huge pages, also when the wrapper starts it
+    for what, given, want in ('run', {}, 'none'), ('test --lib', {}, '0'), ('test --lib', {'MIMALLOC_ALLOW_THP': '1'}, '1'):
+        ld = dict(CARGO_TARGET_DIR='t8' + want, RUSTFLAGS=f'-Clinker={d}/cc', **given); told = []; run(what, fails='test' in what, **ld)
+        for old, new in ('x + 2 ', 'x + 1 + 1 '), ('x + 1 + 1 ', 'x + 2 '): edit(old, new); (d/'told').write_text(''); run(what, fails='test' in what, **ld); told += (d/'told').read_text().split()
+        ok = len(told) > 1 and set(told) == {want}; bad += not ok; print('ok   ' if ok else 'WRONG', 'huge pages for the linkers of', what, given or '', *told)
     run('build -v', '--jobs-frontend=2', without=['--jobs-frontend=8'], CARGO_TARGET_DIR='t7', RUSTFLAGS='--jobs-frontend=2')  # rustc takes it only once
     run('build -v', '-Zinterface-hash', CARGO_TARGET_DIR='t5', CARGO_ENCODED_RUSTFLAGS=''); run('build', 'RUSTFLAGS', fails=True, CARGO_ENCODED_RUSTFLAGS='-O'); run('clippy', 'cargo clippy', fails=True); run('build', fails=True, BRR_BACKEND='LLVM')
     new = d/'new'; new.mkdir(); shutil.copy(BRR, new); [(new/n).symlink_to(OUT/n) for n in ('rustc', 'cargo')]  # the same compiler, built from other patches

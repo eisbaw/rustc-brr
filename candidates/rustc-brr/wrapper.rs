@@ -401,6 +401,13 @@ impl Unit {
 fn main() {
     let cargo = parent_id();
     let mut all: Vec<OsString> = env::args_os().skip(1).collect();
+    // Builds of tests run many linkers at once, and after an edit little else. mold asks for huge pages for all of its memory. Soon there are no
+    // more free blocks of 2 MB, and the kernel takes files out of memory to make some. A single linker is a bit faster with huge pages. The linkers of
+    // rustc and of this program inherit the variable, and no program that Cargo starts. Whoever sets it decides instead.
+    if all.iter().any(|a| a == "--test") && env::var_os("MIMALLOC_ALLOW_THP").is_none() {
+        // SAFETY: There is only this thread yet.
+        unsafe { env::set_var("MIMALLOC_ALLOW_THP", "0") };
+    }
     if let Some(id) = ID {
         if all[1..] == ["-vV"] {
             let status = Command::new(&all[0]).arg("-vV").status();

@@ -35,7 +35,7 @@ HISTORIES = {
     **crate('b', 'a', lib='a::outer!(mine);\npub fn w<T>(t: T) { let n = std::mem::size_of_val(&t) as u8; if n < 99 { a::mac::both(n * 2) } a::mac::made(1u8); mine(t) }\n'), **crate('app', 'b', main='fn main() { ' + HOOK + 'b::w(1u8)); }\n')},
    [('a/src/lib.rs', 'pub fn z() {}', 'macro_rules! new { () => { pub fn y<T>(_: T) { println!("{}", 1) } } } new!(); pub fn z() {}'), ('app/src/main.rs', '1u8', '1u32'), ('app/src/main.rs', '1u32', '1u16')]),
 }
-# Procedural macros: b is a crate of macros, a is what they call. For -Zcache-macros-of=b (and to show what -Zcache-proc-macros gets wrong).
+# Procedural macros: b is a crate of macros, a is what they call. For -Zmacros-ahead (and to show what -Zcache-proc-macros gets wrong).
 MACROS = {'b/Cargo.toml': '[package]\nname = "b"\nversion = "0.1.0"\nedition = "2024"\n[lib]\nproc-macro = true\n[dependencies]\na = { path = "../a" }\n'}
 HEAD = '#![feature(proc_macro_tracked_env, proc_macro_tracked_path, proc_macro_diagnostic, proc_macro_span)]\nextern crate proc_macro; use proc_macro::*;\n'
 KINDS3 = HEAD + ('fn first(i: &TokenStream) -> Span { i.clone().into_iter().next().unwrap().span() }\nfn say(i: TokenStream) -> String { WHAT }\n'

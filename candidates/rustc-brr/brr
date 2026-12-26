@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
 # brr COMMAND...: Cargo with the compiler, the wrapper and the settings of rustc-brr, for example brr build or brr check. Needs mold in PATH.
 # BRR_BACKEND=llvm     LLVM instead of Cranelift, also in dev builds: programs run faster, builds of large crates take longer
-# BRR_MACROS=NAME,...  keep the output of the procedural macros of these crates. You promise that they read nothing but their input, see README.md
 # BRR_LOG=FILE         why each library and program was compiled, or that it was not
 # brr --flags prints the flags for rustc. Your own RUSTFLAGS come after them; flags in .cargo/config.toml do not count, as always when RUSTFLAGS is set.
 set -euo pipefail
 here=$(realpath "$0"); here=${here%/*}; fail() { echo "brr: $*" >&2; exit 2; }
 flags="-Zunstable-options"; [[ ${RUSTFLAGS:-} == *--jobs-frontend* ]] || flags+=" --jobs-frontend=8"  # rustc takes it only once, and yours counts
-flags+=" -Zinterface-hash -Zstable-impl-numbers -Zgeneric-keys"
-flags+=" -Zparallel-metadata -Zearly-collection -Zmetadata-beside-lints -Zcodegen-beside-metadata -Zcomplete-units -Zfast-exit"
-[ -z "${BRR_MACROS:-}" ] || flags+=" -Zcache-macros-of=${BRR_MACROS//[[:space:]]/}"
+flags+=" -Zinterface-hash -Zstable-impl-numbers -Zgeneric-keys -Zmacros-ahead"
+flags+=" -Zparallel-metadata -Zearly-collection -Zmetadata-beside-lints -Zcodegen-beside-metadata -Zcomplete-units -Zincremental-result-files=32 -Zfast-exit -Zparallel-parsing -Zparallel-lowering"
 backend=${BRR_BACKEND:-cranelift}; case $backend in cranelift | llvm) ;; *) fail "BRR_BACKEND is cranelift or llvm" ;; esac
 case ${1:-} in
   --flags) echo "$flags -Zcodegen-backend=$backend"; exit ;;

@@ -4,7 +4,7 @@ other names to everything. (same.py compares metadata and libraries of one full 
 crate: more is compiled here than in normal use, and the times are not those of normal use.
 FLAG can also be what the name of a setup gets, like +early or +quick+early. Then RUSTC is not used, and everything is as in normal use."""
 import bench, hashlib, os, pathlib, sys
-rustc, flag, projects, setup = (*sys.argv[1:], 'ours+all+best+complete+path')[:4]; shim = bench.B/'tmp/rustc-flag'
+rustc, flag, projects, setup = (*sys.argv[1:], 'ours+all+meta+exit+complete+path')[:4]; shim = bench.B/'tmp/rustc-flag'
 shim.write_text(f'#!/bin/sh\nexec {rustc} "$@" $BENCH_FLAG\n'); shim.chmod(0o755); env, args = bench.SETUPS[setup]; wrong = 0
 assert flag.startswith('+') or 'brr' not in setup, 'brr sets its own compiler: use another setup'
 def variant(f):

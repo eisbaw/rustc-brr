@@ -12,11 +12,8 @@ COMPILERS = {
   'ours-2': B/'ours-2/bin/rustc',  # from before the lock-free interners (H-23a2608a)
 }
 FLAGS = '-Zinterface-hash -Zstable-impl-numbers -Zparallel-metadata -Zearly-collection'
-# Macros of crates that the four projects use and that read nothing but their input and the environment (their sources were searched for files, clocks, commands and state).
-# Not: xflags_macros (writes files), const_random_macro (random), jiff_static and zerocopy_derive (files), rustversion (made by a build script). -Zcache-proc-macros is wrong (H-04396444).
-PURE = 'tracing_attributes,salsa_macros,macros,serde_derive,thiserror_impl,clap_derive,async_trait,tokio_macros,ruff_macros,uv_macros,strum_macros,schemars_derive,rkyv_derive,bytecheck_derive,get_size_derive2,is_macro,displaydoc'
 VARIANTS = {  # what a "+..." after the name adds: flags of rustc, variables, or a list of options for Cargo. 'unchecked', 'share', 'beside', 'quick' and 'early' are experiments that no patch here has; 'single' and 'noopt' are in candidates/cranelift, 'noborrow' and 'nochecks' in candidates/dependency-checks
-  'exit': '-Zfast-exit', 'meta': '-Zmetadata-beside-lints', 'macros': f'-Zcache-macros-of={PURE}', 'share': '-Zshare-async-methods', 'clif': '-Zcodegen-backend=cranelift',
+  'exit': '-Zfast-exit', 'meta': '-Zmetadata-beside-lints', 'share': '-Zshare-async-methods', 'clif': '-Zcodegen-backend=cranelift',
   'complete': '-Zcomplete-units', 'unchecked': '-Zearly-metadata-unchecked', 'single': '-Zcranelift-single-pass-regalloc',  # not in "ours + Cranelift" any more: slow programs that need more stack
   'keys': '-Zgeneric-keys',  # finds generic functions of other crates by a hash instead of their types
   'beside': '-Zlink-beside-save',  # writes the library while the state for later edits is saved. No gain in ruff, so it was removed (H-e3f2928f)
@@ -38,18 +35,23 @@ VARIANTS = {  # what a "+..." after the name adds: flags of rustc, variables, or
   'huge': {'MALLOC_CONF': 'thp:always,metadata_thp:always'},  # bad for full builds on fragmented memory (results/huge-pages.txt)
 }
 # What "+no-..." takes away, to see what each part gives: a flag of rustc, the wrapper, or early metadata.
-WITHOUT = {'no-parallel': ' -Zparallel-metadata', 'no-collection': ' -Zearly-collection', 'no-meta': ' ' + VARIANTS['meta'], 'no-macros': ' ' + VARIANTS['macros'], 'no-exit': ' ' + VARIANTS['exit'], 'no-skip': None, 'no-hs': None}
-VARIANTS['best'] = ' '.join(VARIANTS[v] for v in ('meta', 'macros', 'exit'))
+WITHOUT = {'no-parallel': ' -Zparallel-metadata', 'no-collection': ' -Zearly-collection', 'no-meta': ' ' + VARIANTS['meta'], 'no-exit': ' ' + VARIANTS['exit'], 'no-skip': None, 'no-hs': None}
 def home(name):
     """A home directory of its own for Cargo, as that is where the times are, with the same packages."""
     h = B/f'cargo-home-{name}'; h.mkdir(exist_ok=True); [(h/f.name).symlink_to(f) for f in (B/'cargo-home').iterdir() if f.name in ('registry', 'git', 'config.toml') and not (h/f.name).exists()]; return h
 # The candidate, as candidates/rustc-brr/build.sh has put it into the folder brr. It brings its own flags, so nothing is set here: RUSTC is only for bench.py, which reads
 # the files of the compiler before a build. Everything else in this file belongs to baselines, older series and experiments.
-BRR = {'rustc-brr': {}, 'rustc-brr+llvm': {'BRR_BACKEND': 'llvm'}, 'rustc-brr+macros': {'BRR_MACROS': PURE}, 'rustc-brr+noinc': {'CARGO_INCREMENTAL': '0'},
-    'rustc-brr+no-keys': {'RUSTFLAGS': '-Zgeneric-keys=no'}, 'rustc-brr+no-keys+macros': {'RUSTFLAGS': '-Zgeneric-keys=no', 'BRR_MACROS': PURE},
+BRR = {'rustc-brr': {}, 'rustc-brr+llvm': {'BRR_BACKEND': 'llvm'}, 'rustc-brr+noinc': {'CARGO_INCREMENTAL': '0'},
+    'rustc-brr+no-keys': {'RUSTFLAGS': '-Zgeneric-keys=no'}, 'rustc-brr+no-ahead': {'RUSTFLAGS': '-Zmacros-ahead=no'}, 'rustc-brr+no-files': {'RUSTFLAGS': '-Zincremental-result-files=1'}, 'rustc-brr+no-parsing': {'RUSTFLAGS': '-Zparallel-parsing=no'}, 'rustc-brr+no-lowering': {'RUSTFLAGS': '-Zparallel-lowering=no'},
     'rustc-brr+no-huge': {'MALLOC_CONF': ''},  # no huge pages after an edit
     'rustc-brr+turns': {'MOLD_JOBS': '1'}, 'rustc-brr+turns+no-huge': {'MOLD_JOBS': '1', 'MALLOC_CONF': ''},  # one linker at a time
     'rustc-brr+mold-no-huge': {'MIMALLOC_ALLOW_THP': '0'},  # the allocator of mold does not ask for huge pages
+    'rustc-brr+mold-huge': {'MIMALLOC_ALLOW_THP': '1'},  # as before 2026-12-26
+    # The same with another Cargo: with link-time optimization and mimalloc (lto), also with profile data (quick), and one that starts rustc before it has planned (candidates/early-start)
+    **{'rustc-brr+' + n: {'BENCH_CARGO': str(B/f'brr-{n}/brr')} for n in ('lto', 'quick', 'early', 'prev', 'slots')},
+    # The inliner of rustc, as Cranelift has none: with its own limits, with low ones, and also without making more functions known to other crates
+    'rustc-brr+inline': {'RUSTFLAGS': '-Zinline-mir=yes'}, 'rustc-brr+inline20': {'RUSTFLAGS': '-Zinline-mir=yes -Zinline-mir-threshold=20 -Zinline-mir-hint-threshold=20 -Zinline-mir-forwarder-threshold=20'}, 'rustc-brr+inline20-own': {'RUSTFLAGS': '-Zinline-mir=yes -Zinline-mir-threshold=20 -Zinline-mir-hint-threshold=20 -Zinline-mir-forwarder-threshold=20 -Zcross-crate-inline-threshold=never'},
+    'rustc-brr+mold-no-huge+no-huge': {'MIMALLOC_ALLOW_THP': '0', 'MALLOC_CONF': ''}, 'rustc-brr+mold-no-huge+turns': {'MIMALLOC_ALLOW_THP': '0', 'MOLD_JOBS': '1'},
     'rustc-brr+jobs6': {'CARGO_BUILD_JOBS': '6'},  # at most 6 compilers and linkers at once
     **{f'rustc-brr+threads{n}': {'RUSTFLAGS': f'--jobs-frontend={n}'} for n in (1, 2, 4)}}  # instead of the 8 of brr
 class Setups(dict):
@@ -77,5 +79,6 @@ SETUPS = Setups(SETUPS)
 SETUPS['stock-nightly'] = ({'RUSTC': str(COMPILERS['base'])}, [])
 SETUPS['tuned-threads1'] = ({**SETUPS['tuned'][0], 'RUSTFLAGS': SETUPS['tuned'][0]['RUSTFLAGS'].replace(J, J[:-1] + '1')}, [])  # what do the 8 threads of "tuned" cost?
 SETUPS['tuned-turns'] = ({**SETUPS['tuned'][0], 'MOLD_JOBS': '1'}, [])
+SETUPS['tuned-mold-no-huge'] = ({**SETUPS['tuned'][0], 'MIMALLOC_ALLOW_THP': '0'}, [])
 SETUPS['stock-noinc'] = ({**SETUPS['stock'][0], **VARIANTS['noinc']}, [])  # as in CI, where nobody edits afterwards
 SETUPS['stock-clif'] = ({'RUSTC': str(COMPILERS['base']), 'RUSTFLAGS': VARIANTS['clif']}, [])
