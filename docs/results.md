@@ -141,9 +141,11 @@ rustc-brr that we published before, "tuned" was faster in uv, too: mold then ask
 * **Without state:** in dev builds, rustc saves state for your own crates, so that the next build after an edit has less to do. If a build server starts with
   an empty build folder and throws it away afterwards, this is wasted, and `CARGO_INCREMENTAL=0` switches it off. In that table it is off on both sides. The last column compares rustc-brr
   with itself. ripgrep was not measured. A new build server with fewer cores will gain less, and Cargo knew from earlier builds how long each crate takes.
-* **Small projects:** in ripgrep, edits take 5% to 9% longer with this version of rustc-brr than with the one that we published before. That is 9 to 24 ms, in medians of 40 builds
-  ([data](../candidates/suite/results/small-edits.jsonl)). The older one was faster in 34 of 40 rounds after a new function, in 30 after an edit in the program itself, and in 23 after an edit
-  inside a line, which could be chance. We do not know the reason yet: parallel parsing and macros ahead are not it.
+* **Small projects:** not everything that we added since the last published version helps them. In ripgrep, edits take 5% to 9% longer than with a build of rustc-brr from a few hours
+  before, that we have not published and that had macros ahead and only new results already, but no parallel parsing. That is 9 to 24 ms, in medians of 40 builds
+  ([data](../candidates/suite/results/small-edits.jsonl), where it is "+prev"). It was faster in 34 of 40 rounds after a new function, in 30 after an edit in the program itself, and in 23
+  after an edit inside a line, which could be chance. We do not know the reason yet: switching off parallel parsing did not help. Compared with the version that was published before,
+  edits in ripgrep take between 8% less and 1% more time, in medians of 6.
 * While you develop, leave the state on: without it, our first build after an edit took 1.6 to 1.8 times as long in an older series ([data](../candidates/suite/results/noinc.jsonl)).
 
 ## What we see in them
