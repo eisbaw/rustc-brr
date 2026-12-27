@@ -1,0 +1,54 @@
+ruff_linter, edit inside a function, laptop (x86_64, 14 cores), rustc built with optimization but without LTO and PGO, LLVM, 8 threads.
+off: as usual. on: -Zincremental-forward (emulation.patch). Same compiler, in turns, every run from the same incremental folder.
+RBRR_LATE also had crate_hash,crate_full_hash: asking for the hash of the own crate that early stops rustc.
+
+full 35.8 s
+edit 10.1 s
+0 off 8.78 on 8.61
+1 off 9.02 on 8.55
+2 off 9.09 on 8.69
+3 off 9.01 on 8.75
+4 off 8.74 on 8.50
+5 off 8.90 on 8.75
+6 off 8.83 on 8.82
+7 off 8.89 on 8.49
+8 off 8.80 on 8.79
+9 off 8.71 on 9.08
+10 off 9.05 on 8.71
+11 off 9.33 on 8.42
+12 off 8.53 on 8.97
+13 off 9.08 on 9.11
+14 off 8.61 on 9.12
+15 off 9.34 on 8.91
+[incremental] forward: 7 red, reached by kind: [(is_reachable_non_generic, 14716), (items_of_instance, 7085), (check_mono_item, 7084), (size_estimate, 7081), (eval_to_const_value_raw, 3748), (mir_drops_elaborated_and_const_checked, 3475), (optimized_mir, 3459), (mir_built, 3293), (check_match, 3293), (thir_body, 3293), (used_trait_imports, 3293), (check_tail_calls, 3293), (mir_promoted, 3289), (has_ffi_unwind_calls, 3289), (check_liveness, 3172), (mir_borrowck, 2005), (eval_to_allocation_raw, 1932), (typeck_root, 1855), (check_unsafety, 1855), (check_coroutine_obligations, 1851), (check_transmutes, 1851), (variances_of, 1760), (fn_abi_of_instance_no_deduced_attrs, 1513), (type_of, 1495), (mir_borrowck_implied_outlives_bounds, 1465)]
+[incremental] forward: 3050163 nodes, 2598700 green at once, 100176 reached, 6 rounds, after 157.475864ms 166.80056ms 232.654756ms 261.453395ms, unknown inputs: [(crate_hash, 208), (SideEffect, 20), (analysis_interfaces, 1), (effective_visibilities, 1), (check_expectations, 1), (collect_and_partition_mono_items, 1), (analysis, 1), (required_analyses, 1)]
+median off 8.895 on 8.750: 1.6% less; on was faster in 12 of 16 rounds
+cpu_atom/instructions/u: off 29.1 on 30.9 billion: -6.2% less
+cpu_core/instructions/u: off 42.3 on 43.0 billion: -1.5% less
+cpu_atom/cycles/u: off 26.5 on 27.0 billion: -2.0% less
+cpu_core/cycles/u: off 24.9 on 25.5 billion: -2.7% less
+  mark_unreached_green                          off 0.000 on 0.266  +0.266
+  coherence_checking                            off 0.308 on 0.062  -0.245
+  type_check_crate_interfaces                   off 0.308 on 0.062  -0.245
+  codegen_crate                                 off 1.095 on 0.956  -0.138
+  monomorphization_collector_graph_walk         off 0.658 on 0.524  -0.134
+  generate_crate_metadata                       off 2.352 on 2.244  -0.108
+  total                                         off 8.536 on 8.456  -0.080
+  resolve_crate                                 off 1.047 on 0.976  -0.072
+  cgu_partitioning                              off 0.512 on 0.571  +0.058
+  partition_and_assert_distinct_symbols         off 0.512 on 0.571  +0.058
+  metadata-def-ids                              off 1.042 on 0.986  -0.056
+  metadata-mir                                  off 0.245 on 0.194  -0.051
+  late_resolve_crate                            off 0.782 on 0.745  -0.037
+  misc_checking_3                               off 1.222 on 1.191  -0.031
+  cgu_partitioning_merge_cgus                   off 0.290 on 0.320  +0.029
+  metadata-exported-symbols                     off 0.143 on 0.116  -0.027
+  MIR_borrow_checking                           off 0.112 on 0.087  -0.025
+  find_cgu_reuse                                off 0.044 on 0.022  -0.022
+  cgu_partitioning_place_items                  off 0.205 on 0.228  +0.022
+  type_check_crate_bodies                       off 0.130 on 0.111  -0.019
+  module_lints                                  off 0.040 on 0.022  -0.018
+  lint_checking                                 off 0.041 on 0.022  -0.018
+  compile_complete_CGUs                         off 0.301 on 0.285  -0.016
+  resolve_postprocess                           off 0.104 on 0.093  -0.011
+outputs per setting: {'off': 1, 'on': 1} same

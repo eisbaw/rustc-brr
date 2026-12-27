@@ -1,0 +1,12 @@
+ripgrep tuned clean: 2.8 s, 3 of 19 slots are gone
+ripgrep rustc-brr+prev clean: 1.8 s, 2 of 19 slots are gone
+ripgrep rustc-brr clean: 1.8 s, 0 of 19 slots are gone
+ruff tuned clean: 25.9 s, 0 of 19 slots are gone
+ruff rustc-brr+prev clean: 16.3 s, 0 of 19 slots are gone
+ruff rustc-brr clean: 18.5 s, 0 of 19 slots are gone
+rust-analyzer tuned clean: 25.1 s, 0 of 19 slots are gone
+rust-analyzer rustc-brr+prev clean: 15.2 s, 2 of 19 slots are gone
+rust-analyzer rustc-brr clean: 16.6 s, 0 of 19 slots are gone
+uv tuned clean: 36.8 s, 2 of 19 slots are gone
+uv rustc-brr+prev clean: 41.1 s, 2 of 19 slots are gone
+uv rustc-brr clean: 29.1 s, 0 of 19 slots are gone

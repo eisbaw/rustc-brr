@@ -1,0 +1,343 @@
+diff --git a/compiler/rustc_interface/src/passes.rs b/compiler/rustc_interface/src/passes.rs
+index b79a447..be82d6d 100644
+--- a/compiler/rustc_interface/src/passes.rs
++++ b/compiler/rustc_interface/src/passes.rs
+@@ -1153,6 +1153,12 @@ fn analysis_interfaces(tcx: TyCtxt<'_>, (): ()) {
+ 
+     tcx.untracked().definitions.write().commit_end_of_determinism();
+ 
++    if tcx.sess.opts.unstable_opts.incremental_forward
++        && let Some(graph) = tcx.dep_graph.data()
++    {
++        tcx.sess.time("mark_unreached_green", || graph.mark_unreached_green(tcx));
++    }
++
+     rustc_passes::delegation::check_glob_and_list_delegations_target_expr(tcx);
+ 
+     let sess = tcx.sess;
+diff --git a/compiler/rustc_middle/src/dep_graph/graph.rs b/compiler/rustc_middle/src/dep_graph/graph.rs
+index 938fdc8..a76f567 100644
+--- a/compiler/rustc_middle/src/dep_graph/graph.rs
++++ b/compiler/rustc_middle/src/dep_graph/graph.rs
+@@ -3,14 +3,14 @@ use std::cell::Cell;
+ use std::fmt::Debug;
+ use std::hash::Hash;
+ use std::sync::Arc;
+-use std::sync::atomic::{AtomicU32, Ordering};
++use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+ 
+ use rustc_data_structures::fingerprint::{Fingerprint, PackedFingerprint};
+-use rustc_data_structures::fx::FxHashSet;
++use rustc_data_structures::fx::{FxHashMap, FxHashSet};
+ use rustc_data_structures::profiling::QueryInvocationId;
+ use rustc_data_structures::sharded::ShardedHashMap;
+ use rustc_data_structures::stable_hash::{StableHash, StableHasher};
+-use rustc_data_structures::sync::{AtomicU64, Lock, WorkerLocal};
++use rustc_data_structures::sync::{AtomicU64, Lock, WorkerLocal, par_for_each_in};
+ use rustc_data_structures::unord::UnordMap;
+ use rustc_errors::DiagInner;
+ use rustc_index::IndexVec;
+@@ -202,6 +202,7 @@ impl DepGraph {
+             Fingerprint::ZERO,
+         );
+         assert_eq!(red_node_index, DepNodeIndex::FOREVER_RED_NODE);
++        current.encoder.leave_room();
+         if prev_index_space_len > 0 {
+             let prev_index =
+                 const { SerializedDepNodeIndex::from_u32(DepNodeIndex::FOREVER_RED_NODE.as_u32()) };
+@@ -906,6 +907,138 @@ impl DepGraph {
+ }
+ 
+ impl DepGraphData {
++    /// Marks all nodes green that no changed input can reach. An input is a node that rustc has to
++    /// execute to know whether it has changed: it counts as changed if that has not happened yet.
++    pub fn mark_unreached_green<'tcx>(&self, tcx: TyCtxt<'tcx>) {
++        const BLOCK: usize = 64 * 64;
++        let began = std::time::Instant::now();
++        let nodes = self.previous.index_space_len();
++        let bits = || -> Vec<AtomicU64> { (0..nodes.div_ceil(64)).map(|_| AtomicU64::new(0)).collect() };
++        let get = |bits: &[AtomicU64], i: usize| bits[i / 64].load(Ordering::Relaxed) >> (i % 64) & 1 != 0;
++        let set = |bits: &[AtomicU64], i: usize| {
++            bits[i / 64].fetch_or(1 << (i % 64), Ordering::Relaxed);
++        };
++        let blocks = || (0..nodes).step_by(BLOCK);
++        let block = |start: usize| start..(start + BLOCK).min(nodes);
++
++        // These inputs are results of other work, so they are too early to ask for.
++        let late = std::env::var("RBRR_LATE").unwrap_or_else(|_| {
++            "analysis_interfaces,analysis,required_analyses,collect_and_partition_mono_items,\
++             check_expectations,effective_visibilities"
++                .to_string()
++        });
++        let late: Vec<&str> = late.split(',').collect();
++        let mut kinds = Vec::with_capacity(DepKind::NUM_VARIANTS);
++        for kind in 0..DepKind::NUM_VARIANTS {
++            let kind = DepKind::from_u16(kind as u16);
++            let vtable = tcx.dep_kind_vtable(kind);
++            let is_input = kind == DepKind::SideEffect || vtable.is_eval_always;
++            let force = vtable.force_from_dep_node_fn.filter(|_| {
++                kind != DepKind::SideEffect && is_input && !late.contains(&&*format!("{kind:?}"))
++            });
++            kinds.push((is_input, force));
++        }
++        par_for_each_in(blocks(), |&start| {
++            for i in block(start) {
++                let index = SerializedDepNodeIndex::from_usize(i);
++                let node = self.previous.index_to_node(index);
++                if let (_, Some(force)) = kinds[node.kind.as_usize()]
++                    && let DepNodeColor::Unknown = self.colors.get(index)
++                {
++                    force(tcx, *node, index);
++                }
++            }
++        });
++        let forced = began.elapsed();
++
++        // The nodes that may have changed, and those that this does not know yet.
++        let (reached, open) = (bits(), bits());
++        let unknown_inputs = Lock::new(FxHashMap::<DepKind, usize>::default());
++        let red = AtomicUsize::new(0);
++        par_for_each_in(blocks(), |&start| {
++            for i in block(start) {
++                let index = SerializedDepNodeIndex::from_usize(i);
++                match self.colors.get(index) {
++                    DepNodeColor::Green(_) => {}
++                    DepNodeColor::Red => {
++                        set(&reached, i);
++                        red.fetch_add(1, Ordering::Relaxed);
++                    }
++                    DepNodeColor::Unknown => {
++                        let kind = self.previous.index_to_node(index).kind;
++                        if kinds[kind.as_usize()].0 {
++                            set(&reached, i);
++                            *unknown_inputs.lock().entry(kind).or_default() += 1;
++                        } else if kind != DepKind::Null {
++                            set(&open, i);
++                        }
++                    }
++                }
++            }
++        });
++        let first = began.elapsed();
++
++        // Most dependencies of a node have a lower index, so few rounds are needed.
++        let mut rounds = 0;
++        loop {
++            rounds += 1;
++            let again = AtomicBool::new(false);
++            par_for_each_in(blocks(), |&start| {
++                let mut found = false;
++                for i in block(start) {
++                    if get(&open, i) && !get(&reached, i) {
++                        let index = SerializedDepNodeIndex::from_usize(i);
++                        if self.previous.edge_targets_from(index).any(|dep| get(&reached, dep.as_usize())) {
++                            set(&reached, i);
++                            found = true;
++                        }
++                    }
++                }
++                if found {
++                    again.store(true, Ordering::Relaxed);
++                }
++            });
++            if !again.into_inner() {
++                break;
++            }
++        }
++        let second = began.elapsed();
++
++        let green = AtomicUsize::new(0);
++        par_for_each_in(blocks(), |&start| {
++            let mut count = 0;
++            for i in block(start) {
++                if get(&open, i) && !get(&reached, i) {
++                    let index = SerializedDepNodeIndex::from_usize(i);
++                    self.current.encoder.send_promoted(index, &self.colors, &[]);
++                    count += 1;
++                }
++            }
++            green.fetch_add(count, Ordering::Relaxed);
++        });
++        if tcx.sess.opts.unstable_opts.incremental_info {
++            #[allow(rustc::potential_query_instability)]
++            let mut by_kind = FxHashMap::<DepKind, usize>::default();
++            for i in (0..nodes).filter(|&i| get(&reached, i)) {
++                let kind = self.previous.index_to_node(SerializedDepNodeIndex::from_usize(i)).kind;
++                *by_kind.entry(kind).or_default() += 1;
++            }
++            #[allow(rustc::potential_query_instability)]
++            let mut by_kind: Vec<_> = by_kind.into_iter().collect();
++            by_kind.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
++            by_kind.truncate(25);
++            eprintln!("[incremental] forward: {} red, reached by kind: {by_kind:?}", red.into_inner());
++            let reached: u32 = reached.iter().map(|word| word.load(Ordering::Relaxed).count_ones()).sum();
++            #[allow(rustc::potential_query_instability)]
++            let mut inputs: Vec<_> = unknown_inputs.into_inner().into_iter().collect();
++            inputs.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
++            eprintln!(
++                "[incremental] forward: {nodes} nodes, {} green at once, {reached} reached, {rounds} rounds, after {forced:?} {first:?} {second:?} {:?}, unknown inputs: {inputs:?}",
++                green.into_inner(), began.elapsed()
++            );
++        }
++    }
++
+     /// Try to mark a node index for the node dep_node.
+     ///
+     /// A node will have an index, when it's already been marked green, or when we can mark it
+diff --git a/compiler/rustc_middle/src/dep_graph/serialized.rs b/compiler/rustc_middle/src/dep_graph/serialized.rs
+index e24509f..b5ce001 100644
+--- a/compiler/rustc_middle/src/dep_graph/serialized.rs
++++ b/compiler/rustc_middle/src/dep_graph/serialized.rs
+@@ -631,6 +631,8 @@ struct LocalEncoderResult {
+ struct EncoderState {
+     next_node_index: AtomicU64,
+     previous: Arc<SerializedDepGraph>,
++    /// Nodes of the previous graph keep their index. New ones get higher ones.
++    keep_indices: bool,
+     file: Lock<Option<FileEncoder<'static>>>,
+     local: WorkerLocal<RefCell<LocalEncoderState>>,
+     stats: Option<Lock<FxHashMap<DepKind, Stat>>>,
+@@ -667,9 +669,11 @@ impl EncoderState {
+         encoder: FileEncoder<'static>,
+         record_stats: bool,
+         previous: Arc<SerializedDepGraph>,
++        keep_indices: bool,
+     ) -> Self {
+         Self {
+             previous,
++            keep_indices,
+             next_node_index: AtomicU64::new(0),
+             stats: record_stats.then(|| Lock::new(FxHashMap::default())),
+             bodies: Lock::new(Vec::new()),
+@@ -707,6 +711,22 @@ impl EncoderState {
+         DepNodeIndex::from_u32(local.next_node_index)
+     }
+ 
++    /// From now on, new nodes get indices that no node of the previous graph has.
++    fn leave_room(&self) {
++        self.local.borrow_mut().remaining_node_index = 0;
++        let used = self.next_node_index.load(Ordering::Relaxed);
++        let first = used.max(self.previous.index_space_len() as u64);
++        self.next_node_index.store(first, Ordering::Relaxed);
++    }
++
++    /// The same node with the same edges is in the previous graph.
++    fn is_unchanged(&self, prev_index: SerializedDepNodeIndex, edges: &[DepNodeIndex]) -> bool {
++        self.previous
++            .edge_targets_from(prev_index)
++            .map(|index| index.as_u32())
++            .eq(edges.iter().map(|index| index.as_u32()))
++    }
++
+     /// Marks the index previously returned by `next_index` as used.
+     #[inline]
+     fn bump_index(&self, local: &mut LocalEncoderState) {
+@@ -763,6 +783,13 @@ impl EncoderState {
+         }
+     }
+ 
++    #[inline]
++    fn use_body(&self, node: &DepNode) {
++        if let Some(used) = UsedBody::by_query(node.kind) {
++            self.bodies.lock().push((used, node.key_fingerprint.into()));
++        }
++    }
++
+     /// Encodes a node to the current graph.
+     fn encode_node(
+         &self,
+@@ -771,9 +798,7 @@ impl EncoderState {
+         retained_graph: &Option<Lock<RetainedDepGraph>>,
+         local: &mut LocalEncoderState,
+     ) {
+-        if let Some(used) = UsedBody::by_query(node.node.kind) {
+-            self.bodies.lock().push((used, node.node.key_fingerprint.into()));
+-        }
++        self.use_body(&node.node);
+         node.encode(&mut local.encoder, index);
+         self.flush_mem_encoder(&mut *local);
+         self.record(&node.node, index, node.edges.len(), node.edges, retained_graph, &mut *local);
+@@ -941,7 +966,9 @@ impl GraphEncoder {
+             .unstable_opts
+             .query_dep_graph
+             .then(|| Lock::new(RetainedDepGraph::new(prev_index_space_len)));
+-        let status = EncoderState::new(encoder, sess.opts.unstable_opts.incremental_info, previous);
++        let opts = &sess.opts.unstable_opts;
++        let status =
++            EncoderState::new(encoder, opts.incremental_info, previous, opts.incremental_forward);
+         GraphEncoder { status, retained_graph, profiler: sess.prof.clone() }
+     }
+ 
+@@ -982,7 +1009,11 @@ impl GraphEncoder {
+ 
+         let mut local = self.status.local.borrow_mut();
+ 
+-        let index = self.status.next_index(&mut *local);
++        let index = if self.status.keep_indices {
++            DepNodeIndex::from_u32(prev_index.as_u32())
++        } else {
++            self.status.next_index(&mut *local)
++        };
+         let color = if is_green { DesiredColor::Green { index } } else { DesiredColor::Red };
+ 
+         // Use `try_set_color` to avoid racing when `send_promoted` is called concurrently
+@@ -993,7 +1024,14 @@ impl GraphEncoder {
+             TrySetColorResult::AlreadyGreen { index } => return index,
+         }
+ 
+-        self.status.bump_index(&mut *local);
++        if !self.status.keep_indices {
++            self.status.bump_index(&mut *local);
++        } else if is_green && self.status.is_unchanged(prev_index, edges) {
++            self.status.use_body(&node.node);
++            return index;
++        } else {
++            local.node_count += 1;
++        }
+         self.status.encode_node(index, &node, &self.retained_graph, &mut *local);
+         index
+     }
+@@ -1011,6 +1049,17 @@ impl GraphEncoder {
+         colors: &DepNodeColorMap,
+         edges: &[DepNodeIndex],
+     ) -> Option<DepNodeIndex> {
++        if self.status.keep_indices {
++            let index = DepNodeIndex::from_u32(prev_index.as_u32());
++            return match colors.try_set_color(prev_index, DesiredColor::Green { index }) {
++                TrySetColorResult::Success => {
++                    self.status.use_body(self.status.previous.index_to_node(prev_index));
++                    Some(index)
++                }
++                TrySetColorResult::AlreadyRed => None,
++                TrySetColorResult::AlreadyGreen { index } => Some(index),
++            };
++        }
+         let _prof_timer = self.profiler.generic_activity("incr_comp_encode_dep_graph");
+ 
+         let mut local = self.status.local.borrow_mut();
+@@ -1035,6 +1084,12 @@ impl GraphEncoder {
+         }
+     }
+ 
++    pub(crate) fn leave_room(&self) {
++        if self.status.keep_indices {
++            self.status.leave_room();
++        }
++    }
++
+     pub(crate) fn bodies(&self) -> Vec<(UsedBody, Fingerprint)> {
+         self.status.bodies.lock().clone()
+     }
+diff --git a/compiler/rustc_session/src/options.rs b/compiler/rustc_session/src/options.rs
+index 460b3fe..8d25e26 100644
+--- a/compiler/rustc_session/src/options.rs
++++ b/compiler/rustc_session/src/options.rs
+@@ -2603,6 +2603,8 @@ options! {
+         "allows rust to search sysroot for a crate's dependencies (default: yes)"),
+     incremental_ignore_spans: bool = (false, parse_bool, [TRACKED],
+         "ignore spans during ICH computation -- used for testing (default: no)"),
++    incremental_forward: bool = (false, parse_bool, [UNTRACKED],
++        "find out after lowering what the changed inputs can reach, and keep all else in the dependency graph without a check (default: no)"),
+     incremental_info: bool = (false, parse_bool, [UNTRACKED],
+         "print high-level information about incremental reuse (or the lack thereof) \
+         (default: no)"),

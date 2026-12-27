@@ -1,0 +1,334 @@
+diff --git a/compiler/rustc_ast_lowering/src/lib.rs b/compiler/rustc_ast_lowering/src/lib.rs
+index d213b21..be1bae9 100644
+--- a/compiler/rustc_ast_lowering/src/lib.rs
++++ b/compiler/rustc_ast_lowering/src/lib.rs
+@@ -49,7 +49,7 @@ use rustc_attr_ir::find_attr;
+ use rustc_attr_ir::lang_items::LangItem;
+ use rustc_attr_ir::target::Target;
+ use rustc_attr_parsing::{AttributeParser, Recovery, ShouldEmit};
+-use rustc_data_structures::fx::FxIndexMap;
++use rustc_data_structures::fx::{FxHashMap, FxIndexMap};
+ use rustc_data_structures::sorted_map::SortedMap;
+ use rustc_data_structures::stable_hash::{StableHash, StableHasher};
+ use rustc_data_structures::steal::Steal;
+@@ -608,6 +608,35 @@ fn index_ast<'tcx>(
+     resolver.next_node_id = indexer.next_node_id;
+ 
+     let index = indexer.index;
++    use rustc_middle::hir::map::known_owners as known;
++    if known::file("items").is_some() {
++        let mut created = FxHashMap::default();
++        for node in index.iter() {
++            let id = match node {
++                AstOwner::Item(item) => item.id,
++                AstOwner::TraitItem(item) | AstOwner::ImplItem(item) => item.id,
++                AstOwner::ForeignItem(item) => item.id,
++                AstOwner::Crate(_) | AstOwner::NonOwner => continue,
++            };
++            let owner = &resolver.owners[&id];
++            if owner.extra_lifetime_params_map.is_empty() {
++                continue;
++            }
++            let mut state = resolver.disambiguators.get(&owner.def_id).map_or_else(
++                || PerParentDisambiguatorState::new(owner.def_id),
++                |state| state.borrow().clone(),
++            );
++            let binders = owner.extra_lifetime_params_map.items().map(|(binder, _)| binder.as_u32());
++            for binder in binders.into_sorted_stable_ord() {
++                for &(ident, node_id, _) in owner.extra_lifetime_params(NodeId::from_u32(binder)) {
++                    let name = Some(kw::UnderscoreLifetime);
++                    let def = tcx.at(ident.span).create_def(owner.def_id, name, DefKind::LifetimeParam, None, &mut state);
++                    created.insert(node_id, def.def_id());
++                }
++            }
++        }
++        known::LIFETIMES.set(created).unwrap();
++    }
+     let resolver = Arc::new(resolver);
+     return tcx.arena.alloc_index_slice_from_iter::<LocalDefId, _, _>(
+         index.into_iter().map(|owner| Steal::new((Arc::clone(&resolver), owner))),
+@@ -750,6 +779,8 @@ fn lower_to_hir(tcx: TyCtxt<'_>, def_id: LocalDefId) -> hir::MaybeOwner<'_> {
+         hir::MaybeOwner::Owner(lctx.curr_owner.into_owner_info(tcx, item))
+     }
+ 
++    use rustc_middle::hir::map::known_owners as known;
++    let began = std::time::Instant::now();
+     let item = match &node {
+         // The item existed in the AST.
+         AstOwner::Crate(c) => with_lctx(tcx, &*resolver, CRATE_NODE_ID, |lctx| {
+@@ -775,6 +806,12 @@ fn lower_to_hir(tcx: TyCtxt<'_>, def_id: LocalDefId) -> hir::MaybeOwner<'_> {
+         AstOwner::NonOwner => fallback_to_ancestor(),
+     };
+ 
++    if !matches!(node, AstOwner::NonOwner) {
++        known::LOWERED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++        let time = began.elapsed().as_nanos() as u64;
++        known::LOWERED_NS.fetch_add(time, std::sync::atomic::Ordering::Relaxed);
++    }
++
+     // Not `sess.time`: `-Ztime-passes` would print a line for each item.
+     if tcx.sess.opts.unstable_opts.fast_exit {
+         mem::forget(node);
+@@ -830,6 +867,13 @@ impl<'hir> LoweringContext<'_, 'hir> {
+             self.tcx.hir_def_key(self.local_def_id(node_id)),
+         );
+ 
++        use rustc_middle::hir::map::known_owners as known;
++        if let Some(&def_id) = known::LIFETIMES.get().and_then(|created| created.get(&node_id)) {
++            self.node_id_to_def_id.insert(node_id, def_id);
++            return def_id;
++        }
++        known::CREATES.lock().unwrap().push(parent.local_def_index.as_u32());
++
+         let def_id = self
+             .tcx
+             .at(span)
+diff --git a/compiler/rustc_interface/src/passes.rs b/compiler/rustc_interface/src/passes.rs
+index b79a447..fd7c0f8 100644
+--- a/compiler/rustc_interface/src/passes.rs
++++ b/compiler/rustc_interface/src/passes.rs
+@@ -1121,8 +1121,20 @@ impl<'a, 'tcx> Diagnostic<'a> for DiagCallback<'tcx> {
+ }
+ 
+ pub fn emit_delayed_lints(tcx: TyCtxt<'_>) {
++    use rustc_middle::hir::map::known_owners as known;
++    let known_lints = known::read("lints");
++    let mut with_lints = Vec::new();
+     for owner_id in tcx.hir_crate_items(()).owners() {
++        let index = owner_id.def_id.local_def_index.as_u32();
++        if let Some(known_lints) = &known_lints
++            && !known_lints.contains(&index)
++        {
++            continue;
++        }
+         if let Some(delayed_lints) = tcx.opt_ast_lowering_delayed_lints(owner_id) {
++            if !delayed_lints.borrow().is_empty() {
++                with_lints.push(index);
++            }
+             for lint in delayed_lints.steal() {
+                 tcx.emit_node_span_lint(
+                     lint.lint_id.lint,
+@@ -1133,6 +1145,9 @@ pub fn emit_delayed_lints(tcx: TyCtxt<'_>) {
+             }
+         }
+     }
++    if known_lints.is_none() {
++        known::write("lints", with_lints.into_iter());
++    }
+ }
+ 
+ /// Runs the required analyses up to and including the item interface checks,
+diff --git a/compiler/rustc_middle/src/dep_graph/graph.rs b/compiler/rustc_middle/src/dep_graph/graph.rs
+index 938fdc8..09138ab 100644
+--- a/compiler/rustc_middle/src/dep_graph/graph.rs
++++ b/compiler/rustc_middle/src/dep_graph/graph.rs
+@@ -364,6 +364,14 @@ impl DepGraph {
+ }
+ 
+ impl DepGraphData {
++    /// Marks nodes without dependencies green, although nothing has executed them.
++    pub(crate) fn keep_nodes(&self, nodes: &[u32]) {
++        for &node in nodes {
++            let index = SerializedDepNodeIndex::from_u32(node);
++            self.current.encoder.send_promoted(index, &self.colors, &[]);
++        }
++    }
++
+     /// The node of this session for a node of the last session that still holds.
+     pub(crate) fn green_index(&self, prev_index: SerializedDepNodeIndex) -> Option<DepNodeIndex> {
+         self.colors.current(prev_index)
+@@ -1102,7 +1110,29 @@ impl DepGraph {
+     }
+ 
+     pub(crate) fn finish_encoding(&self) -> FileEncodeResult {
+-        if let Some(data) = &self.data { data.current.encoder.finish(&data.current) } else { Ok(0) }
++        use crate::hir::map::known_owners as known;
++        if let Some(data) = &self.data {
++            if let Some(file) = known::file("green") {
++                if !file.exists() {
++                    let creates = std::mem::take(&mut *known::CREATES.lock().unwrap());
++                    let kept = data.colors.values.indices().filter(|&index| {
++                        data.previous.index_to_node(index).kind == DepKind::lower_to_hir
++                            && data.is_index_green(index)
++                    });
++                    known::write("green", kept.map(|index| index.as_u32()));
++                    let mut seen = FxHashSet::default();
++                    known::write("creates", creates.into_iter().filter(|&n| seen.insert(n)));
++                }
++            }
++            eprintln!(
++                "[lowering] {} owners lowered in {} ms (sum of all threads)",
++                known::LOWERED.load(Ordering::Relaxed),
++                known::LOWERED_NS.load(Ordering::Relaxed) / 1_000_000
++            );
++            data.current.encoder.finish(&data.current)
++        } else {
++            Ok(0)
++        }
+     }
+ 
+     pub fn next_virtual_depnode_index(&self) -> DepNodeIndex {
+diff --git a/compiler/rustc_middle/src/hir/map.rs b/compiler/rustc_middle/src/hir/map.rs
+index ea266e0..5f22156 100644
+--- a/compiler/rustc_middle/src/hir/map.rs
++++ b/compiler/rustc_middle/src/hir/map.rs
+@@ -1342,7 +1342,95 @@ pub(super) fn hir_module_items(tcx: TyCtxt<'_>, module_id: LocalModId) -> Module
+     }
+ }
+ 
++/// Emulation of the best case of H-921d2c40. With RBRR_ITEMS=DIR, a first run writes what later runs then know about
++/// the same edit: the items of the crate, the owners that did not change, and those that have to be lowered anyway.
++pub mod known_owners {
++    use std::path::PathBuf;
++    use std::sync::atomic::{AtomicU64, AtomicUsize};
++
++    use std::sync::{Mutex, OnceLock};
++
++    use rustc_ast::NodeId;
++    use rustc_data_structures::fx::FxHashMap;
++    use rustc_hir::def_id::LocalDefId;
++
++    pub static LOWERED: AtomicUsize = AtomicUsize::new(0);
++    pub static LOWERED_NS: AtomicU64 = AtomicU64::new(0);
++    pub static CREATES: Mutex<Vec<u32>> = Mutex::new(Vec::new());
++
++    /// Definitions of omitted lifetimes, created for all owners at once and in the order of the owners.
++    pub static LIFETIMES: OnceLock<FxHashMap<NodeId, LocalDefId>> = OnceLock::new();
++
++    pub fn file(name: &str) -> Option<PathBuf> {
++        std::env::var_os("RBRR_ITEMS").map(|dir| PathBuf::from(dir).join(name))
++    }
++    pub fn read(name: &str) -> Option<Vec<u32>> {
++        let text = std::fs::read_to_string(file(name)?).ok()?;
++        Some(text.split_whitespace().map(|n| n.parse().unwrap()).collect())
++    }
++    pub fn write(name: &str, list: impl Iterator<Item = u32>) {
++        if let Some(file) = file(name) {
++            std::fs::write(file, list.map(|n| n.to_string()).collect::<Vec<_>>().join(" ")).unwrap();
++        }
++    }
++}
++
+ pub(crate) fn hir_crate_items(tcx: TyCtxt<'_>, _: ()) -> ModuleItems {
++    let id = |n: u32| LocalDefId { local_def_index: rustc_span::def_id::DefIndex::from_u32(n) };
++    if let Some(items) = known_owners::read("items") {
++        tcx.ensure_done().resolve_type_relative_delegations(());
++        tcx.ensure_done().index_ast(());
++        let green = known_owners::read("green").unwrap();
++        tcx.dep_graph.data().unwrap().keep_nodes(&green);
++        for owner in known_owners::read("creates").unwrap() {
++            tcx.ensure_done().lower_to_hir(id(owner));
++        }
++        let mut lists: Vec<Vec<LocalDefId>> = Vec::new();
++        let mut rest = &items[..];
++        while let [len, tail @ ..] = rest {
++            let (list, tail) = tail.split_at(*len as usize);
++            lists.push(list.iter().map(|&n| id(n)).collect());
++            rest = tail;
++        }
++        let [submodules, items, trait_items, impl_items, foreign_items, body_owners, opaques, nested, eiis, decls]: [Vec<LocalDefId>; 10] =
++            lists.try_into().unwrap();
++        let owners = |list: Vec<LocalDefId>| list.into_iter().map(|def_id| OwnerId { def_id });
++        return ModuleItems {
++            add_root: true,
++            submodules: submodules.into_iter().map(LocalModId::new_unchecked).collect(),
++            free_items: owners(items).map(|owner_id| ItemId { owner_id }).collect(),
++            trait_items: owners(trait_items).map(|owner_id| TraitItemId { owner_id }).collect(),
++            impl_items: owners(impl_items).map(|owner_id| ImplItemId { owner_id }).collect(),
++            foreign_items: owners(foreign_items).map(|owner_id| ForeignItemId { owner_id }).collect(),
++            body_owners: body_owners.into(),
++            opaques: opaques.into(),
++            nested_bodies: nested.into(),
++            eiis: eiis.into(),
++            proc_macro_decls: decls.first().copied(),
++        };
++    }
++    let result = hir_crate_items_by_walk(tcx);
++    if known_owners::file("items").is_some() {
++        let n = |id: LocalDefId| id.local_def_index.as_u32();
++        let lists: [Vec<u32>; 10] = [
++            result.submodules.iter().map(|m| n(m.to_local_def_id())).collect(),
++            result.free_items.iter().map(|i| n(i.owner_id.def_id)).collect(),
++            result.trait_items.iter().map(|i| n(i.owner_id.def_id)).collect(),
++            result.impl_items.iter().map(|i| n(i.owner_id.def_id)).collect(),
++            result.foreign_items.iter().map(|i| n(i.owner_id.def_id)).collect(),
++            result.body_owners.iter().map(|&i| n(i)).collect(),
++            result.opaques.iter().map(|&i| n(i)).collect(),
++            result.nested_bodies.iter().map(|&i| n(i)).collect(),
++            result.eiis.iter().map(|&i| n(i)).collect(),
++            result.proc_macro_decls.iter().map(|&i| n(i)).collect(),
++        ];
++        let all = lists.iter().flat_map(|l| std::iter::once(l.len() as u32).chain(l.iter().copied()));
++        known_owners::write("items", all);
++    }
++    result
++}
++
++fn hir_crate_items_by_walk(tcx: TyCtxt<'_>) -> ModuleItems {
+     let mut collector = ItemCollector::new(tcx, true);
+ 
+     // A "crate collector" and "module collector" start at a
+diff --git a/compiler/rustc_middle/src/queries.rs b/compiler/rustc_middle/src/queries.rs
+index 1831c01..57777a2 100644
+--- a/compiler/rustc_middle/src/queries.rs
++++ b/compiler/rustc_middle/src/queries.rs
+@@ -1028,6 +1028,7 @@ rustc_queries! {
+     /// [^1]: Tuple struct/variant constructors, closures and free, associated and foreign functions.
+     query constness(key: DefId) -> hir::Constness {
+         desc { "checking if item is const: `{}`", tcx.def_path_str(key) }
++        cache_on_disk
+         separate_provide_extern
+         feedable
+     }
+@@ -1062,6 +1063,7 @@ rustc_queries! {
+     /// Returns `Some(coroutine_kind)` if the node pointed to by `def_id` is a coroutine.
+     query coroutine_kind(def_id: DefId) -> Option<hir::CoroutineKind> {
+         desc { "looking up coroutine kind of `{}`", tcx.def_path_str(def_id) }
++        cache_on_disk
+         separate_provide_extern
+         feedable
+     }
+diff --git a/compiler/rustc_lint/src/levels.rs b/compiler/rustc_lint/src/levels.rs
+index f847d4c..b16b932 100644
+--- a/compiler/rustc_lint/src/levels.rs
++++ b/compiler/rustc_lint/src/levels.rs
+@@ -114,6 +114,12 @@ impl LintLevelSets {
+ 
+ fn skippable_lints(tcx: TyCtxt<'_>, (): ()) -> UnordSet<LintId> {
+     let store = unerased_lint_store(&tcx.sess);
++    use rustc_middle::hir::map::known_owners as known;
++    if let Some(list) = known::read("skippable") {
++        let lints = store.get_lints();
++        let known: FxHashSet<LintId> = list.iter().map(|&i| LintId::of(lints[i as usize])).collect();
++        return known.into();
++    }
+     let root_map = tcx.shallow_lint_levels_on(hir::CRATE_OWNER_ID);
+ 
+     let mut skippable: FxHashSet<LintId> = store
+@@ -149,6 +155,11 @@ fn skippable_lints(tcx: TyCtxt<'_>, (): ()) -> UnordSet<LintId> {
+         }
+     }
+ 
++    let lints = store.get_lints().iter().enumerate();
++    known::write(
++        "skippable",
++        lints.filter(|(_, lint)| skippable.contains(&LintId::of(lint))).map(|(i, _)| i as u32),
++    );
+     skippable.into()
+ }
+ 
+diff --git a/compiler/rustc_hir_analysis/src/collect.rs b/compiler/rustc_hir_analysis/src/collect.rs
+index 1cd1fc3..05e1a3a 100644
+--- a/compiler/rustc_hir_analysis/src/collect.rs
++++ b/compiler/rustc_hir_analysis/src/collect.rs
+@@ -1694,6 +1694,10 @@ fn compute_sig_of_foreign_fn_decl<'tcx>(
+ }
+ 
+ fn coroutine_kind(tcx: TyCtxt<'_>, def_id: LocalDefId) -> Option<hir::CoroutineKind> {
++    // Without this, asking about a function needs the HIR of the whole function.
++    if tcx.def_kind(def_id) != DefKind::Closure {
++        return None;
++    }
+     match tcx.hir_node_by_def_id(def_id) {
+         Node::Expr(&hir::Expr {
+             kind:

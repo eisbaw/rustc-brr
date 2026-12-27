@@ -1,0 +1,41 @@
+ruff_linter after an edit in a function, laptop (x86-64, changing power profiles), optimized compiler without PGO, off and on in turns
+
+== version: items1.txt
+off [lowering] 33912 owners lowered in 933 ms (sum of all threads)
+on [lowering] 33912 owners lowered in 994 ms (sum of all threads)
+median off 8.166 on 8.216: -0.6% less; on was faster in 5 of 12 rounds
+cpu_atom/instructions/u: off 26.4 on 27.5 billion: -4.4% less
+cpu_core/instructions/u: off 42.4 on 42.5 billion: -0.3% less
+cpu_atom/cycles/u: off 24.0 on 24.0 billion: -0.2% less
+cpu_core/cycles/u: off 23.7 on 24.1 billion: -1.8% less
+outputs per setting: {'off': 1, 'on': 1} DIFFERENT
+== version: items3.txt
+off [lowering] 33912 owners lowered in 1114 ms (sum of all threads)
+on [lowering] 33912 owners lowered in 1002 ms (sum of all threads)
+median off 8.668 on 8.661: 0.1% less; on was faster in 7 of 14 rounds
+cpu_atom/instructions/u: off 30.8 on 29.9 billion: 2.9% less
+cpu_core/instructions/u: off 42.3 on 42.3 billion: 0.1% less
+cpu_atom/cycles/u: off 26.8 on 25.5 billion: 5.0% less
+cpu_core/cycles/u: off 25.1 on 25.1 billion: -0.1% less
+outputs per setting: {'off': 1, 'on': 1} DIFFERENT
+== version: items4.txt
+off [lowering] 33912 owners lowered in 1163 ms (sum of all threads)
+on [lowering] 33912 owners lowered in 974 ms (sum of all threads)
+median off 9.000 on 8.433: 6.3% less; on was faster in 10 of 14 rounds
+cpu_atom/instructions/u: off 29.2 on 28.3 billion: 2.8% less
+cpu_core/instructions/u: off 42.6 on 42.6 billion: -0.1% less
+cpu_atom/cycles/u: off 25.9 on 25.2 billion: 2.7% less
+cpu_core/cycles/u: off 24.9 on 24.7 billion: 0.9% less
+outputs per setting: {'off': 1, 'on': 1} DIFFERENT
+
+== who asks for lowered items in the last version (share of the samples inside lower_to_hir)
+ 98.1% effective_visibilities
+  0.7% -
+  0.5% resolve_bound_vars
+  0.5% anon_const_kind
+  0.1% hir_module_items
+  0.1% analysis_interfaces
+  0.1% hir_owner_parent_q
+  0.0% reachable_set
+  0.0% live_symbols_and_ignored_derived_traits
+ 97.9% hir_owner < effective_visibilities < analysis
