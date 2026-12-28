@@ -176,17 +176,24 @@ EDITS = [  # file, old, new; each on top of the ones before
 WARN = re.compile(r'^(\s+(Compiling|Finished|Fresh|Running|Blocking).*|)$')
 bad = compiled = left = count = 0
 EXTRA = os.environ.get('CARGO_ARGS', '').split()  # not for the builds from nothing
+def remove(folder):
+    """Bald still writes its cache when the build is over, so a folder may get new files while it is removed."""
+    while folder.exists(): shutil.rmtree(folder, ignore_errors=True)
+def right_linker(program):
+    """With -fuse-ld=mold in FLAGS, was it used? mold leaves its name in the program, Bald (under the name of mold) a folder beside it."""
+    assert 'fuse-ld=mold' not in os.environ.get('FLAGS', '') or b'mold ' in program.read_bytes() or any(program.parents[1].rglob('*.bald-cache.d')), f'{program} comes from another linker'
 def build(work, target, log=None, wrapper=True):
     env = {**ENV, 'RUSTC': RUSTC, 'RUSTC_BOOTSTRAP': '1', 'CARGO_TARGET_DIR': str(target), 'RUSTFLAGS': f'-Zinterface-hash --cap-lints=warn {os.environ.get("FLAGS", "")}', 'CARGO_TERM_COLOR': 'never'}
     if wrapper: env['RUSTC_WRAPPER'] = WRAPPER
     if log: env['BRR_LOG'] = str(log)
     r = subprocess.run([CARGO, 'build', '--offline', '-q', *(EXTRA if wrapper else [])], cwd=work, env=env, capture_output=True, text=True)
+    if not r.returncode: right_linker(target / 'debug/app')
     run = subprocess.run([str(target / 'debug/app')], cwd=work, env={**os.environ, 'RUST_BACKTRACE': '1'}, capture_output=True, text=True) if not r.returncode else None
     blocks = sorted(b for b in r.stderr.split('\n\n') if b.strip())
     if r.returncode and '-v' in sys.argv: print('failed:', r.stderr[-1500:])
     return r.returncode, blocks if not r.returncode else [], run and (run.returncode, run.stdout, run.stderr)
 for opt, debug, inc in ((0, 'full', 'true'), (0, 'line-tables-only', 'false'), (1, 'full', 'false'), (1, 'line-tables-only', 'true'), (2, 'line-tables-only', 'false')):
-    with tempfile.TemporaryDirectory(dir=os.environ.get('TESTDIR')) as d:
+    with tempfile.TemporaryDirectory(dir=os.environ.get('TESTDIR'), ignore_cleanup_errors=True) as d:
         d = pathlib.Path(d); w = d / 'w'; w.mkdir()
         for f, t in FILES.items():
             p = w / f; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(t.replace('OPT', str(opt)).replace('DEBUG', debug).replace('INC', inc) if f == 'Cargo.toml' else t)
@@ -195,7 +202,7 @@ for opt, debug, inc in ((0, 'full', 'true'), (0, 'line-tables-only', 'false'), (
         for n, (f, old, new) in enumerate(EDITS):
             if inc == 'true' and re.search('WIDE|WIDTH|H\\*/|\u4e2d', old): continue  # rustc itself has a stale column then: it compares them in bytes, but prints characters
             count += 1; p = w / f; t = p.read_text(); assert old in t, (n, old); p.write_text(t.replace(old, new, 1)); log = d / 'log'; log.unlink(missing_ok=True)
-            got = build(w, d / 't', log); clean = build(w, d / f'clean', wrapper=False); shutil.rmtree(d / 'clean')
+            got = build(w, d / 't', log); clean = build(w, d / f'clean', wrapper=False); remove(d / 'clean')
             lines = log.read_text().split('\n') if log.exists() else []
             same = [re.sub('-.*', '', l[5:]) for l in lines if l.startswith('same')]; did = [re.sub('-.*? because of (.*)', lambda m: '(' + re.sub('/.*/', '', m[1]) + ')', l[9:]) for l in lines if l.startswith('compiled')]
             compiled += len(did); left += len(same)

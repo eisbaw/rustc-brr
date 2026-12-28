@@ -119,6 +119,12 @@ for name in ['link: other code in a library', 'link: a static that runs code bef
 for name in ['files change their order', 'expansions change their order', 'generic body behind a failed build']:
     files, steps = HISTORIES[name]; HISTORIES[name + ', optimized'] = ({**files, 'Cargo.toml': '[profile.dev]\nopt-level = 1\n'}, steps)
 KINDS_OF_TESTS = ['--lib', '--bins', '--tests']  # not those in the documentation, which need rustdoc. With --keep-going, not only the first error comes
+def remove(folder):
+    """Bald still writes its cache when the build is over, so a folder may get new files while it is removed."""
+    while folder.exists(): shutil.rmtree(folder, ignore_errors=True)
+def right_linker(program):
+    """With -fuse-ld=mold in FLAGS, was it used? mold leaves its name in the program, Bald (under the name of mold) a folder beside it."""
+    assert 'fuse-ld=mold' not in os.environ.get('FLAGS', '') or b'mold ' in program.read_bytes() or any(program.parents[1].rglob('*.bald-cache.d')), f'{program} comes from another linker'
 def build(w, target, incremental, ours=True, tests=False):
     env = {**ENV, 'BRR_LOG': str(target.parent/'log'), 'RUSTC': RUSTC, 'RUSTC_BOOTSTRAP': '1', 'CARGO_TARGET_DIR': str(target), 'RUSTFLAGS': f'-Zinterface-hash {os.environ.get("FLAGS", "")}', 'CARGO_INCREMENTAL': incremental, 'CARGO_TERM_COLOR': 'never', **({'RUSTC_WRAPPER': WRAPPER} if ours else {})}
     r = subprocess.run([CARGO, 'build', *([*KINDS_OF_TESTS, '--keep-going'] if tests else []), '--offline', '-q', *(EXTRA if ours else [])], cwd=w, env=env, capture_output=True, text=True)
@@ -126,18 +132,18 @@ def build(w, target, incremental, ours=True, tests=False):
         r = subprocess.run([CARGO, 'test', '--no-fail-fast', *KINDS_OF_TESTS, '--offline', '-q', *(EXTRA if ours else []), '--', '--test-threads=1', '--nocapture'], cwd=w, env=env, capture_output=True, text=True)
         return (r.returncode, re.sub(r'finished in .*', '', r.stdout), sorted(re.sub(r'[0-9a-f]{16}|(?<= \()\d+(?=\) panicked)', '', r.stderr.replace(str(target), '')).split('\n\n')))
     if r.returncode: return ('failed', sorted(l for l in set(re.findall(r'^(?:error|thread|query).*', r.stderr, re.M)) if '(test "outer")' not in l))  # with -Zheadstart, and also without the wrapper, Cargo only sometimes starts it if the program cannot be linked
-    run = subprocess.run([str(target / 'debug/app')], cwd=w, capture_output=True, text=True); return (run.returncode, run.stdout, run.stderr, sorted(r.stderr.split('\n\n')))
+    right_linker(target / 'debug/app'); run = subprocess.run([str(target / 'debug/app')], cwd=w, capture_output=True, text=True); return (run.returncode, run.stdout, run.stderr, sorted(r.stderr.split('\n\n')))
 bad = count = left = compiled = linked_only = 0; times = int(os.environ.get('TIMES', 3))
 for incremental in '10':
     for name, (files, steps) in HISTORIES.items():
         if os.environ.get('ONLY', '') not in name: continue
         for time in range(times):  # some depend on which crate is first
-            with tempfile.TemporaryDirectory(dir=os.environ.get('TESTDIR')) as d:
+            with tempfile.TemporaryDirectory(dir=os.environ.get('TESTDIR'), ignore_cleanup_errors=True) as d:
                 d = pathlib.Path(d); w = d / 'w'
                 for f, t in {**files, 'Cargo.toml': '[workspace]\nmembers = ["a", "b", "app"]\nresolver = "3"\n' + files.get('Cargo.toml', '')}.items(): (w / f).parent.mkdir(parents=True, exist_ok=True); (w / f).write_text(t)
                 for n, step in enumerate([None, *steps]):
                     for f, old, new in step if isinstance(step, list) else [step] if step else []: p = w / f; t = p.read_text(); assert old in t, step; p.write_text(t.replace(old, new))
-                    tests = name.endswith(', tests'); got = build(w, d / 't', incremental, True, tests); clean = build(w, d / 'clean', incremental, False, tests); shutil.rmtree(d / 'clean'); count += 1
+                    tests = name.endswith(', tests'); got = build(w, d / 't', incremental, True, tests); clean = build(w, d / 'clean', incremental, False, tests); remove(d / 'clean'); count += 1
                     assert n or clean[0] != 'failed', (name, 'does not compile, so it tests nothing', clean)
                     if got != clean:
                         bad += 1; print(f'WRONG {name}, incremental={incremental}, round {time}, step {n}'); a, b = ([str(x) for x in r] for r in (got, clean))

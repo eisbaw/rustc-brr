@@ -21,7 +21,7 @@ VARIANTS = {  # what a "+..." after the name adds: flags of rustc, variables, or
   'noopt': '-Zcranelift-no-opt', 'mir0': '-Zmir-opt-level=0', 'noborrow': '-Zskip-dep-borrowck', 'nochecks': '-Zskip-dep-borrowck -Zskip-dep-checks', 'untrained': f'-Zcodegen-backend={pathlib.Path.home()}/topics/rustbench/untrained/librustc_codegen_cranelift.so',  # candidates/cranelift
   'o0': '-Copt-level=0',  # whatever the project says
   'quick': {'BENCH_CARGO': str(pathlib.Path.home()/'topics/cargo-tuned/target-pgo/aarch64-unknown-linux-gnu/release/cargo')},  # our Cargo with mimalloc, and built with profiles and link-time optimization
-  'early': ['-Zearly-start'],  # that Cargo starts rustc for changed crates before it has planned the build (candidates/early-start)
+  'early': ['-Zearly-start'],  # that Cargo starts rustc for changed crates before it has planned the build (-Zearly-start)
   'relink': {'RUSTC_WRAPPER': str(B/'cutoff-link')},  # the wrapper that only links a program again if nothing that it used has changed
   'nice': {'RUSTC_WRAPPER': str(B/'cutoff-nice')},  # a script: exec nice -n 5 .../cutoff-ours "$@"
   'mopt': {'CARGO_PROFILE_DEV_BUILD_OVERRIDE_OPT_LEVEL': '1'},
@@ -42,13 +42,27 @@ def home(name):
 # The candidate, as candidates/rustc-brr/build.sh has put it into the folder brr. It brings its own flags, so nothing is set here: RUSTC is only for bench.py, which reads
 # the files of the compiler before a build. Everything else in this file belongs to baselines, older series and experiments.
 BRR = {'rustc-brr': {}, 'rustc-brr+llvm': {'BRR_BACKEND': 'llvm'}, 'rustc-brr+noinc': {'CARGO_INCREMENTAL': '0'},
-    'rustc-brr+no-keys': {'RUSTFLAGS': '-Zgeneric-keys=no'}, 'rustc-brr+no-ahead': {'RUSTFLAGS': '-Zmacros-ahead=no'}, 'rustc-brr+no-files': {'RUSTFLAGS': '-Zincremental-result-files=1'}, 'rustc-brr+no-parsing': {'RUSTFLAGS': '-Zparallel-parsing=no'},
+    'rustc-brr+no-keys': {'RUSTFLAGS': '-Zgeneric-keys=no'}, 'rustc-brr+no-ahead': {'RUSTFLAGS': '-Zmacros-ahead=no'}, 'rustc-brr+no-files': {'RUSTFLAGS': '-Zincremental-result-files=1'}, 'rustc-brr+no-parsing': {'RUSTFLAGS': '-Zparallel-parsing=no'}, 'rustc-brr+no-chunks': {'RUSTFLAGS': '-Zmetadata-chunks=0'},
+    # In results of 2026-12-27 with "+next" in them (huge-*, links-*, next-*, cargo-early), "rustc-brr" is the version that was published that morning, and "+next" the one after it.
+    # huge pages only until the kernel has fewer than N free ones (thpstop.c in this folder): after an edit, and in each compilation
+    **{f'rustc-brr+until{n}': {'LD_PRELOAD': str(B/'thp/thpstop.so'), 'THP_MIN': str(n)} for n in (8, 24, 64, 256)},
+    **{f'rustc-brr+all-until{n}': {'LD_PRELOAD': str(B/'thp/thpstop.so'), 'THP_MIN': str(n), 'MALLOC_CONF': 'thp:always,metadata_thp:always'} for n in (8, 24, 64, 256)},
+    'rustc-brr+all-huge': {'MALLOC_CONF': 'thp:always,metadata_thp:always'},
     'rustc-brr+no-huge': {'MALLOC_CONF': ''},  # no huge pages after an edit
     'rustc-brr+turns': {'MOLD_JOBS': '1'}, 'rustc-brr+turns+no-huge': {'MOLD_JOBS': '1', 'MALLOC_CONF': ''},  # one linker at a time
     'rustc-brr+mold-no-huge': {'MIMALLOC_ALLOW_THP': '0'},  # the allocator of mold does not ask for huge pages
     'rustc-brr+mold-huge': {'MIMALLOC_ALLOW_THP': '1'},  # as before 2026-12-26
-    # The same with another Cargo: with link-time optimization and mimalloc (lto), also with profile data (quick), and one that starts rustc before it has planned (candidates/early-start)
-    **{'rustc-brr+' + n: {'BENCH_CARGO': str(B/f'brr-{n}/brr')} for n in ('lto', 'quick', 'early', 'prev')},
+    # The same with another Cargo: with link-time optimization and mimalloc (lto), also with profile data (quick), and one that starts rustc before it has planned (-Zearly-start)
+    **{'rustc-brr+' + n: {'BENCH_CARGO': str(B/f'brr-{n}/brr')} for n in ('lto', 'quick', 'early', 'prev', 'next')},
+    # The next version without one of its new parts. The shared walk over the functions and the new filling of units have no switch
+    **{'rustc-brr+next+' + n: {'BENCH_CARGO': str(B/'brr-next/brr'), 'RUSTFLAGS': f} for n, f in {'no-chunks': '-Zmetadata-chunks=0', 'no-visibilities': '-Zearly-visibilities=no', 'neither': '-Zmetadata-chunks=0 -Zearly-visibilities=no'}.items()},
+    'rustc-brr+next+turns': {'BENCH_CARGO': str(B/'brr-next/brr'), 'MOLD_JOBS': '1'},  # one linker at a time
+    # mold is replaced by keepld.c in this folder, which puts the last program in place again: how much could a faster linker gain at most?
+    'rustc-brr+next+bald': {'BENCH_CARGO': str(B/'brr-next/brr'), 'PATH': f'{B}/bald-bin:{OFFICIAL}:{B}/mold/bin:' + os.environ['PATH']},  # the linker Bald (github.com/kevinheavey/bald) under the name of mold
+    **{'rustc-brr+next+' + n: {'BENCH_CARGO': str(B/'brr-next/brr'), 'MALLOC_CONF': c} for n, c in {'no-huge': ''}.items()},  # instead of asking only if there are free ones
+    'rustc-brr+next+no-link': {'BENCH_CARGO': str(B/'brr-next/brr'), 'PATH': f'{B}/nolink:{OFFICIAL}:{B}/mold/bin:' + os.environ['PATH']},
+    # An experiment that is not in this repository. How much could an edit in a body gain at most? Metadata and the list of functions are taken from the last build without a look (keep), and code is generated next to the lints (beside). Only for the scenario "body": anything else gives wrong programs
+    **{'rustc-brr+emu' + n: {'BENCH_CARGO': str(B/'brr-emu/brr'), **{v: str(B/'keep') for v in vs}} for n, vs in {'': (), '+keep': ('RBRR_KEEP',), '+beside': ('RBRR_BESIDE',), '+keep+beside': ('RBRR_KEEP', 'RBRR_BESIDE')}.items()},
     # The inliner of rustc, as Cranelift has none: with its own limits, with low ones, and also without making more functions known to other crates
     'rustc-brr+inline': {'RUSTFLAGS': '-Zinline-mir=yes'}, 'rustc-brr+inline20': {'RUSTFLAGS': '-Zinline-mir=yes -Zinline-mir-threshold=20 -Zinline-mir-hint-threshold=20 -Zinline-mir-forwarder-threshold=20'}, 'rustc-brr+inline20-own': {'RUSTFLAGS': '-Zinline-mir=yes -Zinline-mir-threshold=20 -Zinline-mir-hint-threshold=20 -Zinline-mir-forwarder-threshold=20 -Zcross-crate-inline-threshold=never'},
     'rustc-brr+mold-no-huge+no-huge': {'MIMALLOC_ALLOW_THP': '0', 'MALLOC_CONF': ''}, 'rustc-brr+mold-no-huge+turns': {'MIMALLOC_ALLOW_THP': '0', 'MOLD_JOBS': '1'},
@@ -78,6 +92,7 @@ SETUPS = Setups(SETUPS)
 # and the same compiler with LLVM. As shipped, this backend cannot unwind: a panic ends the program, also inside catch_unwind.
 SETUPS['stock-nightly'] = ({'RUSTC': str(COMPILERS['base'])}, [])
 SETUPS['tuned-threads1'] = ({**SETUPS['tuned'][0], 'RUSTFLAGS': SETUPS['tuned'][0]['RUSTFLAGS'].replace(J, J[:-1] + '1')}, [])  # what do the 8 threads of "tuned" cost?
+SETUPS['tuned-bald'] = ({**SETUPS['tuned'][0], 'PATH': f'{B}/bald-bin:{OFFICIAL}:{B}/mold/bin:' + os.environ['PATH']}, [])
 SETUPS['tuned-turns'] = ({**SETUPS['tuned'][0], 'MOLD_JOBS': '1'}, [])
 SETUPS['tuned-mold-no-huge'] = ({**SETUPS['tuned'][0], 'MIMALLOC_ALLOW_THP': '0'}, [])
 SETUPS['stock-noinc'] = ({**SETUPS['stock'][0], **VARIANTS['noinc']}, [])  # as in CI, where nobody edits afterwards

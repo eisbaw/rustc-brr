@@ -33,6 +33,14 @@ with tempfile.TemporaryDirectory(dir=os.environ.get('TESTDIR')) as d:
         ld = dict(CARGO_TARGET_DIR='t8' + want, RUSTFLAGS=f'-Clinker={d}/cc', **given); told = []; run(what, fails='test' in what, **ld)
         for old, new in ('x + 2 ', 'x + 1 + 1 '), ('x + 1 + 1 ', 'x + 2 '): edit(old, new); (d/'told').write_text(''); run(what, fails='test' in what, **ld); told += (d/'told').read_text().split()
         ok = len(told) > 1 and set(told) == {want}; bad += not ok; print('ok   ' if ok else 'WRONG', 'huge pages for the linkers of', what, given or '', *told)
+    # When only a library has changed, the wrapper links. A linker that patches its last output needs the same command as from rustc, and the time that it gave the program.
+    (d/'cc').write_text(f'#!/bin/sh\nfor a; do [ "$p" != -o ] || o=$a; p=$a; done; cc "$@" || exit; echo "$(stat -c %y "$o") $o $*" >> {d}/told\n')
+    for what in 'build -p b --bins', 'test -p b --lib --no-run':
+        ld = dict(CARGO_TARGET_DIR='t9' + what[:4], RUSTFLAGS=f'-Clinker={d}/cc', BRR_LOG=str(d/'why')); (d/'told').write_text(''); run(what, **ld); links = (d/'told').read_text().splitlines()
+        for old, new in ('x + 2 ', 'x + 1 + 1 '), ('x + 1 + 1 ', 'x + 2 '):
+            edit(old, new); [(d/f).write_text('') for f in ('told', 'why')]; run(what, **ld); again = (d/'told').read_text().splitlines(); why = [l for l in (d/'why').read_text().splitlines() if l.startswith('compiled b')]
+            ok = len(again) == 1 and not why and again[0].split(' ', 3)[3] in [l.split(' ', 3)[3] for l in links] and subprocess.run(['stat', '-c', '%y', again[0].split()[3]], capture_output=True, text=True).stdout.strip() == ' '.join(again[0].split()[:3])
+            bad += not ok; print('ok   ' if ok else 'WRONG', 'the same command and time from the wrapper:', what, '' if ok else (why, again, links))
     run('build -v', '--jobs-frontend=2', without=['--jobs-frontend=8'], CARGO_TARGET_DIR='t7', RUSTFLAGS='--jobs-frontend=2')  # rustc takes it only once
     run('build -v', '-Zinterface-hash', CARGO_TARGET_DIR='t5', CARGO_ENCODED_RUSTFLAGS=''); run('build', 'RUSTFLAGS', fails=True, CARGO_ENCODED_RUSTFLAGS='-O'); run('clippy', 'cargo clippy', fails=True); run('build', fails=True, BRR_BACKEND='LLVM')
     new = d/'new'; new.mkdir(); shutil.copy(BRR, new); [(new/n).symlink_to(OUT/n) for n in ('rustc', 'cargo')]  # the same compiler, built from other patches

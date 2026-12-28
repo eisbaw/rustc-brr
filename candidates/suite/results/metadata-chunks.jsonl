@@ -1,0 +1,25 @@
+{"what": "size of libruff_linter.rmeta, full build without state", "chunks": 0, "bytes": 23387258}
+{"what": "size of libruff_linter.rmeta, full build without state", "chunks": 2, "bytes": 24142495}
+{"what": "size of libruff_linter.rmeta, full build without state", "chunks": 4, "bytes": 24376586}
+{"what": "size of libruff_linter.rmeta, full build without state", "chunks": 8, "bytes": 24723277}
+{"what": "rustc for ruff_linter after an edit in a function, laptop", "round": 0, "seconds": {"0": 10.04, "4": 9.57, "8": 10.51, "16": 10.05}}
+{"what": "rustc for ruff_linter after an edit in a function, laptop", "round": 1, "seconds": {"0": 8.24, "4": 10.13, "8": 9.59, "16": 8.84}}
+{"what": "rustc for ruff_linter after an edit in a function, laptop", "round": 2, "seconds": {"0": 10.04, "4": 10.09, "8": 9.62, "16": 10.46}}
+{"what": "rustc for ruff_linter after an edit in a function, laptop", "round": 3, "seconds": {"0": 9.96, "4": 10.36, "8": 10.63, "16": 9.61}}
+{"what": "rustc for ruff_linter after an edit in a function, laptop", "round": 4, "seconds": {"0": 10.82, "4": 9.65, "8": 8.85, "16": 8.41}}
+{"what": "rustc for ruff_linter after an edit in a function, laptop", "round": 5, "seconds": {"0": 9.26, "4": 8.61, "8": 8.52, "16": 9.28}}
+{"what": "rustc for ruff_linter after an edit in a function, laptop", "round": 6, "seconds": {"0": 9.66, "4": 9.56, "8": 9.25, "16": 9.24}}
+{"what": "rustc for ruff_linter after an edit in a function, laptop", "round": 7, "seconds": {"0": 9.62, "4": 9.3, "8": 8.65, "16": 9.69}}
+{"what": "median seconds after an edit, laptop", "phase": "metadata-def-ids", "chunks": 4, "without_chunks": 1.05, "seconds": 0.817}
+{"what": "median seconds after an edit, laptop", "phase": "generate_crate_metadata", "chunks": 4, "without_chunks": 1.863, "seconds": 1.733}
+{"what": "median seconds after an edit, laptop", "phase": "metadata-mir", "chunks": 4, "without_chunks": 0.258, "seconds": 0.192}
+{"what": "median seconds after an edit, laptop", "phase": "metadata-def-ids", "chunks": 8, "without_chunks": 1.05, "seconds": 0.596}
+{"what": "median seconds after an edit, laptop", "phase": "generate_crate_metadata", "chunks": 8, "without_chunks": 1.863, "seconds": 1.595}
+{"what": "median seconds after an edit, laptop", "phase": "metadata-def-ids", "chunks": 16, "without_chunks": 1.05, "seconds": 0.609}
+{"what": "median seconds after an edit, laptop", "phase": "generate_crate_metadata", "chunks": 16, "without_chunks": 1.863, "seconds": 1.606}
+{"what": "median seconds after an edit, laptop", "phase": "metadata-mir", "chunks": 16, "without_chunks": 0.258, "seconds": 0.196}
+{"what": "seconds in a full build without state, laptop", "phase": "generate_crate_metadata", "chunks": 0, "seconds": [3.741, 3.787, 4.066, 4.106, 4.226]}
+{"what": "seconds in a full build without state, laptop", "phase": "generate_crate_metadata", "chunks": 2, "seconds": [3.757, 3.893, 3.948, 3.989, 4.674]}
+{"what": "seconds in a full build without state, laptop", "phase": "generate_crate_metadata", "chunks": 4, "seconds": [3.933, 4.115, 4.213, 4.328, 4.546]}
+{"what": "seconds in a full build without state, laptop", "phase": "generate_crate_metadata", "chunks": 8, "seconds": [3.753, 4.014, 4.029, 4.205, 4.273]}
+{"what": "seconds in a full build without state, laptop", "phase": "generate_crate_metadata", "chunks": 16, "seconds": [3.848, 3.982, 3.996, 4.094, 5.643]}

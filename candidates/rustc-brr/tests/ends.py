@@ -19,6 +19,8 @@ CASES = {
   'collection, lib': ('lib', MODS + 'struct S<const N: usize>; impl<const N: usize> S<N> { const A: () = assert!(N > 3, "too small"); fn f() { Self::A } } pub fn a() { let x = 1; S::<1>::f(); }'),
   'same symbol': ('lib', MODS + '#[unsafe(no_mangle)] pub fn twice() {} pub mod z { #[unsafe(no_mangle)] pub fn twice() {} } pub fn a() { let x = 1; }'),
   'recursion': ('bin', MODS + 'struct W<T>(T); fn r<T>(t: T, n: u32) { if n > 0 { r(W(t), n - 1) } } fn main() { let x = 1; r(1u8, 2); }'),
+  'branching recursion': ('bin', MODS + 'use std::fmt::Debug; #[derive(Clone, Debug)] pub struct W<T>(T); #[derive(Clone, Debug)] pub struct V<T>(T); fn r<T: Clone + Debug>(t: &T, n: u32) { if n > 0 { r(&W(t.clone()), n - 1); r(&V(t.clone()), n - 1) } } fn main() { let x = 1; r(&1u8, 2); }'),
+  'recursion of destructors': ('bin', MODS + 'struct D<T>(T); impl<T> Drop for D<T> { fn drop(&mut self) { if size_of::<T>() > 1 { f::<(u8, T)>(9); } } } fn f<T>(n: usize) { let v: Vec<D<T>> = Vec::with_capacity(n); drop(v) } fn main() { let x = 1; f::<u16>(1); }'),
   'dead code and collection': ('bin', MODS + 'fn unused() {} struct S<const N: usize>; impl<const N: usize> S<N> { const A: () = assert!(N > 3, "too small"); fn f() { Self::A } } fn main() { S::<1>::f(); }'),
   'crash in collection': ('bin', MODS + 'fn unused() {} struct S<const N: usize>; impl<const N: usize> S<N> { const A: () = assert!(N > 3, "too small"); fn f() { Self::A } } fn main() { S::<1>::f(); }', '-Ztreat-err-as-bug=1'),
   'item in an attribute': ('bin', '#[doc = { struct S; "x" }] fn f() {} fn main() {}'),
@@ -30,7 +32,8 @@ CASES = {
   'privacy': ('lib', MODS + 'mod p { pub struct P { f: u8 } } pub fn a(p: p::P) -> u8 { p.f }'),
   'no such library': ('bin', MODS + '#[link(name = "surely_not_there")] unsafe extern "C" { fn missing(); } fn main() { let x = 1; unsafe { missing() } }'),
 }
-AFTER_METADATA = ['collection', 'collection, lib', 'same symbol', 'recursion', 'dead code and collection', 'crash in collection', 'no such library']  # these errors come after the metadata is written, or beside that
+ENDLESS = ['branching recursion', 'recursion of destructors']  # of several endless chains of functions, any may be the first to reach the limit
+AFTER_METADATA = ['collection', 'collection, lib', 'same symbol', 'recursion', *ENDLESS, 'dead code and collection', 'crash in collection', 'no such library']  # these errors come after the metadata is written, or beside that
 CROWDED = ['dead code and collection', 'crash in collection', 'lint and collection']
 def run(d, kind, text, extra, out='out', before=[]):
     (d/'c.rs').write_text(text); o = d/out; o.mkdir(exist_ok=True)
@@ -50,7 +53,7 @@ for name, crowded in [(c, False) for c in CASES] + [(c, True) for c in CROWDED]:
     # Known differences: our own files, of which early metadata must not stay when a crate fails; a failing crate shows more errors, or has metadata or not if the error comes that late.
     def known(k):
         files = {f for f in set(k[2]) ^ set(expected[2]) if not f.endswith(('.items', '.used', '.symbols') + (('.early-rmeta',) if k[0] == 0 else ()))}; more = lambda x: {l for l in x if not l.startswith('error: aborting')}
-        return k[0] == expected[0] and (k[1] == expected[1] or k[0] != 0 and more(k[1]) >= more(expected[1])) and (not files or k[0] != 0 and files == {'libc.rmeta'} and name.removesuffix(', one core') in AFTER_METADATA)
+        return k[0] == expected[0] and (k[1] == expected[1] or k[0] != 0 and more(k[1]) >= more(expected[1]) or name in ENDLESS and {'reached the recursion limit while instantiating' in l for l in more(k[1]) if ': error' in l} == {True}) and (not files or k[0] != 0 and files == {'libc.rmeta'} and name.removesuffix(', one core') in AFTER_METADATA)
     wrong = [(k, c) for k, c in different if not known(k)]; bad += sum(c for _, c in wrong)
     print(f'{name}: exit {expected[0]}, {len(expected[1])} lines, {sum(c for _, c in wrong)} wrong, {sum(c for k, c in different if known(k))} known differences of {times} runs', flush=True)
     for k, c in wrong[:3]: print(f'   {c}x: exit {k[0]}; only with flags {sorted(set(k[1]) - set(expected[1]))}; only without {sorted(set(expected[1]) - set(k[1]))}; files {sorted(set(k[2]) ^ set(expected[2]))}')

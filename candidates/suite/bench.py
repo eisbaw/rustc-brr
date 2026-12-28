@@ -14,6 +14,7 @@ Scenarios: clean   cargo build with nothing built
            save    cargo check after the change of "body", as an editor does when a file is saved
            tests   cargo test --no-run --workspace after the change of "body": all test programs that contain the library
            branch  cargo build after "body" and a new time for every source file: all crates of the project are compiled again at once, as after changing to a branch that touches them all
+           touched the same without the edit: as after changing to another branch and back without a build in between
 Every edit is new, puts a text into the program, and the harness looks for that text in the result. Times are wall-clock.
 Everything is in the directory RUSTBENCH (~/topics/rustbench): src/ has the projects, cargo-home/ their dependencies, 1.100.0/ the official toolchain, mold/
 the linker (the program itself: the package mold of nixpkgs is a shell script around it, which takes 20 ms per link), hist/ clones with history for replay.py. setups.py next to this file has the other compilers. tmp/clock is clock.c: cc -O2 clock.c (64-bit Arm).
@@ -69,7 +70,7 @@ class Tree:
         e, s.args = SETUPS[setup]; s.env = {**{k: v for k, v in os.environ.items() if not k.startswith(('CARGO', 'RUST', 'BRR_', 'MALLOC_CONF', 'LD_'))}, 'CARGO_HOME': str(B/'cargo-home'), 'PATH': f'{OFFICIAL}:{B/"mold/bin"}:' + os.environ['PATH'], **{k: v.format(target=s.target) for k, v in e.items()}}
     def cargo(s, what, target):
         if 'BENCH_FORGET' in s.env: pathlib.Path(s.env['CARGO_HOME'], '.unit-times').unlink(missing_ok=True)
-        a = s.env.get('BENCH_CARGO', 'cargo'); e = {**s.env, 'CARGO_TARGET_DIR': str(target)}; c = cpu(); p = stalled(); t = time.time(); r = subprocess.Popen([a, what, '--offline', '-q', *(['--no-run', '--workspace'] if what == 'test' else ['-p', s.package, '--bin', s.program]), *s.args], cwd=s.dir, env=e, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors='replace', process_group=0); err = r.communicate()[1]; w = time.time() - t; s.window = t, t + w; s.stalls = [round(y - x, 2) for x, y in zip(p, stalled())]
+        a = s.env.get('BENCH_CARGO', 'cargo'); e = {**s.env, 'CARGO_TARGET_DIR': str(target)}; s.blocks = blocks(); c = cpu(); p = stalled(); t = time.time(); r = subprocess.Popen([a, what, '--offline', '-q', *(['--no-run', '--workspace'] if what == 'test' else ['-p', s.package, '--bin', s.program]), *s.args], cwd=s.dir, env=e, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors='replace', process_group=0); err = r.communicate()[1]; w = time.time() - t; s.window = t, t + w; s.stalls = [round(y - x, 2) for x, y in zip(p, stalled())]
         try:
             while True: os.waitpid(-r.pid, 0)  # without this, the time of the linker is missing, as in all results before 2026-12-26 06:00
         except ChildProcessError: s.cpu = cpu() - c
@@ -95,7 +96,7 @@ class Tree:
             if (s.dir/f).read_bytes() != (SRC/s.p/f).read_bytes(): (s.dir/f).write_bytes((SRC/s.p/f).read_bytes())  # the same text with a new time would count as a change
     def proven(s, mark=None):
         x = s.target/'debug'/s.program; r = subprocess.run([x, '--version'], capture_output=True, text=True, timeout=60); assert r.returncode == 0 and r.stdout, (s.p, s.setup, r)
-        if mark: assert mark.encode() in x.read_bytes(), f'{s.p}, {s.setup}: the edit {mark} is not in the program'
+        if mark and not s.setup.endswith('+no-link'): assert mark.encode() in x.read_bytes(), f'{s.p}, {s.setup}: the edit {mark} is not in the program'
     def do(s, scenario):
         assert scenario == 'clean' or 'BENCH_STATE' not in s.env, 'BENCH_STATE is only for "clean"'
         if scenario in ('clean', 'check'):
@@ -120,8 +121,12 @@ class Tree:
         if s.state is None or scenario != 'top' and s.state in {'lines': ('iface',)}.get(scenario, ('iface', 'lines')): s.edit(s.lib, False); s.cargo('build', s.target); os.sync()
         if scenario != 'top': s.state = scenario
         warm(*s.inputs(), s.target)  # whoever edits has just built
-        if scenario == 'branch': [os.utime(f) for f in s.dir.rglob('*.rs')]
+        if scenario in ('branch', 'touched'): [os.utime(f) for f in s.dir.rglob('*.rs')]
+        if scenario == 'touched': w = s.cargo('build', s.target); s.proven(); return w
         mark = s.edit(s.top if scenario == 'top' else s.lib, scenario == 'iface', scenario == 'lines'); w = s.cargo('build', s.target); s.proven(mark); return w
+def blocks():
+    """Free blocks of 2 MB. With none of them, a compiler that asks for huge pages is slower, not faster (H-feb392c8)."""
+    return sum(int(n) << (i - 9) for l in open('/proc/buddyinfo') for i, n in enumerate(l.split()[4:]) if i >= 9)
 def turns(setups, i, seed):
     """The order of SETUPS in round I. N rounds of N setups make a block, a Latin square (of Williams): each setup takes each place once, and if N is even, also comes once after each other one, whose files may still be on their way to the disk. Which setup is which in the square is random."""
     n = len(setups); block, k = divmod(i, n); o = random.Random(f'{seed} {block}').sample(setups, n); return [o[((j + 1) // 2 * (1 if j % 2 else -1) + k) % n] for j in range(n)]
@@ -133,22 +138,24 @@ class Gpu:
         s.seen = collections.deque(maxlen=20000); s.p = subprocess.Popen(['nvidia-smi', '--query-gpu=utilization.gpu', '--format=csv,noheader,nounits', '-lms', '250'], stdout=subprocess.PIPE, text=True)
         threading.Thread(target=lambda: [s.seen.append((time.time(), float(l))) for l in s.p.stdout], daemon=True).start()
     def latency(s): return int(subprocess.run([B/'tmp/clock', '0', '15', '96'], capture_output=True, text=True).stdout.split()[-2])
-    def mean(s, a, b): x = [u for t, u in list(s.seen) if a <= t <= b]; return statistics.mean(x) if x else None
+    def mean(s, a, b):
+        """The mean of the readings from A to the first one after B. A reading describes the time before it, so a run that is shorter than the time between two readings has one, too."""
+        while not s.seen or s.seen[-1][0] < b: assert s.p.poll() is None, 'nvidia-smi has ended'; time.sleep(.01)
+        x = list(s.seen); end = next(t for t, _ in x if t >= b); return statistics.mean(u for t, u in x if a <= t <= end)
     @staticmethod
     def state(load, slow): return 'idle' if load < Gpu.IDLE and slow <= Gpu.SLOW else 'busy' if load >= Gpu.BUSY else 'between'
     def wait(s, want=None, most=90, span=4):
         """Waits until the machine is in the state WANT, or in any clear state; returns the state."""
         end = time.time() + most
         while True:
-            assert s.p.poll() is None, 'nvidia-smi has ended'
-            m = s.mean(time.time() - span, time.time()); now = 'between' if m is None else s.state(m, s.latency())
+            now = s.state(s.mean(time.time() - span, time.time()), s.latency())
             if now == want or (want is None and now != 'between') or time.time() > end: return now
             time.sleep(.25)
     def measured(s, tree, scenario, want, times=6, most=90):
         """Runs until the machine was in the state WANT the whole time, and writes the output of earlier runs to the disk before, not during a run; returns the seconds, the state, the load, the latency after it, and how many runs before did not count."""
         for i in range(times):
             assert (free := shutil.disk_usage(B).free / 1e9) > ROOM, f'only {free:.0f} GB are free'
-            os.sync(); s.wait(want, most); w = tree.do(scenario); load = s.mean(*tree.window); load = 50 if load is None else load; slow = s.latency()
+            os.sync(); s.wait(want, most); w = tree.do(scenario); load = s.mean(*tree.window); slow = s.latency()
             if s.state(load, slow) == want: break
         return w, s.state(load, slow), round(load, 1), slow, i
 def show(files):
@@ -181,7 +188,7 @@ if __name__ == '__main__':
                 want = gpu.wait('idle', most) if o.idle else gpu.wait(most=5400)  # all setups are compared in the same state
                 for s in turns(S, i, f'{out.name} {p} {c}'):
                     w, state, load, slow, again = gpu.measured(trees[p, s], c, want, 1 if c == 'first' else 6, most)  # the first edit after a clean build also saves state for later ones, so it cannot be repeated
-                    open(out, 'a').write(json.dumps({'project': p, 'scenario': c, 'setup': s, 'round': i, 'seconds': round(w, 4), 'cpu': round(trees[p, s].cpu, 2), 'stalls': trees[p, s].stalls, 'load': os.getloadavg()[0], 'state': state if state == want else 'between', 'gpu': load, 'latency': slow, 'repeated': again, 'at': time.strftime('%F %T')}) + '\n'); print(f'{p} {c} {s}: {w:.2f} s, GPU {state} ({load} %, {slow} ns)' + (f', {again} runs before' if again else ''), flush=True); trees[p, s].leave()
+                    open(out, 'a').write(json.dumps({'project': p, 'scenario': c, 'setup': s, 'round': i, 'seconds': round(w, 4), 'cpu': round(trees[p, s].cpu, 2), 'stalls': trees[p, s].stalls, 'load': os.getloadavg()[0], 'state': state if state == want else 'between', 'gpu': load, 'latency': slow, 'blocks': trees[p, s].blocks, 'repeated': again, 'at': time.strftime('%F %T')}) + '\n'); print(f'{p} {c} {s}: {w:.2f} s, GPU {state} ({load} %, {slow} ns)' + (f', {again} runs before' if again else ''), flush=True); trees[p, s].leave()
     for t in trees.values(): t.restore()
     gpu.p.kill()
     show([out])
