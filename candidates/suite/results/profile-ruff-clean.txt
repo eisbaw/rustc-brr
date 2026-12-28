@@ -1,0 +1,347 @@
+161952 samples; rustc 79.4%, cc1 14.7%, as 1.5%, ld.mold 0.9%, wrapper 0.8%, gcc 0.7%, cargo 0.5%, ld 0.4%
+
+PHASE (share of rustc)
+ 16.9% typeck bodies            trait solver 32%, rustc: rest 26%, interning 18%, query cache lookup 8%, allocator 5%
+ 11.5% MIR passes               rustc: rest 52%, trait solver 17%, query cache lookup 10%, allocator 8%, interning 5%
+ 10.6% borrowck                 trait solver 34%, rustc: rest 26%, interning 17%, allocator 7%, other hash tables 6%
+ 10.5% collect functions        rustc: rest 27%, query cache lookup 22%, trait solver 17%, interning 11%, other hash tables 5%
+ 10.4% Cranelift                Cranelift 75%, allocator 12%, copy/zero/compare memory 5%, other hash tables 4%, other: librustc_codegen_craneli 1%
+  6.4% to Cranelift IR          Cranelift 23%, rustc: rest 18%, query cache lookup 16%, source positions 9%, other: librustc_codegen_craneli 6%
+  4.6% regalloc                 register allocation 87%, other hash tables 6%, allocator 4%, copy/zero/compare memory 3%, trait solver 0%
+  4.3% types of items           rustc: rest 35%, trait solver 20%, query cache lookup 18%, interning 9%, other hash tables 6%
+  3.9% MIR build                rustc: rest 43%, trait solver 16%, query cache lookup 11%, allocator 7%, interning 6%
+  2.7% write metadata           metadata encode/decode 33%, rustc: rest 29%, source positions 11%, query cache lookup 7%, other hash tables 6%
+  2.5% expand macros            rustc: rest 25%, other: libruff_macros-f27598cc8 17%, other: libserde_derive-0e1cb9b4 17%, allocator 9%, copy/zero/compare memory 5%
+  2.2% wf check                 trait solver 35%, rustc: rest 21%, interning 15%, query cache lookup 10%, allocator 6%
+  1.8% resolve names            rustc: rest 46%, trait solver 13%, other hash tables 9%, source positions 7%, interning 6%
+  1.7% start/end                rustc: rest 47%, query cache lookup 20%, trait solver 12%, other hash tables 4%, allocator 4%
+  1.4% parse                    rustc: rest 73%, allocator 10%, interning 6%, source positions 5%, drop 2%
+  1.3% lower to HIR             rustc: rest 49%, stable hash 24%, source positions 10%, trait solver 5%, allocator 5%
+  1.2% lints                    rustc: rest 53%, trait solver 19%, query cache lookup 6%, interning 5%, allocator 4%
+  1.2% object files             other: librustc_codegen_craneli 30%, other hash tables 20%, copy/zero/compare memory 15%, allocator 13%, Cranelift 12%
+  0.9% crate loading            metadata encode/decode 75%, trait solver 8%, rustc: rest 5%, allocator 2%, interning 2%
+  0.8% match check              rustc: rest 60%, query cache lookup 11%, allocator 10%, trait solver 9%, drop 3%
+  0.8% trait impls/coherence    query cache lookup 32%, rustc: rest 22%, metadata encode/decode 10%, interning 9%, trait solver 7%
+  0.8% privacy/reachable        rustc: rest 66%, trait solver 14%, query cache lookup 10%, other hash tables 4%, allocator 4%
+  0.6% loader                   loader 95%, other: [unknown] 3%, allocator 1%, other: libc.so.6 0%, other: libstdc++.so.6.0.34 0%
+  0.3% codegen driver           rustc: rest 58%, query cache lookup 20%, allocator 5%, copy/zero/compare memory 5%, other: [unknown] 4%
+  0.3% incremental state        rustc: rest 46%, metadata encode/decode 25%, source positions 12%, other hash tables 8%, query cache lookup 5%
+  0.2% other                    other: [unknown] 46%, trait solver 11%, rustc: rest 10%, allocator 8%, interning 7%
+  0.1% unknown stack            other: [unknown] 98%, other: libc.so.6 1%, other: libgcc_s.so.1 1%
+
+KIND at the top of the stack
+ 27.7% rustc: rest
+ 16.5% trait solver
+  9.4% Cranelift
+  8.9% query cache lookup
+  8.3% interning
+  6.4% allocator
+  4.8% other hash tables
+  4.0% register allocation
+  3.0% metadata encode/decode
+  2.9% copy/zero/compare memory
+  2.0% source positions
+  1.5% stable hash
+  0.9% other: librustc_codegen_craneli
+  0.7% drop
+  0.7% other: [unknown]
+  0.7% loader
+  0.4% other: libruff_macros-f27598cc8
+  0.4% other: libc.so.6
+  0.4% other: libserde_derive-0e1cb9b4
+  0.1% other: libis_macro-ceb2c795d1d3
+  0.1% other: libpeg_macros-81c7175745
+  0.0% other: [vdso]
+  0.0% other: libget_size_derive2-69f4
+  0.0% other: liblibcst_derive-fd7bb30
+  0.0% other: libstrum_macros-f76b2e13
+  0.0% other: libclap_derive-10f2cd7c2
+
+SELF
+ 2.22% __memmove_avx_unaligned_erms
+ 2.19% <rustc_middle::ty::context::TyCtxt>::mk_args
+ 1.86% <rustc_data_structures::sharded::Sharded<hashbrown::table::HashTable<(rustc_span::def_id::DefId, (rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_middle::dep_graph
+ 1.82% [unknown]
+ 1.80% <rustc_middle::ty::context::CtxtInterners>::intern_ty
+ 1.33% <rustc_middle::ty::context::CtxtInterners>::intern_predicate
+ 1.27% free
+ 1.13% rustc_middle::dep_graph::read_deps::<<rustc_middle::dep_graph::graph::DepGraph>::read_index::{closure#0}>::{closure#0}
+ 1.08% <regalloc2::ion::data_structures::Env<cranelift_codegen::machinst::vcode::VCode<cranelift_codegen::isa::x64::lower::isle::generated_code::MInst>>>::init
+ 1.07% malloc
+ 0.81% <rustc_type_ir::ty_kind::TyKind<rustc_middle::ty::context::TyCtxt> as core::cmp::PartialEq>::eq
+ 0.78% do_rallocx
+ 0.75% <rustc_data_structures::sharded::Sharded<hashbrown::table::HashTable<(rustc_span::def_id::DefId, (rustc_middle::query::erase::ErasedData<[u8; 24]>, rustc_middle::dep_grap
+ 0.65% <rustc_span::source_map::SourceMap>::lookup_source_file
+ 0.64% <rustc_data_structures::sharded::Sharded<hashbrown::table::HashTable<(rustc_middle::ty::PseudoCanonicalInput<rustc_middle::ty::Ty>, (rustc_middle::query::erase::ErasedDat
+ 0.63% <rustc_data_structures::sharded::Sharded<hashbrown::table::HashTable<(rustc_span::def_id::DefId, (rustc_middle::query::erase::ErasedData<[u8; 3]>, rustc_middle::dep_graph
+ 0.63% <regalloc2::ion::data_structures::Env<cranelift_codegen::machinst::vcode::VCode<cranelift_codegen::isa::x64::lower::isle::generated_code::MInst>>>::run
+ 0.50% <rustc_middle::ty::context::TyCtxt>::mk_type_list
+ 0.49% <rustc_type_ir::predicate_kind::PredicateKind<rustc_middle::ty::context::TyCtxt> as core::cmp::PartialEq>::eq
+ 0.48% <rustc_middle::ty::context::TyCtxt as rustc_type_ir::interner::Interner>::mk_canonical_input
+ 0.47% __memset_avx2_unaligned_erms
+ 0.35% <rustc_data_structures::sharded::Sharded<hashbrown::table::HashTable<(rustc_span::def_id::DefId, (rustc_middle::query::erase::ErasedData<[u8; 1]>, rustc_middle::dep_graph
+ 0.35% _dl_lookup_symbol_x
+ 0.34% <cranelift_codegen::egraph::elaborate::Elaborator>::elaborate
+ 0.34% <rustc_data_structures::intern_table::InternTable<rustc_span::symbol::InternedStr>>::intern_ref::<[u8], <rustc_span::symbol::Interner>::intern_inner::{closure#0}>
+ 0.32% rustc_codegen_cranelift::base::codegen_fn_body
+ 0.30% je_arena_ralloc
+ 0.29% <cranelift_codegen::machinst::vcode::VCode<cranelift_codegen::isa::x64::lower::isle::generated_code::MInst>>::emit
+ 0.29% <rustc_metadata::creader::CStore as rustc_crate_store::cstore::CrateStore>::def_key
+ 0.28% <rustc_type_ir::search_graph::global_cache::GlobalCache<rustc_middle::ty::context::TyCtxt>>::get::<<rustc_type_ir::search_graph::SearchGraph<rustc_next_trait_solver::solv
+ 0.28% __rustc::__rust_no_alloc_shim_is_unstable_v2
+ 0.27% <rustc_middle::ty::context::TyCtxt>::mk_canonical_var_kinds
+ 0.27% <cranelift_codegen::machinst::lower::Lower<cranelift_codegen::isa::x64::lower::isle::generated_code::MInst>>::lower::<cranelift_codegen::isa::x64::X64Backend>
+ 0.26% <alloc::raw_vec::RawVecInner>::finish_grow
+ 0.25% <rustc_middle::ty::instance::Instance>::try_resolve
+ 0.25% <rustc_data_structures::sharded::Sharded<hashbrown::table::HashTable<(rustc_span::def_id::DefId, (rustc_middle::query::erase::ErasedData<[u8; 16]>, rustc_middle::dep_grap
+ 0.24% __rustc::__rust_alloc
+ 0.23% <rustc_type_ir::ty_kind::TyKind<rustc_middle::ty::context::TyCtxt> as core::hash::Hash>::hash::<rustc_hash::FxHasher>
+ 0.22% <indexmap::map::IndexMap<rustc_span::def_id::DefId, rustc_attr_ir::lang_items::LangItem, rustc_hash::FxBuildHasher>>::get::<rustc_span::def_id::DefId>
+ 0.22% rustc_query_impl::execution::try_execute_query::<rustc_middle::query::caches::DefIdCache<rustc_middle::query::erase::ErasedData<[u8; 8]>>, false>
+ 0.21% <rustc_type_ir::binder::ArgFolder<rustc_middle::ty::context::TyCtxt> as rustc_type_ir::fold::TypeFolder<rustc_middle::ty::context::TyCtxt>>::fold_ty
+ 0.21% __rustc::__rust_dealloc
+ 0.21% <rustc_data_structures::sharded::Sharded<hashbrown::table::HashTable<(rustc_middle::ty::PseudoCanonicalInput<rustc_middle::ty::Ty>, (rustc_middle::query::erase::ErasedDat
+ 0.20% __memcmp_avx2_movbe
+ 0.20% <alloc::collections::btree::map::BTreeMap<regalloc2::ion::data_structures::LiveRangeKey, regalloc2::ion::data_structures::LiveRangeIndex>>::insert
+ 0.20% je_arena_ptr_array_flush
+ 0.19% <rustc_metadata::creader::CStore as rustc_crate_store::cstore::CrateStore>::def_path_hash
+ 0.18% <regalloc2::ion::data_structures::Env<cranelift_codegen::machinst::vcode::VCode<cranelift_codegen::isa::x64::lower::isle::generated_code::MInst>>>::try_to_allocate_bundle
+ 0.18% <rustc_middle::mir::traversal::Preorder as core::iter::traits::iterator::Iterator>::next
+ 0.18% <rustc_infer::infer::InferCtxt>::shallow_resolve
+ 0.18% <rustc_data_structures::intern_table::Slots>::add
+ 0.17% <rustc_middle::ty::adt::AdtDef>::sizedness_constraint
+ 0.17% <cranelift_codegen::egraph::EgraphPass>::run
+ 0.17% cranelift_codegen::remove_constant_phis::do_remove_constant_phis
+ 0.17% pthread_mutex_trylock@@GLIBC_2.34
+
+INCLUSIVE
+ 32.2% rustc_interface::passes::required_analyses
+ 32.2% rustc_interface::passes::can_start_after_borrow_checking
+ 31.4% rustc_interface::passes::check_bodies
+ 26.5% rustc_query_impl::query_vtables::required_analyses::execute_query_non_incr::__rust_end_short_backtrace
+ 20.6% <rustc_interface::queries::Linker>::codegen_and_build_linker
+ 17.5% rustc_hir_typeck::typeck_with_inspect
+ 16.9% <rustc_middle::query::calls::TyCtxtEnsureOk>::typeck::<rustc_span::def_id::LocalDefId>
+ 16.7% <rustc_codegen_cranelift::CraneliftCodegenBackend as rustc_codegen_ssa::traits::backend::CodegenBackend>::codegen_crate
+ 14.6% rustc_hir_analysis::check_crate_bodies
+ 14.4% <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_with_expectation_and_args
+ 14.4% rustc_hir_typeck::check::check_fn
+ 14.2% <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_return_or_body_tail
+ 14.1% rustc_codegen_ssa::back::write::run_work_item::<rustc_codegen_cranelift::driver::aot::AotDriver>
+ 14.1% <rustc_codegen_cranelift::driver::aot::AotDriver as rustc_codegen_ssa::traits::write::WriteBackendMethods>::codegen
+ 14.1% <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_block
+ 14.1% rustc_codegen_cranelift::driver::aot::compile_cgu
+ 13.1% rustc_borrowck::mir_borrowck
+ 12.9% <cranelift_object::backend::ObjectModule as cranelift_module::module::Module>::define_function_with_control_plane
+ 12.8% rustc_query_impl::query_vtables::typeck_root::execute_query_non_incr::__rust_end_short_backtrace
+ 12.7% <cranelift_codegen::context::Context>::compile
+ 12.6% <cranelift_codegen::context::Context>::compile_stencil
+ 12.2% <rustc_monomorphize::collector::Walk>::run
+ 11.9% rustc_monomorphize::collector::items_of_instance
+ 11.8% <rustc_next_trait_solver::solve::eval_ctxt::EvalCtxt<rustc_trait_selection::solve::delegate::SolverDelegate, rustc_middle::ty::context::TyCtxt>>::evaluate_goal_no_fast_pa
+ 11.7% <rustc_next_trait_solver::solve::eval_ctxt::EvalCtxt<rustc_trait_selection::solve::delegate::SolverDelegate, rustc_middle::ty::context::TyCtxt>>::evaluate_goal_raw
+ 11.6% <rustc_trait_selection::solve::delegate::SolverDelegate as rustc_next_trait_solver::solve::eval_ctxt::SolverDelegateEvalExt>::evaluate_root_goal
+ 11.2% <rustc_borrowck::root_cx::BorrowCheckRootCtxt>::do_mir_borrowck
+ 11.1% rustc_interface::passes::write_early_metadata
+  9.7% rustc_monomorphize::partitioning::collect_and_partition_mono_items
+  9.6% <rustc_type_ir::search_graph::SearchGraph<rustc_next_trait_solver::solve::search_graph::SearchGraphDelegate<rustc_trait_selection::solve::delegate::SolverDelegate>, rustc
+  9.5% <rustc_next_trait_solver::solve::search_graph::SearchGraphDelegate<rustc_trait_selection::solve::delegate::SolverDelegate> as rustc_type_ir::search_graph::Delegate>::comp
+  9.4% rustc_query_impl::query_vtables::mir_borrowck::execute_query_non_incr::__rust_end_short_backtrace
+  9.4% rustc_mir_transform::pass_manager::run_passes_inner
+  9.3% rustc_borrowck::borrowck_collect_region_constraints
+  9.2% <cranelift_codegen::isa::x64::X64Backend as cranelift_codegen::isa::TargetIsa>::compile_function
+  8.9% rustc_monomorphize::collector::collect_crate_mono_items
+  8.5% <rustc_codegen_cranelift::driver::aot::AotDriver as rustc_codegen_ssa::traits::backend::ExtraBackendMethods>::compile_codegen_unit
+  8.5% rustc_codegen_cranelift::driver::aot::codegen_cgu
+  8.4% <rustc_next_trait_solver::solve::eval_ctxt::EvalCtxt<rustc_trait_selection::solve::delegate::SolverDelegate, rustc_middle::ty::context::TyCtxt>>::evaluate_in_search_graph
+  8.4% rustc_interface::passes::analysis_interfaces
+  8.3% rustc_metadata::fs::encode_unpublished_metadata
+  8.3% rustc_metadata::rmeta::encoder::encode_metadata
+  8.2% <rustc_type_ir::search_graph::SearchGraph<rustc_next_trait_solver::solve::search_graph::SearchGraphDelegate<rustc_trait_selection::solve::delegate::SolverDelegate>, rustc
+  8.1% <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_argument_types
+  7.9% rustc_borrowck::type_check::type_check
+  7.4% <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_call
+  7.2% cranelift_codegen::machinst::compile::compile::<cranelift_codegen::isa::x64::X64Backend>
+  7.0% <rustc_metadata::rmeta::encoder::EncodeContext>::encode_crate_root
+  7.0% rustc_codegen_cranelift::base::codegen_fn_body
+  6.5% rustc_query_impl::query_vtables::items_of_instance::execute_query_incr::__rust_end_short_backtrace
+  6.5% <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_method_call
+  6.4% rustc_hir_analysis::check_crate_interfaces
+  6.3% rustc_hir_analysis::check::wfcheck::check_type_wf
+  6.3% rustc_hir_analysis::check::wfcheck::check_well_formed
+  6.3% rustc_hir_analysis::check::check::check_item_type
+  6.3% rustc_query_impl::query_vtables::analysis_interfaces::execute_query_non_incr::__rust_end_short_backtrace
+  6.3% <rustc_middle::ty::context::TyCtxt>::resolver_for_lowering
+  6.3% rustc_interface::passes::resolver_for_lowering_raw
+  6.1% rustc_query_impl::query_vtables::collect_and_partition_mono_items::execute_query_non_incr::__rust_end_short_backtrace
+  6.1% <rustc_next_trait_solver::solve::eval_ctxt::EvalCtxt<rustc_trait_selection::solve::delegate::SolverDelegate, rustc_middle::ty::context::TyCtxt>>::compute_trait_goal
+  6.0% <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_match
+  5.7% rustc_mir_transform::mir_built
+  5.7% rustc_mir_build::check_unsafety::check_unsafety
+  5.6% rustc_query_impl::query_vtables::required_analyses::execute_query_incr::__rust_end_short_backtrace
+  5.5% rustc_query_impl::query_vtables::items_of_instance::execute_query_non_incr::__rust_end_short_backtrace
+  5.5% rustc_mir_transform::mir_drops_elaborated_and_const_checked
+  5.2% <rustc_trait_selection::solve::fulfill::FulfillmentCtxt<rustc_trait_selection::traits::FulfillmentError> as rustc_infer::traits::engine::TraitEngine<rustc_trait_selection
+  5.1% <rustc_borrowck::type_check::TypeChecker as rustc_middle::mir::visit::Visitor>::visit_body
+  4.9% rustc_query_impl::query_vtables::typeck_root::execute_query_incr::__rust_end_short_backtrace
+  4.9% <rustc_expand::expand::MacroExpander>::expand_crate
+  4.8% rustc_query_impl::query_vtables::check_type_wf::execute_query_non_incr::__rust_end_short_backtrace
+  4.8% rustc_query_impl::query_vtables::check_well_formed::execute_query_non_incr::__rust_end_short_backtrace
+  4.8% <rustc_expand::expand::MacroExpander>::fully_expand_fragment
+  4.5% <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_decl
+  4.5% rustc_mir_build::builder::build_mir_inner_impl
+  4.4% <rustc_next_trait_solver::solve::eval_ctxt::EvalCtxt<rustc_trait_selection::solve::delegate::SolverDelegate, rustc_middle::ty::context::TyCtxt>>::assemble_impl_candidates
+  4.3% rustc_mir_transform::optimized_mir
+  4.3% <rustc_trait_selection::solve::fulfill::FulfillmentCtxt<rustc_infer::traits::engine::ScrubbedTraitError> as rustc_infer::traits::engine::TraitEngine<rustc_infer::traits::
+  4.2% rustc_codegen_ssa::back::symbol_export::exported_generic_symbols_provider_local
+  4.1% rustc_query_impl::query_vtables::resolver_for_lowering_raw::execute_query_non_incr::__rust_end_short_backtrace
+  4.1% rustc_mir_transform::run_optimization_passes
+  4.0% <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_if
+  4.0% rustc_mir_transform::run_analysis_to_runtime_passes
+  3.9% rustc_query_impl::query_vtables::mir_built::execute_query_non_incr::__rust_end_short_backtrace
+  3.9% rustc_query_impl::query_vtables::check_unsafety::execute_query_non_incr::__rust_end_short_backtrace
+  3.9% <rustc_middle::ty::instance::Instance>::try_resolve
+  3.9% rustc_query_impl::query_vtables::mir_drops_elaborated_and_const_checked::execute_query_non_incr::__rust_end_short_backtrace
+  3.7% rustc_query_impl::query_vtables::mir_borrowck::execute_query_incr::__rust_end_short_backtrace
+  3.7% <rustc_monomorphize::collector::MirUsedCollector as rustc_middle::mir::visit::Visitor>::visit_terminator
+  3.6% rustc_query_impl::query_vtables::collect_and_partition_mono_items::execute_query_incr::__rust_end_short_backtrace
+  3.5% <rustc_borrowck::type_check::TypeChecker as rustc_middle::mir::visit::Visitor>::visit_terminator
+  3.4% rustc_next_trait_solver::solve::eval_ctxt::evaluate_root_goal_for_proof_tree::<rustc_trait_selection::solve::delegate::SolverDelegate, rustc_middle::ty::context::TyCtxt>
+  3.3% rustc_query_impl::query_vtables::optimized_mir::execute_query_non_incr::__rust_end_short_backtrace
+  3.3% <rustc_middle::ty::context::TyCtxt>::instance_mir
+  3.3% rustc_ty_utils::instance::resolve_instance_raw
+  3.3% <cranelift_codegen::context::Context>::optimize
+  3.1% <rustc_infer::infer::InferCtxt as rustc_trait_selection::traits::query::evaluate_obligation::InferCtxtExt>::evaluate_obligation_no_overflow
+  3.0% <rustc_infer::infer::InferCtxt as rustc_trait_selection::traits::query::evaluate_obligation::InferCtxtExt>::evaluate_obligation
+  3.0% <rustc_next_trait_solver::solve::eval_ctxt::EvalCtxt<rustc_trait_selection::solve::delegate::SolverDelegate, rustc_middle::ty::context::TyCtxt>>::evaluate_added_goals_and
+  2.9% <rustc_middle::ty::instance::Instance>::expect_resolve
+  2.8% rustc_monomorphize::mono_checks::check_mono_item
+  2.8% <rustc_hir_typeck::coercion::Coerce>::coerce
+  2.8% <rustc_middle::ty::context::CtxtInterners>::intern_ty
+  2.8% <rustc_hir_typeck::fn_ctxt::FnCtxt>::coerce
+  2.7% rustc_monomorphize::collector::visit_fn_use
+  2.7% <rustc_middle::ty::context::TyCtxt as rustc_type_ir::interner::Interner>::evaluate_root_goal_for_proof_tree_raw
+  2.7% rustc_monomorphize::mono_checks::abi_check::check_feature_dependent_abi
+  2.6% <alloc::raw_vec::RawVecInner>::finish_grow
+  2.6% rustc_query_impl::query_vtables::exported_generic_symbols::execute_query_incr::__rust_end_short_backtrace
+  2.6% rustc_trait_selection::traits::type_known_to_meet_bound_modulo_regions
+  2.4% rustc_next_trait_solver::solve::eval_ctxt::evaluate_root_goal_for_proof_tree_raw_provider::<rustc_trait_selection::solve::delegate::SolverDelegate, rustc_middle::ty::cont
+  2.4% <rustc_hir_typeck::coercion::Coerce>::coerce_unsized
+  2.4% <rustc_type_ir::search_graph::SearchGraph<rustc_next_trait_solver::solve::search_graph::SearchGraphDelegate<rustc_trait_selection::solve::delegate::SolverDelegate>, rustc
+  2.4% rustc_metadata::fs::encode_and_write_early_metadata
+  2.4% rustc_metadata::rmeta::encoder::encode_early_metadata
+  2.4% __memmove_avx_unaligned_erms
+  2.4% <rustc_hir_typeck::fn_ctxt::FnCtxt>::probe_for_name
+  2.4% <rustc_next_trait_solver::solve::eval_ctxt::EvalCtxt<rustc_trait_selection::solve::delegate::SolverDelegate, rustc_middle::ty::context::TyCtxt>>::compute_projection_goal
+  2.3% <rustc_middle::ty::context::TyCtxt>::mk_args
+  2.3% <rustc_next_trait_solver::solve::eval_ctxt::EvalCtxt<rustc_trait_selection::solve::delegate::SolverDelegate, rustc_middle::ty::context::TyCtxt>>::try_evaluate_added_goals
+  2.3% rustc_ty_utils::common_traits::is_trait_raw
+  2.3% do_rallocx
+  2.3% rustc_borrowck::type_check::canonical::fully_perform_op_raw::<(), rustc_middle::ty::ParamEnvAnd<rustc_middle::traits::query::type_op::ProvePredicate>>
+  2.2% <rustc_middle::ty::ParamEnvAnd<rustc_middle::traits::query::type_op::ProvePredicate> as rustc_trait_selection::traits::query::type_op::TypeOp>::fully_perform
+  2.2% [unknown]
+  2.2% <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_loop
+  2.1% rustc_query_impl::query_vtables::resolver_for_lowering_raw::execute_query_incr::__rust_end_short_backtrace
+  2.1% <rustc_middle::ty::context::CtxtInterners>::intern_predicate
+  2.1% rustc_query_impl::query_vtables::analysis_interfaces::execute_query_incr::__rust_end_short_backtrace
+  2.0% <regalloc2::ion::data_structures::Env<cranelift_codegen::machinst::vcode::VCode<cranelift_codegen::isa::x64::lower::isle::generated_code::MInst>>>::init
+  2.0% <cranelift_codegen::egraph::EgraphPass>::run
+  2.0% <rustc_middle::traits::query::type_op::ProvePredicate as rustc_trait_selection::traits::query::type_op::QueryTypeOp>::fully_perform_into
+  2.0% rustc_traits::codegen::codegen_select_candidate
+  2.0% rustc_metadata::rmeta::encoder::prefetch_mir
+  2.0% <rustc_infer::infer::InferCtxt as rustc_trait_selection::solve::inspect::analyse::InferCtxtProofTreeExt>::visit_proof_tree_at_depth::<rustc_hir_typeck::coercion::CoerceVi
+  1.9% <rustc_mir_build::builder::Builder>::expr_into_dest
+  1.9% rustc_query_impl::query_vtables::mir_built::execute_query_incr::__rust_end_short_backtrace
+  1.9% <rustc_trait_selection::traits::select::SelectionContext>::select
+  1.9% <rustc_trait_selection::traits::select::SelectionContext>::poly_select
+  1.9% <rustc_middle::ty::context::TyCtxt>::fn_abi_of_instance
+  1.9% rustc_hir_analysis::check::check::check_impl_items_against_trait
+  1.9% <rustc_infer::infer::InferCtxt as rustc_trait_selection::solve::select::InferCtxtSelectExt>::select_in_new_trait_solver
+  1.9% rustc_ty_utils::abi::fn_abi_of_instance_no_deduced_attrs
+  1.9% <rustc_data_structures::sharded::Sharded<hashbrown::table::HashTable<(rustc_span::def_id::DefId, (rustc_middle::query::erase::ErasedData<[u8; 8]>, rustc_middle::dep_graph
+  1.8% <rustc_mir_build::builder::Builder>::ast_block
+  1.8% <regalloc2::ion::data_structures::Env<cranelift_codegen::machinst::vcode::VCode<cranelift_codegen::isa::x64::lower::isle::generated_code::MInst>>>::run
+  1.8% <rustc_mir_build::builder::Builder>::ast_block_stmts
+  1.8% <rustc_next_trait_solver::canonical::canonicalizer::Canonicalizer<rustc_trait_selection::solve::delegate::SolverDelegate, rustc_middle::ty::context::TyCtxt>>::canonicaliz
+  1.8% rustc_mir_transform::mir_promoted
+  1.8% rustc_query_impl::query_vtables::check_unsafety::execute_query_incr::__rust_end_short_backtrace
+  1.8% rustc_query_impl::query_vtables::resolve_instance_raw::execute_query_incr::__rust_end_short_backtrace
+  1.8% rustc_query_impl::query_vtables::optimized_mir::execute_query_incr::__rust_end_short_backtrace
+  1.7% rustc_query_impl::query_vtables::resolve_instance_raw::execute_query_non_incr::__rust_end_short_backtrace
+  1.7% <rustc_middle::ty::context::TyCtxt>::expect_hir_owner_nodes
+  1.7% rustc_borrowck::borrowck_check_region_constraints
+  1.7% <cranelift_codegen::machinst::lower::Lower<cranelift_codegen::isa::x64::lower::isle::generated_code::MInst>>::lower::<cranelift_codegen::isa::x64::X64Backend>
+  1.7% <rustc_middle::ty::context::TyCtxt>::const_eval_resolve
+  1.7% rustc_middle::hir::map::hir_crate_items
+  1.6% <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_path
+  1.6% rustc_mir_build::thir::pattern::check_match::check_match
+  1.6% rustc_mir_transform::mir_for_ctfe
+  1.6% rustc_query_impl::query_vtables::check_mono_item::execute_query_incr::__rust_end_short_backtrace
+  1.6% <rustc_borrowck::type_check::TypeChecker as rustc_middle::mir::visit::Visitor>::visit_operand
+  1.6% rustc_query_impl::query_vtables::mir_drops_elaborated_and_const_checked::execute_query_incr::__rust_end_short_backtrace
+  1.6% rustc_hir_analysis::check::compare_impl_item::compare_impl_item
+  1.6% <rustc_borrowck::type_check::TypeChecker as rustc_middle::mir::visit::Visitor>::visit_const_operand
+  1.6% rustc_ast_lowering::lower_to_hir
+  1.6% rustc_query_impl::query_vtables::check_well_formed::execute_query_incr::__rust_end_short_backtrace
+  1.6% <cranelift_codegen::machinst::vcode::VCode<cranelift_codegen::isa::x64::lower::isle::generated_code::MInst>>::emit
+  1.5% rustc_const_eval::const_eval::eval_queries::eval_to_allocation_raw_provider
+  1.5% rustc_query_impl::query_vtables::exported_generic_symbols::execute_query_non_incr::__rust_end_short_backtrace
+  1.5% rustc_query_impl::query_vtables::evaluate_root_goal_for_proof_tree_raw::execute_query_non_incr::__rust_end_short_backtrace
+  1.5% <rustc_proc_macro::bridge::server::MaybeCrossThread as rustc_proc_macro::bridge::server::ExecutionStrategy>::run_bridge_and_client::<rustc_expand::proc_macro_server::Rust
+  1.5% <rustc_middle::ty::context::TyCtxt>::const_eval_global_id
+  1.5% rustc_ty_utils::needs_drop::needs_drop_raw
+  1.5% rustc_query_impl::query_vtables::check_type_wf::execute_query_incr::__rust_end_short_backtrace
+  1.5% rustc_const_eval::const_eval::eval_queries::eval_to_const_value_raw_provider
+  1.5% <rustc_middle::traits::query::type_op::ProvePredicate as rustc_trait_selection::traits::query::type_op::QueryTypeOp>::perform_query
+  1.5% <rustc_mir_build::builder::Builder>::as_temp
+  1.5% <rustc_middle::ty::Ty as rustc_type_ir::fold::TypeSuperFoldable<rustc_middle::ty::context::TyCtxt>>::super_fold_with::<rustc_type_ir::binder::ArgFolder<rustc_middle::ty::
+  1.4% <rustc_mir_transform::known_panics_lint::KnownPanicsLint as rustc_mir_transform::pass_manager::MirLint>::run_lint
+  1.4% <rustc_expand::expand::MacroExpander>::collect_invocations
+  1.4% <rustc_middle::ty::Ty>::needs_drop
+  1.4% rustc_data_structures::sync::parallel::par_fns
+  1.4% rustc_ty_utils::abi::fn_abi_new_uncached
+  1.4% <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_binop
+  1.3% <rustc_borrowck::type_check::TypeChecker as rustc_middle::mir::visit::Visitor>::visit_statement
+  1.3% <rustc_middle::ty::context::TyCtxt>::type_is_copy_modulo_regions
+  1.3% <rustc_hir_typeck::fn_ctxt::FnCtxt>::deeply_resolve_ignoring_regions_with_obligations::<rustc_middle::ty::Ty>
+  1.3% <rustc_hir_typeck::fn_ctxt::FnCtxt>::resolve_type_vars_in_body
+  1.3% rustc_query_impl::query_vtables::check_mono_item::execute_query_non_incr::__rust_end_short_backtrace
+  1.3% <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_expr_closure
+  1.3% <rustc_expand::proc_macro::DeriveProcMacro as rustc_expand::base::MultiItemModifier>::expand
+  1.3% rustc_query_impl::query_vtables::compare_impl_item::execute_query_non_incr::__rust_end_short_backtrace
+  1.3% <rustc_resolve::Resolver>::resolve_crate
+  1.3% free
+  1.2% rustc_ty_utils::layout::layout_of
+  1.2% rustc_traits::type_op::type_op_prove_predicate
+  1.2% <rustc_hir_typeck::fn_ctxt::FnCtxt>::check_overloaded_binop
+  1.2% rustc_proc_macro::bridge::server::run_server::<rustc_expand::proc_macro_server::Rustc, rustc_proc_macro::bridge::Marked<rustc_ast::tokenstream::TokenStream, rustc_proc_ma
+  1.2% <alloc::raw_vec::RawVecInner<_>>::reserve::do_reserve_and_handle::<alloc::alloc::Global>
+  1.2% <std::sys::sync::once::futex::Once>::call
+  1.2% <rustc_hir_typeck::method::probe::ProbeContext>::pick
+  1.2% <rustc_hir_typeck::method::probe::ProbeContext>::pick_core
+  1.2% <rustc_hir_typeck::method::probe::ProbeContext>::pick_all_method
+  1.2% rustc_query_impl::query_vtables::hir_crate_items::execute_query_non_incr::__rust_end_short_backtrace
+  1.2% rustc_query_impl::query_vtables::hir_owner::execute_query_non_incr::__rust_end_short_backtrace
+  1.2% <rustc_metadata::rmeta::encoder::EncodeContext>::encode_info_for_def
+  1.2% <&rustc_middle::ty::list::RawList<(), rustc_middle::ty::generic_args::GenericArg> as rustc_type_ir::fold::TypeFoldable<rustc_middle::ty::context::TyCtxt>>::fold_with::<ru
+  1.2% rustc_query_impl::query_vtables::fn_abi_of_instance_no_deduced_attrs::execute_query_incr::__rust_end_short_backtrace
+  1.2% rustc_expand::proc_macro::expand_derive_macro
+  1.2% rustc_query_impl::query_vtables::mir_promoted::execute_query_non_incr::__rust_end_short_backtrace
+  1.2% <rustc_middle::ty::Ty>::unnormalized_fn_sig
+  1.2% rustc_query_impl::query_vtables::mir_for_ctfe::execute_query_non_incr::__rust_end_short_backtrace
+  1.2% rustc_query_impl::query_vtables::lower_to_hir::execute_query_non_incr::__rust_end_short_backtrace
+  1.1% <rustc_middle::hir::map::ItemCollector as rustc_hir::intravisit::Visitor>::visit_item
+  1.1% rustc_hir_analysis::check::wfcheck::check_associated_item
+  1.1% <rustc_trait_selection::traits::engine::ObligationCtxt>::make_canonicalized_query_response::<()>
+  1.1% <rustc_type_ir::ty_kind::TyKind<rustc_middle::ty::context::TyCtxt>>::unnormalized_fn_sig
+  1.1% <rustc_codegen_cranelift::common::FunctionCx>::set_debug_loc
+  1.1% <rustc_hir_typeck::method::probe::ProbeContext>::pick_method
+  1.1% <rustc_metadata::rmeta::encoder::EncodeContext>::encode_mir_for
+  1.1% <rustc_hir_typeck::method::probe::ProbeContext>::consider_candidates
+  1.1% rustc_query_impl::query_vtables::codegen_select_candidate::execute_query_non_incr::__rust_end_short_backtrace
+  1.1% <rustc_type_ir::relate::solver_relating::SolverRelating<rustc_infer::infer::InferCtxt, rustc_middle::ty::context::TyCtxt> as rustc_type_ir::relate::TypeRelation<rustc_mid
+  1.1% rustc_interface::passes::analysis
+
+real	0m43,287s
+user	0m21,603s
+sys	0m8,717s
