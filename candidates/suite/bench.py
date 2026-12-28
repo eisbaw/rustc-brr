@@ -48,6 +48,10 @@ def cpu():
 def stalled():
     """Seconds in which at least one process waited for the disk, or for memory, since the start of the machine."""
     return [int(re.search(r'some.*total=(\d+)', pathlib.Path('/proc/pressure', w).read_text())[1]) / 1e6 for w in ('io', 'memory')]
+VM = 'pgfault pgmajfault thp_fault_alloc thp_fault_fallback compact_stall compact_fail pgscan_direct pgscan_kswapd pgsteal_direct pgsteal_kswapd pgpgin pgpgout'.split()
+def kernel():
+    """What the kernel has done for memory since the start of the machine: pages, but pgpgin and pgpgout in kB."""
+    v = dict(l.split() for l in open('/proc/vmstat')); return [int(v.get(k, 0)) for k in VM]
 def files(*paths): return (f for d in paths for f in ([d] if d.is_file() else d.rglob('*')) if f.is_file() and not f.is_symlink())
 def warm(*paths):
     """Reads all files below PATHS, so that they are in memory, as for somebody who works with one setup. Without this, a build after those of other setups would measure the disk."""
@@ -68,23 +72,29 @@ class Tree:
         s.dir.parent.mkdir(parents=True, exist_ok=True); subprocess.run(['rsync', '-a', '--delete', '--exclude=/target', f'{SRC/project}/', f'{s.dir}/'], check=True)
         s.state = None  # which edit the library has in s.target: unknown
         e, s.args = SETUPS[setup]; s.env = {**{k: v for k, v in os.environ.items() if not k.startswith(('CARGO', 'RUST', 'BRR_', 'MALLOC_CONF', 'LD_'))}, 'CARGO_HOME': str(B/'cargo-home'), 'PATH': f'{OFFICIAL}:{B/"mold/bin"}:' + os.environ['PATH'], **{k: v.format(target=s.target) for k, v in e.items()}}
+        # Asked only here, before `forget`: after it, only `warm` should bring the compiler into memory. One that comes back as it is used takes 10% longer for each start until it is
+        # evicted again (place.jsonl). `brr` takes the rustc next to it, whatever RUSTC says. In series up to shorter-ends.jsonl (2026-12-28), setups with "+next", "+prev", "+lto" and so on
+        # prepared the rustc of "rustc-brr" instead of their own, which stayed in memory: do not compare those with "rustc-brr".
+        own = pathlib.Path(s.env.get('BENCH_CARGO', '')).parent/'rustc/bin/rustc'; rustc = own if 'BENCH_CARGO' in s.env and own.exists() else s.env.get('RUSTC', f'{OFFICIAL}/rustc')
+        s.compiler = pathlib.Path(subprocess.run([rustc, '--print', 'sysroot'], capture_output=True, text=True, check=True).stdout.strip(), 'lib').resolve()
+        a = pathlib.Path(s.env.get('BENCH_CARGO', f'{OFFICIAL}/cargo')); s.programs = [f.resolve() for f in ([a, a.parent/'cargo', a.parent/'wrapper'] if a.name == 'brr' else [a]) if f.exists()]  # Cargo too starts slower if a linker has just written it
     def cargo(s, what, target):
         if 'BENCH_FORGET' in s.env: pathlib.Path(s.env['CARGO_HOME'], '.unit-times').unlink(missing_ok=True)
-        a = s.env.get('BENCH_CARGO', 'cargo'); e = {**s.env, 'CARGO_TARGET_DIR': str(target)}; s.blocks = blocks(); c = cpu(); p = stalled(); t = time.time(); r = subprocess.Popen([a, what, '--offline', '-q', *(['--no-run', '--workspace'] if what == 'test' else ['-p', s.package, '--bin', s.program]), *s.args], cwd=s.dir, env=e, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors='replace', process_group=0); err = r.communicate()[1]; w = time.time() - t; s.window = t, t + w; s.stalls = [round(y - x, 2) for x, y in zip(p, stalled())]
+        a = s.env.get('BENCH_CARGO', 'cargo'); e = {**s.env, 'CARGO_TARGET_DIR': str(target)}; s.blocks = blocks(); c = cpu(); p = stalled(); m = kernel(); t = time.time(); r = subprocess.Popen([a, what, '--offline', '-q', *(['--no-run', '--workspace'] if what == 'test' else ['-p', s.package, '--bin', s.program]), *s.args], cwd=s.dir, env=e, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors='replace', process_group=0); err = r.communicate()[1]; w = time.time() - t; s.window = t, t + w; s.stalls = [round(y - x, 2) for x, y in zip(p, stalled())]; s.vm = {k: y - x for k, x, y in zip(VM, m, kernel()) if y > x}
         try:
             while True: os.waitpid(-r.pid, 0)  # without this, the time of the linker is missing, as in all results before 2026-12-26 06:00
         except ChildProcessError: s.cpu = cpu() - c
         assert r.returncode == 0, f'{s.p}, {s.setup}, {what}: ' + err[-3000:]; return w
     def inputs(s):
         """What every build from nothing reads: the compiler with its libraries, the project, and the sources of its packages."""
-        rustc = s.env.get('RUSTC', f'{OFFICIAL}/rustc'); names = set(re.findall(r'name = "([^"]+)"\nversion = "([^"]+)"\nsource = "registry', (s.dir/'Cargo.lock').read_text()))
-        return [pathlib.Path(subprocess.run([rustc, '--print', 'sysroot'], capture_output=True, text=True, check=True).stdout.strip(), 'lib'), s.dir, *(d for r in (B/'cargo-home/registry/src').iterdir() for n, v in names if (d := r/f'{n}-{v}').is_dir())]
+        names = set(re.findall(r'name = "([^"]+)"\nversion = "([^"]+)"\nsource = "registry', (s.dir/'Cargo.lock').read_text()))
+        return [s.compiler, s.dir, *(d for r in (B/'cargo-home/registry/src').iterdir() for n, v in names if (d := r/f'{n}-{v}').is_dir()), *s.programs]
     def elsewhere(s, begin=True):
         """BENCH_STATE is a folder that gets the state for later edits instead of target/debug/incremental. Only for the scenario "clean": it is gone after the build."""
         if (m := s.env.get('BENCH_STATE')) is None: return
         shutil.rmtree(m, ignore_errors=True)
         if begin: pathlib.Path(m).mkdir(parents=True); (s.target/'debug').mkdir(parents=True); (s.target/'debug/incremental').symlink_to(m)
-    def leave(s): s.elsewhere(False); forget(s.inputs()[0], *(d for d in s.target.parent.glob(s.target.name + '*')))
+    def leave(s): s.elsewhere(False); forget(s.compiler, *s.programs, *(d for d in s.target.parent.glob(s.target.name + '*')))
     def edit(s, where, public, lines=False):
         global count
         count += 1; f, fn = where; p = s.dir/f; t = (SRC/s.p/f).read_text(); assert t.count(fn) == 1, (s.p, f, t.count(fn)); mark = f'bench-probe-{count}'
@@ -180,7 +190,7 @@ if __name__ == '__main__':
     if o.what == 'show': show(o.names); sys.exit()
     P, S = o.names[0].split(','), o.names[1].split(','); assert o.s == 'clean' or not any('BENCH_STATE' in SETUPS[s][0] for s in S), 'BENCH_STATE is only for "clean"'
     if o.n % len(S): print(f'{o.n} rounds of {len(S)} setups: not all take each place equally often')
-    out = pathlib.Path(o.o or B/'results'/time.strftime('%m%d-%H%M%S.jsonl')); out.parent.mkdir(exist_ok=True); trees = {(p, s): Tree(p, s) for p in P for s in S}; forget(TARGETS, *{t.inputs()[0] for t in trees.values()})
+    out = pathlib.Path(o.o or B/'results'/time.strftime('%m%d-%H%M%S.jsonl')); out.parent.mkdir(exist_ok=True); trees = {(p, s): Tree(p, s) for p in P for s in S}; forget(TARGETS, *{f for t in trees.values() for f in (t.compiler, *t.programs)})
     gpu = Gpu(); most = float('inf') if o.idle else 90
     for i in range(o.n):
         for p in P:
@@ -188,7 +198,7 @@ if __name__ == '__main__':
                 want = gpu.wait('idle', most) if o.idle else gpu.wait(most=5400)  # all setups are compared in the same state
                 for s in turns(S, i, f'{out.name} {p} {c}'):
                     w, state, load, slow, again = gpu.measured(trees[p, s], c, want, 1 if c == 'first' else 6, most)  # the first edit after a clean build also saves state for later ones, so it cannot be repeated
-                    open(out, 'a').write(json.dumps({'project': p, 'scenario': c, 'setup': s, 'round': i, 'seconds': round(w, 4), 'cpu': round(trees[p, s].cpu, 2), 'stalls': trees[p, s].stalls, 'load': os.getloadavg()[0], 'state': state if state == want else 'between', 'gpu': load, 'latency': slow, 'blocks': trees[p, s].blocks, 'repeated': again, 'at': time.strftime('%F %T')}) + '\n'); print(f'{p} {c} {s}: {w:.2f} s, GPU {state} ({load} %, {slow} ns)' + (f', {again} runs before' if again else ''), flush=True); trees[p, s].leave()
+                    open(out, 'a').write(json.dumps({'project': p, 'scenario': c, 'setup': s, 'round': i, 'seconds': round(w, 4), 'cpu': round(trees[p, s].cpu, 2), 'stalls': trees[p, s].stalls, 'load': os.getloadavg()[0], 'state': state if state == want else 'between', 'gpu': load, 'latency': slow, 'blocks': trees[p, s].blocks, 'vm': trees[p, s].vm, 'repeated': again, 'at': time.strftime('%F %T')}) + '\n'); print(f'{p} {c} {s}: {w:.2f} s, GPU {state} ({load} %, {slow} ns)' + (f', {again} runs before' if again else ''), flush=True); trees[p, s].leave()
     for t in trees.values(): t.restore()
     gpu.p.kill()
     show([out])

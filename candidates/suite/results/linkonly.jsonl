@@ -1,0 +1,768 @@
+{"project": "uv", "change": "now again", "round": 0, "seconds": 0.2974, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "no debug info", "round": 0, "seconds": 0.1989, "gpu": 0.0, "latency": 109}
+{"project": "uv", "change": "packed", "round": 0, "seconds": 0.2096, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "now", "round": 0, "seconds": 0.2173, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "no build id", "round": 0, "seconds": 0.2005, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "old file, no build id", "round": 0, "seconds": 0.2013, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "old file", "round": 0, "seconds": 0.2067, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "all sections", "round": 0, "seconds": 0.1899, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "no debug info", "round": 1, "seconds": 0.2011, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "now", "round": 1, "seconds": 0.2107, "gpu": 0.0, "latency": 106}
+{"project": "uv", "change": "now again", "round": 1, "seconds": 0.2172, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "old file, no build id", "round": 1, "seconds": 0.1903, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "packed", "round": 1, "seconds": 0.2074, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "all sections", "round": 1, "seconds": 0.1854, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "no build id", "round": 1, "seconds": 0.1999, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "old file", "round": 1, "seconds": 0.2164, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "now", "round": 2, "seconds": 0.2118, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "old file, no build id", "round": 2, "seconds": 0.1986, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "no debug info", "round": 2, "seconds": 0.1943, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "all sections", "round": 2, "seconds": 0.1841, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "now again", "round": 2, "seconds": 0.2099, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "old file", "round": 2, "seconds": 0.2101, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "packed", "round": 2, "seconds": 0.2123, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "no build id", "round": 2, "seconds": 0.1969, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "old file, no build id", "round": 3, "seconds": 0.186, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "all sections", "round": 3, "seconds": 0.1851, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "now", "round": 3, "seconds": 0.2062, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "old file", "round": 3, "seconds": 0.2079, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "no debug info", "round": 3, "seconds": 0.1925, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "no build id", "round": 3, "seconds": 0.1987, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "now again", "round": 3, "seconds": 0.214, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "packed", "round": 3, "seconds": 0.2128, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "all sections", "round": 4, "seconds": 0.1869, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "old file", "round": 4, "seconds": 0.2123, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "old file, no build id", "round": 4, "seconds": 0.1952, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "no build id", "round": 4, "seconds": 0.193, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "now", "round": 4, "seconds": 0.2089, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "packed", "round": 4, "seconds": 0.2156, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "no debug info", "round": 4, "seconds": 0.1909, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "now again", "round": 4, "seconds": 0.2112, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "old file", "round": 5, "seconds": 0.2068, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "no build id", "round": 5, "seconds": 0.2, "gpu": 0.0, "latency": 106}
+{"project": "uv", "change": "all sections", "round": 5, "seconds": 0.1868, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "packed", "round": 5, "seconds": 0.2088, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "old file, no build id", "round": 5, "seconds": 0.1939, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "now again", "round": 5, "seconds": 0.2126, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "now", "round": 5, "seconds": 0.2134, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "no debug info", "round": 5, "seconds": 0.2017, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "no build id", "round": 6, "seconds": 0.2019, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "packed", "round": 6, "seconds": 0.207, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "old file", "round": 6, "seconds": 0.2079, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "now again", "round": 6, "seconds": 0.2109, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "all sections", "round": 6, "seconds": 0.1862, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "no debug info", "round": 6, "seconds": 0.2018, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "old file, no build id", "round": 6, "seconds": 0.191, "gpu": 0.0, "latency": 98}
+{"project": "uv", "change": "now", "round": 6, "seconds": 0.2105, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "packed", "round": 7, "seconds": 0.2116, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "now again", "round": 7, "seconds": 0.2158, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "no build id", "round": 7, "seconds": 0.2083, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "no debug info", "round": 7, "seconds": 0.1969, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "old file", "round": 7, "seconds": 0.2096, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "now", "round": 7, "seconds": 0.209, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "all sections", "round": 7, "seconds": 0.187, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "old file, no build id", "round": 7, "seconds": 0.1915, "gpu": 0.0, "latency": 106}
+{"project": "uv", "change": "no debug info", "round": 8, "seconds": 0.1927, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "old file", "round": 8, "seconds": 0.2042, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "now", "round": 8, "seconds": 0.2051, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "no build id", "round": 8, "seconds": 0.1968, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "packed", "round": 8, "seconds": 0.2213, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "old file, no build id", "round": 8, "seconds": 0.1948, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "all sections", "round": 8, "seconds": 0.1846, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "now again", "round": 8, "seconds": 0.2115, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "old file", "round": 9, "seconds": 0.1947, "gpu": 0.0, "latency": 106}
+{"project": "uv", "change": "no build id", "round": 9, "seconds": 0.2026, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "no debug info", "round": 9, "seconds": 0.2075, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "old file, no build id", "round": 9, "seconds": 0.1952, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "now", "round": 9, "seconds": 0.2157, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "now again", "round": 9, "seconds": 0.2129, "gpu": 0.0, "latency": 99}
+{"project": "uv", "change": "packed", "round": 9, "seconds": 0.2108, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "all sections", "round": 9, "seconds": 0.1849, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "no build id", "round": 10, "seconds": 0.1995, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "old file, no build id", "round": 10, "seconds": 0.1985, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "old file", "round": 10, "seconds": 0.2022, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "now again", "round": 10, "seconds": 0.2105, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "no debug info", "round": 10, "seconds": 0.2029, "gpu": 0.0, "latency": 99}
+{"project": "uv", "change": "all sections", "round": 10, "seconds": 0.188, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "now", "round": 10, "seconds": 0.2117, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "packed", "round": 10, "seconds": 0.2163, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "old file, no build id", "round": 11, "seconds": 0.1955, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "now again", "round": 11, "seconds": 0.2167, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "no build id", "round": 11, "seconds": 0.2008, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "all sections", "round": 11, "seconds": 0.187, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "old file", "round": 11, "seconds": 0.2062, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "packed", "round": 11, "seconds": 0.2063, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "no debug info", "round": 11, "seconds": 0.2014, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "now", "round": 11, "seconds": 0.2118, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "now again", "round": 12, "seconds": 0.2151, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "all sections", "round": 12, "seconds": 0.1924, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "old file, no build id", "round": 12, "seconds": 0.19, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "packed", "round": 12, "seconds": 0.2115, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "no build id", "round": 12, "seconds": 0.2022, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "now", "round": 12, "seconds": 0.216, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "old file", "round": 12, "seconds": 0.2095, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "no debug info", "round": 12, "seconds": 0.2004, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "all sections", "round": 13, "seconds": 0.1826, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "packed", "round": 13, "seconds": 0.2109, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "now again", "round": 13, "seconds": 0.2088, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "now", "round": 13, "seconds": 0.2111, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "old file, no build id", "round": 13, "seconds": 0.1995, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "no debug info", "round": 13, "seconds": 0.1951, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "no build id", "round": 13, "seconds": 0.198, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "old file", "round": 13, "seconds": 0.2058, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "packed", "round": 14, "seconds": 0.2099, "gpu": 0.0, "latency": 99}
+{"project": "uv", "change": "now", "round": 14, "seconds": 0.2073, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "all sections", "round": 14, "seconds": 0.1849, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "no debug info", "round": 14, "seconds": 0.1972, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "now again", "round": 14, "seconds": 0.2066, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "old file", "round": 14, "seconds": 0.207, "gpu": 0.0, "latency": 106}
+{"project": "uv", "change": "old file, no build id", "round": 14, "seconds": 0.1857, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "no build id", "round": 14, "seconds": 0.2072, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "now", "round": 15, "seconds": 0.2109, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "no debug info", "round": 15, "seconds": 0.1946, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "packed", "round": 15, "seconds": 0.2129, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "old file", "round": 15, "seconds": 0.2136, "gpu": 0.0, "latency": 99}
+{"project": "uv", "change": "all sections", "round": 15, "seconds": 0.1868, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "no build id", "round": 15, "seconds": 0.1978, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "now again", "round": 15, "seconds": 0.2173, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "old file, no build id", "round": 15, "seconds": 0.1994, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "packed", "round": 16, "seconds": 0.2178, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "old file", "round": 16, "seconds": 0.2069, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "now again", "round": 16, "seconds": 0.2102, "gpu": 0.0, "latency": 106}
+{"project": "uv", "change": "no debug info", "round": 16, "seconds": 0.1989, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "old file, no build id", "round": 16, "seconds": 0.1892, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "now", "round": 16, "seconds": 0.2117, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "no build id", "round": 16, "seconds": 0.2076, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "all sections", "round": 16, "seconds": 0.1838, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "old file", "round": 17, "seconds": 0.1985, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "no debug info", "round": 17, "seconds": 0.1912, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "packed", "round": 17, "seconds": 0.2105, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "now", "round": 17, "seconds": 0.2081, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "now again", "round": 17, "seconds": 0.2095, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "all sections", "round": 17, "seconds": 0.1834, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "old file, no build id", "round": 17, "seconds": 0.1942, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "no build id", "round": 17, "seconds": 0.202, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "no debug info", "round": 18, "seconds": 0.2021, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "now", "round": 18, "seconds": 0.2172, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "old file", "round": 18, "seconds": 0.2135, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "all sections", "round": 18, "seconds": 0.1847, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "packed", "round": 18, "seconds": 0.2002, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "no build id", "round": 18, "seconds": 0.2047, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "now again", "round": 18, "seconds": 0.21, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "old file, no build id", "round": 18, "seconds": 0.1984, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "now", "round": 19, "seconds": 0.2074, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "all sections", "round": 19, "seconds": 0.1826, "gpu": 0.0, "latency": 99}
+{"project": "uv", "change": "no debug info", "round": 19, "seconds": 0.1981, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "no build id", "round": 19, "seconds": 0.1963, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "old file", "round": 19, "seconds": 0.2008, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "old file, no build id", "round": 19, "seconds": 0.2001, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "packed", "round": 19, "seconds": 0.2057, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "now again", "round": 19, "seconds": 0.2105, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "all sections", "round": 20, "seconds": 0.1889, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "no build id", "round": 20, "seconds": 0.201, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "now", "round": 20, "seconds": 0.2148, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "old file, no build id", "round": 20, "seconds": 0.1985, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "no debug info", "round": 20, "seconds": 0.2033, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "now again", "round": 20, "seconds": 0.2089, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "old file", "round": 20, "seconds": 0.2107, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "packed", "round": 20, "seconds": 0.21, "gpu": 0.0, "latency": 98}
+{"project": "uv", "change": "no build id", "round": 21, "seconds": 0.1917, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "old file, no build id", "round": 21, "seconds": 0.1973, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "all sections", "round": 21, "seconds": 0.1881, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "now again", "round": 21, "seconds": 0.2206, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "now", "round": 21, "seconds": 0.218, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "packed", "round": 21, "seconds": 0.2175, "gpu": 0.0, "latency": 105}
+{"project": "uv", "change": "no debug info", "round": 21, "seconds": 0.1996, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "old file", "round": 21, "seconds": 0.2082, "gpu": 0.0, "latency": 99}
+{"project": "uv", "change": "old file, no build id", "round": 22, "seconds": 0.1976, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "now again", "round": 22, "seconds": 0.2062, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "no build id", "round": 22, "seconds": 0.2006, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "packed", "round": 22, "seconds": 0.2043, "gpu": 0.0, "latency": 103}
+{"project": "uv", "change": "all sections", "round": 22, "seconds": 0.1869, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "old file", "round": 22, "seconds": 0.2106, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "now", "round": 22, "seconds": 0.21, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "no debug info", "round": 22, "seconds": 0.1975, "gpu": 0.0, "latency": 104}
+{"project": "uv", "change": "now again", "round": 23, "seconds": 0.2128, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "packed", "round": 23, "seconds": 0.2068, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "old file, no build id", "round": 23, "seconds": 0.2051, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "old file", "round": 23, "seconds": 0.204, "gpu": 0.0, "latency": 101}
+{"project": "uv", "change": "no build id", "round": 23, "seconds": 0.1966, "gpu": 0.0, "latency": 102}
+{"project": "uv", "change": "no debug info", "round": 23, "seconds": 0.1971, "gpu": 0.0, "latency": 99}
+{"project": "uv", "change": "all sections", "round": 23, "seconds": 0.1895, "gpu": 0.0, "latency": 100}
+{"project": "uv", "change": "now", "round": 23, "seconds": 0.2102, "gpu": 0.0, "latency": 100}
+{"project": "ruff", "change": "old file, no build id", "round": 0, "seconds": 0.1309, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "now", "round": 0, "seconds": 0.1368, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "no debug info", "round": 0, "seconds": 0.1222, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "old file", "round": 0, "seconds": 0.1431, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "all sections", "round": 0, "seconds": 0.1231, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "now again", "round": 0, "seconds": 0.1449, "gpu": 0.0, "latency": 105}
+{"project": "ruff", "change": "no build id", "round": 0, "seconds": 0.1248, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "packed", "round": 0, "seconds": 0.1414, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "now", "round": 1, "seconds": 0.1514, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "old file", "round": 1, "seconds": 0.1456, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "old file, no build id", "round": 1, "seconds": 0.1342, "gpu": 0.0, "latency": 106}
+{"project": "ruff", "change": "now again", "round": 1, "seconds": 0.135, "gpu": 0.0, "latency": 106}
+{"project": "ruff", "change": "no debug info", "round": 1, "seconds": 0.1181, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "packed", "round": 1, "seconds": 0.1441, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "all sections", "round": 1, "seconds": 0.1256, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "no build id", "round": 1, "seconds": 0.1297, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "old file", "round": 2, "seconds": 0.1365, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "now again", "round": 2, "seconds": 0.1393, "gpu": 0.0, "latency": 105}
+{"project": "ruff", "change": "now", "round": 2, "seconds": 0.1403, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "packed", "round": 2, "seconds": 0.1392, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "old file, no build id", "round": 2, "seconds": 0.1278, "gpu": 0.0, "latency": 105}
+{"project": "ruff", "change": "no build id", "round": 2, "seconds": 0.1369, "gpu": 0.0, "latency": 108}
+{"project": "ruff", "change": "no debug info", "round": 2, "seconds": 0.1209, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "all sections", "round": 2, "seconds": 0.1299, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "now again", "round": 3, "seconds": 0.1404, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "packed", "round": 3, "seconds": 0.1406, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "old file", "round": 3, "seconds": 0.142, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "no build id", "round": 3, "seconds": 0.1404, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "now", "round": 3, "seconds": 0.1428, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "all sections", "round": 3, "seconds": 0.124, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "old file, no build id", "round": 3, "seconds": 0.1313, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "no debug info", "round": 3, "seconds": 0.1239, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "packed", "round": 4, "seconds": 0.145, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "no build id", "round": 4, "seconds": 0.1351, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "now again", "round": 4, "seconds": 0.1375, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "all sections", "round": 4, "seconds": 0.1208, "gpu": 0.0, "latency": 100}
+{"project": "ruff", "change": "old file", "round": 4, "seconds": 0.1391, "gpu": 0.0, "latency": 99}
+{"project": "ruff", "change": "no debug info", "round": 4, "seconds": 0.1174, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "now", "round": 4, "seconds": 0.1424, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "old file, no build id", "round": 4, "seconds": 0.1258, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "no build id", "round": 5, "seconds": 0.1377, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "all sections", "round": 5, "seconds": 0.1232, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "packed", "round": 5, "seconds": 0.1404, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "no debug info", "round": 5, "seconds": 0.1183, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "now again", "round": 5, "seconds": 0.1361, "gpu": 0.0, "latency": 106}
+{"project": "ruff", "change": "old file, no build id", "round": 5, "seconds": 0.1262, "gpu": 0.0, "latency": 106}
+{"project": "ruff", "change": "old file", "round": 5, "seconds": 0.1325, "gpu": 0.0, "latency": 105}
+{"project": "ruff", "change": "now", "round": 5, "seconds": 0.1437, "gpu": 0.0, "latency": 105}
+{"project": "ruff", "change": "all sections", "round": 6, "seconds": 0.1203, "gpu": 0.0, "latency": 106}
+{"project": "ruff", "change": "no debug info", "round": 6, "seconds": 0.1264, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "no build id", "round": 6, "seconds": 0.1326, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "old file, no build id", "round": 6, "seconds": 0.1302, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "packed", "round": 6, "seconds": 0.1315, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "now", "round": 6, "seconds": 0.1533, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "now again", "round": 6, "seconds": 0.1318, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "old file", "round": 6, "seconds": 0.1356, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "no debug info", "round": 7, "seconds": 0.1252, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "old file, no build id", "round": 7, "seconds": 0.1334, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "all sections", "round": 7, "seconds": 0.1237, "gpu": 0.0, "latency": 106}
+{"project": "ruff", "change": "now", "round": 7, "seconds": 0.1356, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "no build id", "round": 7, "seconds": 0.1357, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "old file", "round": 7, "seconds": 0.1314, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "packed", "round": 7, "seconds": 0.1403, "gpu": 0.0, "latency": 100}
+{"project": "ruff", "change": "now again", "round": 7, "seconds": 0.1371, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "old file, no build id", "round": 8, "seconds": 0.1227, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "now again", "round": 8, "seconds": 0.1381, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "now", "round": 8, "seconds": 0.1469, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "old file", "round": 8, "seconds": 0.1334, "gpu": 0.0, "latency": 99}
+{"project": "ruff", "change": "no debug info", "round": 8, "seconds": 0.124, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "all sections", "round": 8, "seconds": 0.1268, "gpu": 0.0, "latency": 105}
+{"project": "ruff", "change": "no build id", "round": 8, "seconds": 0.1329, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "packed", "round": 8, "seconds": 0.1346, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "now again", "round": 9, "seconds": 0.1371, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "old file", "round": 9, "seconds": 0.1366, "gpu": 0.0, "latency": 100}
+{"project": "ruff", "change": "old file, no build id", "round": 9, "seconds": 0.1371, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "all sections", "round": 9, "seconds": 0.1255, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "now", "round": 9, "seconds": 0.1389, "gpu": 0.0, "latency": 105}
+{"project": "ruff", "change": "packed", "round": 9, "seconds": 0.1443, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "no debug info", "round": 9, "seconds": 0.1221, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "no build id", "round": 9, "seconds": 0.1238, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "old file", "round": 10, "seconds": 0.1298, "gpu": 0.0, "latency": 107}
+{"project": "ruff", "change": "all sections", "round": 10, "seconds": 0.1203, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "now again", "round": 10, "seconds": 0.1414, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "packed", "round": 10, "seconds": 0.1445, "gpu": 0.0, "latency": 105}
+{"project": "ruff", "change": "old file, no build id", "round": 10, "seconds": 0.131, "gpu": 0.0, "latency": 105}
+{"project": "ruff", "change": "no build id", "round": 10, "seconds": 0.1314, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "now", "round": 10, "seconds": 0.1448, "gpu": 0.0, "latency": 100}
+{"project": "ruff", "change": "no debug info", "round": 10, "seconds": 0.124, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "all sections", "round": 11, "seconds": 0.1264, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "packed", "round": 11, "seconds": 0.133, "gpu": 0.0, "latency": 100}
+{"project": "ruff", "change": "old file", "round": 11, "seconds": 0.137, "gpu": 0.0, "latency": 105}
+{"project": "ruff", "change": "no build id", "round": 11, "seconds": 0.1273, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "now again", "round": 11, "seconds": 0.1408, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "no debug info", "round": 11, "seconds": 0.1238, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "old file, no build id", "round": 11, "seconds": 0.1301, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "now", "round": 11, "seconds": 0.1469, "gpu": 0.0, "latency": 105}
+{"project": "ruff", "change": "packed", "round": 12, "seconds": 0.1377, "gpu": 0.0, "latency": 100}
+{"project": "ruff", "change": "no build id", "round": 12, "seconds": 0.1264, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "all sections", "round": 12, "seconds": 0.1212, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "no debug info", "round": 12, "seconds": 0.1209, "gpu": 0.0, "latency": 100}
+{"project": "ruff", "change": "old file", "round": 12, "seconds": 0.1308, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "now", "round": 12, "seconds": 0.1412, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "now again", "round": 12, "seconds": 0.1415, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "old file, no build id", "round": 12, "seconds": 0.1285, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "no build id", "round": 13, "seconds": 0.1295, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "no debug info", "round": 13, "seconds": 0.1195, "gpu": 0.0, "latency": 105}
+{"project": "ruff", "change": "packed", "round": 13, "seconds": 0.1281, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "now", "round": 13, "seconds": 0.1422, "gpu": 0.0, "latency": 105}
+{"project": "ruff", "change": "all sections", "round": 13, "seconds": 0.1186, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "old file, no build id", "round": 13, "seconds": 0.1269, "gpu": 0.0, "latency": 105}
+{"project": "ruff", "change": "old file", "round": 13, "seconds": 0.1378, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "now again", "round": 13, "seconds": 0.1512, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "no debug info", "round": 14, "seconds": 0.1204, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "now", "round": 14, "seconds": 0.141, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "no build id", "round": 14, "seconds": 0.1327, "gpu": 0.0, "latency": 99}
+{"project": "ruff", "change": "old file, no build id", "round": 14, "seconds": 0.1233, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "packed", "round": 14, "seconds": 0.1429, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "now again", "round": 14, "seconds": 0.1402, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "all sections", "round": 14, "seconds": 0.1246, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "old file", "round": 14, "seconds": 0.1334, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "now", "round": 15, "seconds": 0.1429, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "old file, no build id", "round": 15, "seconds": 0.1375, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "no debug info", "round": 15, "seconds": 0.1266, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "now again", "round": 15, "seconds": 0.1379, "gpu": 0.0, "latency": 105}
+{"project": "ruff", "change": "no build id", "round": 15, "seconds": 0.1331, "gpu": 0.0, "latency": 105}
+{"project": "ruff", "change": "old file", "round": 15, "seconds": 0.1452, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "packed", "round": 15, "seconds": 0.1419, "gpu": 0.0, "latency": 106}
+{"project": "ruff", "change": "all sections", "round": 15, "seconds": 0.1208, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "now", "round": 16, "seconds": 0.1483, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "no build id", "round": 16, "seconds": 0.1332, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "old file, no build id", "round": 16, "seconds": 0.1224, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "old file", "round": 16, "seconds": 0.1277, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "now again", "round": 16, "seconds": 0.1379, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "packed", "round": 16, "seconds": 0.1394, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "no debug info", "round": 16, "seconds": 0.1217, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "all sections", "round": 16, "seconds": 0.1287, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "no build id", "round": 17, "seconds": 0.1333, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "old file", "round": 17, "seconds": 0.1346, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "now", "round": 17, "seconds": 0.148, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "packed", "round": 17, "seconds": 0.1422, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "old file, no build id", "round": 17, "seconds": 0.1309, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "all sections", "round": 17, "seconds": 0.1209, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "now again", "round": 17, "seconds": 0.1356, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "no debug info", "round": 17, "seconds": 0.1205, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "old file", "round": 18, "seconds": 0.1392, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "packed", "round": 18, "seconds": 0.1389, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "no build id", "round": 18, "seconds": 0.1362, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "all sections", "round": 18, "seconds": 0.124, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "now", "round": 18, "seconds": 0.1406, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "no debug info", "round": 18, "seconds": 0.1162, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "old file, no build id", "round": 18, "seconds": 0.129, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "now again", "round": 18, "seconds": 0.1398, "gpu": 0.0, "latency": 99}
+{"project": "ruff", "change": "packed", "round": 19, "seconds": 0.1423, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "all sections", "round": 19, "seconds": 0.1325, "gpu": 0.0, "latency": 100}
+{"project": "ruff", "change": "old file", "round": 19, "seconds": 0.1323, "gpu": 0.0, "latency": 99}
+{"project": "ruff", "change": "no debug info", "round": 19, "seconds": 0.124, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "no build id", "round": 19, "seconds": 0.1272, "gpu": 0.0, "latency": 107}
+{"project": "ruff", "change": "now again", "round": 19, "seconds": 0.1406, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "now", "round": 19, "seconds": 0.1355, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "old file, no build id", "round": 19, "seconds": 0.1279, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "all sections", "round": 20, "seconds": 0.1205, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "no debug info", "round": 20, "seconds": 0.1237, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "packed", "round": 20, "seconds": 0.1456, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "now again", "round": 20, "seconds": 0.1445, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "old file", "round": 20, "seconds": 0.1248, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "old file, no build id", "round": 20, "seconds": 0.136, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "no build id", "round": 20, "seconds": 0.1287, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "now", "round": 20, "seconds": 0.1348, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "no debug info", "round": 21, "seconds": 0.1185, "gpu": 0.0, "latency": 104}
+{"project": "ruff", "change": "now again", "round": 21, "seconds": 0.1342, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "all sections", "round": 21, "seconds": 0.1258, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "old file, no build id", "round": 21, "seconds": 0.1332, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "packed", "round": 21, "seconds": 0.1394, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "now", "round": 21, "seconds": 0.1478, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "old file", "round": 21, "seconds": 0.1338, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "no build id", "round": 21, "seconds": 0.1335, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "now again", "round": 22, "seconds": 0.1463, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "old file, no build id", "round": 22, "seconds": 0.1287, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "no debug info", "round": 22, "seconds": 0.1201, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "now", "round": 22, "seconds": 0.1467, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "all sections", "round": 22, "seconds": 0.1242, "gpu": 0.0, "latency": 100}
+{"project": "ruff", "change": "no build id", "round": 22, "seconds": 0.1326, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "packed", "round": 22, "seconds": 0.1378, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "old file", "round": 22, "seconds": 0.1398, "gpu": 0.0, "latency": 106}
+{"project": "ruff", "change": "old file, no build id", "round": 23, "seconds": 0.1293, "gpu": 0.0, "latency": 103}
+{"project": "ruff", "change": "now", "round": 23, "seconds": 0.1312, "gpu": 0.0, "latency": 107}
+{"project": "ruff", "change": "now again", "round": 23, "seconds": 0.1361, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "no build id", "round": 23, "seconds": 0.1389, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "no debug info", "round": 23, "seconds": 0.1205, "gpu": 0.0, "latency": 100}
+{"project": "ruff", "change": "old file", "round": 23, "seconds": 0.1352, "gpu": 0.0, "latency": 102}
+{"project": "ruff", "change": "all sections", "round": 23, "seconds": 0.1293, "gpu": 0.0, "latency": 101}
+{"project": "ruff", "change": "packed", "round": 23, "seconds": 0.1438, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 0, "seconds": 0.143, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "old file", "round": 0, "seconds": 0.1549, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "now", "round": 0, "seconds": 0.1571, "gpu": 0.0, "latency": 104}
+{"project": "rust-analyzer", "change": "packed", "round": 0, "seconds": 0.1511, "gpu": 0.0, "latency": 105}
+{"project": "rust-analyzer", "change": "no debug info", "round": 0, "seconds": 0.1431, "gpu": 0.0, "latency": 104}
+{"project": "rust-analyzer", "change": "all sections", "round": 0, "seconds": 0.1379, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "now again", "round": 0, "seconds": 0.1527, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "no build id", "round": 0, "seconds": 0.1407, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "old file", "round": 1, "seconds": 0.1577, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "packed", "round": 1, "seconds": 0.1529, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 1, "seconds": 0.1389, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "all sections", "round": 1, "seconds": 0.1418, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "now", "round": 1, "seconds": 0.1522, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "no build id", "round": 1, "seconds": 0.1457, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "no debug info", "round": 1, "seconds": 0.1497, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "now again", "round": 1, "seconds": 0.1522, "gpu": 0.0, "latency": 104}
+{"project": "rust-analyzer", "change": "packed", "round": 2, "seconds": 0.1554, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "all sections", "round": 2, "seconds": 0.1359, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "old file", "round": 2, "seconds": 0.1483, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "no build id", "round": 2, "seconds": 0.1432, "gpu": 0.0, "latency": 106}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 2, "seconds": 0.1368, "gpu": 0.0, "latency": 104}
+{"project": "rust-analyzer", "change": "now again", "round": 2, "seconds": 0.157, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "now", "round": 2, "seconds": 0.1575, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "no debug info", "round": 2, "seconds": 0.1455, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "all sections", "round": 3, "seconds": 0.1355, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "no build id", "round": 3, "seconds": 0.1401, "gpu": 0.0, "latency": 105}
+{"project": "rust-analyzer", "change": "packed", "round": 3, "seconds": 0.1559, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "now again", "round": 3, "seconds": 0.1532, "gpu": 0.0, "latency": 104}
+{"project": "rust-analyzer", "change": "old file", "round": 3, "seconds": 0.1492, "gpu": 0.0, "latency": 104}
+{"project": "rust-analyzer", "change": "no debug info", "round": 3, "seconds": 0.1498, "gpu": 0.0, "latency": 104}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 3, "seconds": 0.1417, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "now", "round": 3, "seconds": 0.1543, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "no build id", "round": 4, "seconds": 0.1465, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "now again", "round": 4, "seconds": 0.1553, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "all sections", "round": 4, "seconds": 0.1311, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "no debug info", "round": 4, "seconds": 0.15, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "packed", "round": 4, "seconds": 0.1549, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "now", "round": 4, "seconds": 0.1531, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "old file", "round": 4, "seconds": 0.158, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 4, "seconds": 0.1411, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "now again", "round": 5, "seconds": 0.163, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "no debug info", "round": 5, "seconds": 0.1456, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "no build id", "round": 5, "seconds": 0.1498, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "now", "round": 5, "seconds": 0.1572, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "all sections", "round": 5, "seconds": 0.1375, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 5, "seconds": 0.142, "gpu": 0.0, "latency": 104}
+{"project": "rust-analyzer", "change": "packed", "round": 5, "seconds": 0.1548, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "old file", "round": 5, "seconds": 0.1533, "gpu": 0.0, "latency": 106}
+{"project": "rust-analyzer", "change": "no debug info", "round": 6, "seconds": 0.1516, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "now", "round": 6, "seconds": 0.1558, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "now again", "round": 6, "seconds": 0.1552, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 6, "seconds": 0.1435, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "no build id", "round": 6, "seconds": 0.1503, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "old file", "round": 6, "seconds": 0.1511, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "all sections", "round": 6, "seconds": 0.1422, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "packed", "round": 6, "seconds": 0.1568, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "now", "round": 7, "seconds": 0.1579, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 7, "seconds": 0.137, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "no debug info", "round": 7, "seconds": 0.1527, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "old file", "round": 7, "seconds": 0.1568, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "now again", "round": 7, "seconds": 0.1559, "gpu": 0.0, "latency": 106}
+{"project": "rust-analyzer", "change": "packed", "round": 7, "seconds": 0.1541, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "no build id", "round": 7, "seconds": 0.1474, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "all sections", "round": 7, "seconds": 0.1431, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "now", "round": 8, "seconds": 0.1513, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "now again", "round": 8, "seconds": 0.1548, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 8, "seconds": 0.1401, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "no build id", "round": 8, "seconds": 0.1495, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "no debug info", "round": 8, "seconds": 0.151, "gpu": 0.0, "latency": 104}
+{"project": "rust-analyzer", "change": "old file", "round": 8, "seconds": 0.1453, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "packed", "round": 8, "seconds": 0.1537, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "all sections", "round": 8, "seconds": 0.1335, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "now again", "round": 9, "seconds": 0.1574, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "no build id", "round": 9, "seconds": 0.143, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "now", "round": 9, "seconds": 0.1554, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "old file", "round": 9, "seconds": 0.1544, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 9, "seconds": 0.1386, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "all sections", "round": 9, "seconds": 0.1352, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "no debug info", "round": 9, "seconds": 0.1502, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "packed", "round": 9, "seconds": 0.1587, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "no build id", "round": 10, "seconds": 0.1456, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "old file", "round": 10, "seconds": 0.1499, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "now again", "round": 10, "seconds": 0.1638, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "all sections", "round": 10, "seconds": 0.1398, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "now", "round": 10, "seconds": 0.1609, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "packed", "round": 10, "seconds": 0.1554, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 10, "seconds": 0.1394, "gpu": 0.0, "latency": 104}
+{"project": "rust-analyzer", "change": "no debug info", "round": 10, "seconds": 0.1479, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "old file", "round": 11, "seconds": 0.1504, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "all sections", "round": 11, "seconds": 0.1394, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "no build id", "round": 11, "seconds": 0.1441, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "packed", "round": 11, "seconds": 0.1522, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "now again", "round": 11, "seconds": 0.1576, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "no debug info", "round": 11, "seconds": 0.1377, "gpu": 0.0, "latency": 106}
+{"project": "rust-analyzer", "change": "now", "round": 11, "seconds": 0.1556, "gpu": 0.0, "latency": 104}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 11, "seconds": 0.1406, "gpu": 0.0, "latency": 105}
+{"project": "rust-analyzer", "change": "all sections", "round": 12, "seconds": 0.1351, "gpu": 0.0, "latency": 105}
+{"project": "rust-analyzer", "change": "packed", "round": 12, "seconds": 0.1547, "gpu": 0.0, "latency": 106}
+{"project": "rust-analyzer", "change": "old file", "round": 12, "seconds": 0.1554, "gpu": 0.0, "latency": 98}
+{"project": "rust-analyzer", "change": "no debug info", "round": 12, "seconds": 0.1514, "gpu": 0.0, "latency": 105}
+{"project": "rust-analyzer", "change": "no build id", "round": 12, "seconds": 0.1437, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 12, "seconds": 0.1368, "gpu": 0.0, "latency": 104}
+{"project": "rust-analyzer", "change": "now again", "round": 12, "seconds": 0.1581, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "now", "round": 12, "seconds": 0.1553, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "packed", "round": 13, "seconds": 0.1515, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "no debug info", "round": 13, "seconds": 0.1524, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "all sections", "round": 13, "seconds": 0.1358, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 13, "seconds": 0.1387, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "old file", "round": 13, "seconds": 0.1467, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "now", "round": 13, "seconds": 0.158, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "no build id", "round": 13, "seconds": 0.1416, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "now again", "round": 13, "seconds": 0.1572, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "no debug info", "round": 14, "seconds": 0.1507, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 14, "seconds": 0.1426, "gpu": 0.0, "latency": 105}
+{"project": "rust-analyzer", "change": "packed", "round": 14, "seconds": 0.1583, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "now", "round": 14, "seconds": 0.1554, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "all sections", "round": 14, "seconds": 0.1344, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "now again", "round": 14, "seconds": 0.1515, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "old file", "round": 14, "seconds": 0.1546, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "no build id", "round": 14, "seconds": 0.1453, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 15, "seconds": 0.1421, "gpu": 0.0, "latency": 107}
+{"project": "rust-analyzer", "change": "now", "round": 15, "seconds": 0.1517, "gpu": 0.0, "latency": 105}
+{"project": "rust-analyzer", "change": "no debug info", "round": 15, "seconds": 0.1497, "gpu": 0.0, "latency": 104}
+{"project": "rust-analyzer", "change": "now again", "round": 15, "seconds": 0.1513, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "packed", "round": 15, "seconds": 0.1574, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "no build id", "round": 15, "seconds": 0.1443, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "all sections", "round": 15, "seconds": 0.1349, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "old file", "round": 15, "seconds": 0.1463, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "all sections", "round": 16, "seconds": 0.1373, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "now again", "round": 16, "seconds": 0.1593, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "packed", "round": 16, "seconds": 0.1581, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "old file", "round": 16, "seconds": 0.1556, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 16, "seconds": 0.1421, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "now", "round": 16, "seconds": 0.1562, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "no build id", "round": 16, "seconds": 0.1441, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "no debug info", "round": 16, "seconds": 0.1449, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "now again", "round": 17, "seconds": 0.157, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "old file", "round": 17, "seconds": 0.1485, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "all sections", "round": 17, "seconds": 0.1385, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "now", "round": 17, "seconds": 0.1536, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "packed", "round": 17, "seconds": 0.1455, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "no debug info", "round": 17, "seconds": 0.1441, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 17, "seconds": 0.135, "gpu": 0.0, "latency": 105}
+{"project": "rust-analyzer", "change": "no build id", "round": 17, "seconds": 0.1407, "gpu": 0.0, "latency": 104}
+{"project": "rust-analyzer", "change": "old file", "round": 18, "seconds": 0.1467, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "now", "round": 18, "seconds": 0.1502, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "now again", "round": 18, "seconds": 0.155, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "no debug info", "round": 18, "seconds": 0.1408, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "all sections", "round": 18, "seconds": 0.1369, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "no build id", "round": 18, "seconds": 0.144, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "packed", "round": 18, "seconds": 0.1517, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 18, "seconds": 0.1372, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "now", "round": 19, "seconds": 0.1517, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "no debug info", "round": 19, "seconds": 0.1448, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "old file", "round": 19, "seconds": 0.1514, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "no build id", "round": 19, "seconds": 0.1385, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "now again", "round": 19, "seconds": 0.1535, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 19, "seconds": 0.1416, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "all sections", "round": 19, "seconds": 0.1362, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "packed", "round": 19, "seconds": 0.1539, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "no debug info", "round": 20, "seconds": 0.1479, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "no build id", "round": 20, "seconds": 0.1483, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "now", "round": 20, "seconds": 0.1614, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 20, "seconds": 0.1383, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "old file", "round": 20, "seconds": 0.1533, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "packed", "round": 20, "seconds": 0.154, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "now again", "round": 20, "seconds": 0.1542, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "all sections", "round": 20, "seconds": 0.1393, "gpu": 0.0, "latency": 104}
+{"project": "rust-analyzer", "change": "no build id", "round": 21, "seconds": 0.1423, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 21, "seconds": 0.1416, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "no debug info", "round": 21, "seconds": 0.1463, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "packed", "round": 21, "seconds": 0.1499, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "now", "round": 21, "seconds": 0.1548, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "all sections", "round": 21, "seconds": 0.1355, "gpu": 0.0, "latency": 105}
+{"project": "rust-analyzer", "change": "old file", "round": 21, "seconds": 0.1475, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "now again", "round": 21, "seconds": 0.16, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 22, "seconds": 0.136, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "packed", "round": 22, "seconds": 0.1558, "gpu": 0.0, "latency": 101}
+{"project": "rust-analyzer", "change": "no build id", "round": 22, "seconds": 0.1465, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "all sections", "round": 22, "seconds": 0.1313, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "no debug info", "round": 22, "seconds": 0.1404, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "now again", "round": 22, "seconds": 0.1536, "gpu": 0.0, "latency": 104}
+{"project": "rust-analyzer", "change": "now", "round": 22, "seconds": 0.1494, "gpu": 0.0, "latency": 102}
+{"project": "rust-analyzer", "change": "old file", "round": 22, "seconds": 0.1477, "gpu": 0.0, "latency": 104}
+{"project": "rust-analyzer", "change": "packed", "round": 23, "seconds": 0.1565, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "all sections", "round": 23, "seconds": 0.138, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "old file, no build id", "round": 23, "seconds": 0.1457, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "now again", "round": 23, "seconds": 0.1643, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "no build id", "round": 23, "seconds": 0.1461, "gpu": 0.0, "latency": 100}
+{"project": "rust-analyzer", "change": "old file", "round": 23, "seconds": 0.1524, "gpu": 0.0, "latency": 99}
+{"project": "rust-analyzer", "change": "no debug info", "round": 23, "seconds": 0.1468, "gpu": 0.0, "latency": 103}
+{"project": "rust-analyzer", "change": "now", "round": 23, "seconds": 0.1497, "gpu": 0.0, "latency": 99}
+{"project": "ripgrep", "change": "now again", "round": 0, "seconds": 0.0446, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "old file", "round": 0, "seconds": 0.0446, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "all sections", "round": 0, "seconds": 0.0447, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "packed", "round": 0, "seconds": 0.0511, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "now", "round": 0, "seconds": 0.0443, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "old file, no build id", "round": 0, "seconds": 0.0435, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "no build id", "round": 0, "seconds": 0.0452, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "no debug info", "round": 0, "seconds": 0.0428, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "old file", "round": 1, "seconds": 0.0461, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "packed", "round": 1, "seconds": 0.0495, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "now again", "round": 1, "seconds": 0.046, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "old file, no build id", "round": 1, "seconds": 0.0401, "gpu": 0.0, "latency": 105}
+{"project": "ripgrep", "change": "all sections", "round": 1, "seconds": 0.0427, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "no debug info", "round": 1, "seconds": 0.0439, "gpu": 0.0, "latency": 105}
+{"project": "ripgrep", "change": "now", "round": 1, "seconds": 0.0477, "gpu": 0.0, "latency": 100}
+{"project": "ripgrep", "change": "no build id", "round": 1, "seconds": 0.0434, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "packed", "round": 2, "seconds": 0.0455, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "old file, no build id", "round": 2, "seconds": 0.039, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "old file", "round": 2, "seconds": 0.0455, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "no debug info", "round": 2, "seconds": 0.0422, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "now again", "round": 2, "seconds": 0.0465, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "no build id", "round": 2, "seconds": 0.0396, "gpu": 0.0, "latency": 105}
+{"project": "ripgrep", "change": "all sections", "round": 2, "seconds": 0.0447, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "now", "round": 2, "seconds": 0.0412, "gpu": 0.0, "latency": 100}
+{"project": "ripgrep", "change": "old file, no build id", "round": 3, "seconds": 0.0414, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "no debug info", "round": 3, "seconds": 0.0429, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "packed", "round": 3, "seconds": 0.0463, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "no build id", "round": 3, "seconds": 0.0423, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "old file", "round": 3, "seconds": 0.0472, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "now", "round": 3, "seconds": 0.0466, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "now again", "round": 3, "seconds": 0.0467, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "all sections", "round": 3, "seconds": 0.0397, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "no debug info", "round": 4, "seconds": 0.0455, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "no build id", "round": 4, "seconds": 0.0436, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "old file, no build id", "round": 4, "seconds": 0.0411, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "now", "round": 4, "seconds": 0.042, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "packed", "round": 4, "seconds": 0.0513, "gpu": 0.0, "latency": 99}
+{"project": "ripgrep", "change": "all sections", "round": 4, "seconds": 0.0442, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "old file", "round": 4, "seconds": 0.0486, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "now again", "round": 4, "seconds": 0.047, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "no build id", "round": 5, "seconds": 0.0398, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "now", "round": 5, "seconds": 0.0481, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "no debug info", "round": 5, "seconds": 0.0403, "gpu": 0.0, "latency": 100}
+{"project": "ripgrep", "change": "all sections", "round": 5, "seconds": 0.0414, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "old file, no build id", "round": 5, "seconds": 0.0404, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "now again", "round": 5, "seconds": 0.0436, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "packed", "round": 5, "seconds": 0.0491, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "old file", "round": 5, "seconds": 0.0404, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "now", "round": 6, "seconds": 0.0426, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "all sections", "round": 6, "seconds": 0.0445, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "no build id", "round": 6, "seconds": 0.0406, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "now again", "round": 6, "seconds": 0.0434, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "no debug info", "round": 6, "seconds": 0.0418, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "old file", "round": 6, "seconds": 0.0401, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "old file, no build id", "round": 6, "seconds": 0.0403, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "packed", "round": 6, "seconds": 0.0452, "gpu": 0.0, "latency": 99}
+{"project": "ripgrep", "change": "all sections", "round": 7, "seconds": 0.0427, "gpu": 0.0, "latency": 100}
+{"project": "ripgrep", "change": "now again", "round": 7, "seconds": 0.044, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "now", "round": 7, "seconds": 0.0446, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "old file", "round": 7, "seconds": 0.0447, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "no build id", "round": 7, "seconds": 0.0417, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "packed", "round": 7, "seconds": 0.0467, "gpu": 0.0, "latency": 100}
+{"project": "ripgrep", "change": "no debug info", "round": 7, "seconds": 0.0395, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "old file, no build id", "round": 7, "seconds": 0.0455, "gpu": 0.0, "latency": 105}
+{"project": "ripgrep", "change": "all sections", "round": 8, "seconds": 0.0416, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "now", "round": 8, "seconds": 0.0479, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "packed", "round": 8, "seconds": 0.0452, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "no debug info", "round": 8, "seconds": 0.0422, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "old file", "round": 8, "seconds": 0.0435, "gpu": 0.0, "latency": 99}
+{"project": "ripgrep", "change": "no build id", "round": 8, "seconds": 0.0408, "gpu": 0.0, "latency": 100}
+{"project": "ripgrep", "change": "now again", "round": 8, "seconds": 0.043, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "old file, no build id", "round": 8, "seconds": 0.0414, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "now", "round": 9, "seconds": 0.0504, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "no debug info", "round": 9, "seconds": 0.0409, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "all sections", "round": 9, "seconds": 0.0432, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "no build id", "round": 9, "seconds": 0.0408, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "packed", "round": 9, "seconds": 0.0499, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "old file, no build id", "round": 9, "seconds": 0.0403, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "old file", "round": 9, "seconds": 0.0413, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "now again", "round": 9, "seconds": 0.0447, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "no debug info", "round": 10, "seconds": 0.0434, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "no build id", "round": 10, "seconds": 0.0415, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "now", "round": 10, "seconds": 0.0466, "gpu": 0.0, "latency": 106}
+{"project": "ripgrep", "change": "old file, no build id", "round": 10, "seconds": 0.0373, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "all sections", "round": 10, "seconds": 0.0434, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "now again", "round": 10, "seconds": 0.0438, "gpu": 0.0, "latency": 100}
+{"project": "ripgrep", "change": "packed", "round": 10, "seconds": 0.0448, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "old file", "round": 10, "seconds": 0.0463, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "no build id", "round": 11, "seconds": 0.039, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "old file, no build id", "round": 11, "seconds": 0.0379, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "no debug info", "round": 11, "seconds": 0.0444, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "now again", "round": 11, "seconds": 0.0406, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "now", "round": 11, "seconds": 0.0471, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "old file", "round": 11, "seconds": 0.0438, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "all sections", "round": 11, "seconds": 0.0438, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "packed", "round": 11, "seconds": 0.048, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "old file, no build id", "round": 12, "seconds": 0.0402, "gpu": 0.0, "latency": 105}
+{"project": "ripgrep", "change": "now again", "round": 12, "seconds": 0.0471, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "no build id", "round": 12, "seconds": 0.0419, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "old file", "round": 12, "seconds": 0.0436, "gpu": 0.0, "latency": 100}
+{"project": "ripgrep", "change": "no debug info", "round": 12, "seconds": 0.042, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "packed", "round": 12, "seconds": 0.0495, "gpu": 0.0, "latency": 106}
+{"project": "ripgrep", "change": "now", "round": 12, "seconds": 0.0473, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "all sections", "round": 12, "seconds": 0.0452, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "now again", "round": 13, "seconds": 0.045, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "old file", "round": 13, "seconds": 0.0475, "gpu": 0.0, "latency": 106}
+{"project": "ripgrep", "change": "old file, no build id", "round": 13, "seconds": 0.036, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "packed", "round": 13, "seconds": 0.0456, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "no build id", "round": 13, "seconds": 0.0395, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "all sections", "round": 13, "seconds": 0.0458, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "no debug info", "round": 13, "seconds": 0.0402, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "now", "round": 13, "seconds": 0.0451, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "old file", "round": 14, "seconds": 0.0427, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "packed", "round": 14, "seconds": 0.0443, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "now again", "round": 14, "seconds": 0.0442, "gpu": 0.0, "latency": 107}
+{"project": "ripgrep", "change": "all sections", "round": 14, "seconds": 0.0449, "gpu": 0.0, "latency": 106}
+{"project": "ripgrep", "change": "old file, no build id", "round": 14, "seconds": 0.0408, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "now", "round": 14, "seconds": 0.0455, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "no build id", "round": 14, "seconds": 0.0425, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "no debug info", "round": 14, "seconds": 0.0386, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "packed", "round": 15, "seconds": 0.044, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "all sections", "round": 15, "seconds": 0.0435, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "old file", "round": 15, "seconds": 0.045, "gpu": 0.0, "latency": 110}
+{"project": "ripgrep", "change": "now", "round": 15, "seconds": 0.0419, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "now again", "round": 15, "seconds": 0.0422, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "no debug info", "round": 15, "seconds": 0.04, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "old file, no build id", "round": 15, "seconds": 0.0416, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "no build id", "round": 15, "seconds": 0.0403, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "packed", "round": 16, "seconds": 0.0468, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "all sections", "round": 16, "seconds": 0.0436, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "now", "round": 16, "seconds": 0.0411, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "old file", "round": 16, "seconds": 0.0461, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "old file, no build id", "round": 16, "seconds": 0.0415, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "no build id", "round": 16, "seconds": 0.0397, "gpu": 0.0, "latency": 106}
+{"project": "ripgrep", "change": "no debug info", "round": 16, "seconds": 0.0393, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "now again", "round": 16, "seconds": 0.0455, "gpu": 0.0, "latency": 107}
+{"project": "ripgrep", "change": "all sections", "round": 17, "seconds": 0.0432, "gpu": 0.0, "latency": 105}
+{"project": "ripgrep", "change": "old file", "round": 17, "seconds": 0.0378, "gpu": 0.0, "latency": 107}
+{"project": "ripgrep", "change": "packed", "round": 17, "seconds": 0.0481, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "no build id", "round": 17, "seconds": 0.0402, "gpu": 0.0, "latency": 105}
+{"project": "ripgrep", "change": "now", "round": 17, "seconds": 0.0454, "gpu": 0.0, "latency": 118}
+{"project": "ripgrep", "change": "now again", "round": 17, "seconds": 0.0446, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "old file, no build id", "round": 17, "seconds": 0.0424, "gpu": 0.0, "latency": 105}
+{"project": "ripgrep", "change": "no debug info", "round": 17, "seconds": 0.0396, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "old file", "round": 18, "seconds": 0.0446, "gpu": 0.0, "latency": 106}
+{"project": "ripgrep", "change": "no build id", "round": 18, "seconds": 0.0378, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "all sections", "round": 18, "seconds": 0.04, "gpu": 0.0, "latency": 105}
+{"project": "ripgrep", "change": "now again", "round": 18, "seconds": 0.0438, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "packed", "round": 18, "seconds": 0.0434, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "no debug info", "round": 18, "seconds": 0.044, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "now", "round": 18, "seconds": 0.0422, "gpu": 0.0, "latency": 100}
+{"project": "ripgrep", "change": "old file, no build id", "round": 18, "seconds": 0.0409, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "no build id", "round": 19, "seconds": 0.0409, "gpu": 0.0, "latency": 106}
+{"project": "ripgrep", "change": "now again", "round": 19, "seconds": 0.0475, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "old file", "round": 19, "seconds": 0.0412, "gpu": 0.0, "latency": 105}
+{"project": "ripgrep", "change": "no debug info", "round": 19, "seconds": 0.0396, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "all sections", "round": 19, "seconds": 0.0435, "gpu": 0.0, "latency": 100}
+{"project": "ripgrep", "change": "old file, no build id", "round": 19, "seconds": 0.0417, "gpu": 0.0, "latency": 105}
+{"project": "ripgrep", "change": "packed", "round": 19, "seconds": 0.0476, "gpu": 0.0, "latency": 106}
+{"project": "ripgrep", "change": "now", "round": 19, "seconds": 0.0454, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "now again", "round": 20, "seconds": 0.0423, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "no debug info", "round": 20, "seconds": 0.0415, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "no build id", "round": 20, "seconds": 0.0399, "gpu": 0.0, "latency": 100}
+{"project": "ripgrep", "change": "old file, no build id", "round": 20, "seconds": 0.0385, "gpu": 0.0, "latency": 100}
+{"project": "ripgrep", "change": "old file", "round": 20, "seconds": 0.0418, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "now", "round": 20, "seconds": 0.0436, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "all sections", "round": 20, "seconds": 0.0433, "gpu": 0.0, "latency": 101}
+{"project": "ripgrep", "change": "packed", "round": 20, "seconds": 0.0445, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "no debug info", "round": 21, "seconds": 0.0413, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "old file, no build id", "round": 21, "seconds": 0.0403, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "now again", "round": 21, "seconds": 0.0426, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "now", "round": 21, "seconds": 0.0456, "gpu": 0.0, "latency": 102}
+{"project": "ripgrep", "change": "no build id", "round": 21, "seconds": 0.039, "gpu": 0.0, "latency": 100}
+{"project": "ripgrep", "change": "packed", "round": 21, "seconds": 0.0475, "gpu": 0.0, "latency": 99}
+{"project": "ripgrep", "change": "old file", "round": 21, "seconds": 0.0463, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "all sections", "round": 21, "seconds": 0.0407, "gpu": 0.0, "latency": 100}
+{"project": "ripgrep", "change": "old file, no build id", "round": 22, "seconds": 0.0401, "gpu": 0.0, "latency": 100}
+{"project": "ripgrep", "change": "now", "round": 22, "seconds": 0.0453, "gpu": 0.0, "latency": 105}
+{"project": "ripgrep", "change": "no debug info", "round": 22, "seconds": 0.0456, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "packed", "round": 22, "seconds": 0.0467, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "now again", "round": 22, "seconds": 0.044, "gpu": 0.0, "latency": 106}
+{"project": "ripgrep", "change": "all sections", "round": 22, "seconds": 0.0417, "gpu": 0.0, "latency": 106}
+{"project": "ripgrep", "change": "no build id", "round": 22, "seconds": 0.0426, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "old file", "round": 22, "seconds": 0.04, "gpu": 0.0, "latency": 106}
+{"project": "ripgrep", "change": "now", "round": 23, "seconds": 0.0448, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "packed", "round": 23, "seconds": 0.0456, "gpu": 0.0, "latency": 104}
+{"project": "ripgrep", "change": "old file, no build id", "round": 23, "seconds": 0.0393, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "all sections", "round": 23, "seconds": 0.0396, "gpu": 0.0, "latency": 99}
+{"project": "ripgrep", "change": "no debug info", "round": 23, "seconds": 0.0411, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "old file", "round": 23, "seconds": 0.0411, "gpu": 0.0, "latency": 103}
+{"project": "ripgrep", "change": "now again", "round": 23, "seconds": 0.0451, "gpu": 0.0, "latency": 105}
+{"project": "ripgrep", "change": "no build id", "round": 23, "seconds": 0.0389, "gpu": 0.0, "latency": 104}
