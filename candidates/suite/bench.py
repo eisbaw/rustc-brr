@@ -80,11 +80,15 @@ class Tree:
         a = pathlib.Path(s.env.get('BENCH_CARGO', f'{OFFICIAL}/cargo')); s.programs = [f.resolve() for f in ([a, a.parent/'cargo', a.parent/'wrapper'] if a.name == 'brr' else [a]) if f.exists()]  # Cargo too starts slower if a linker has just written it
     def cargo(s, what, target):
         if 'BENCH_FORGET' in s.env: pathlib.Path(s.env['CARGO_HOME'], '.unit-times').unlink(missing_ok=True)
-        a = s.env.get('BENCH_CARGO', 'cargo'); e = {**s.env, 'CARGO_TARGET_DIR': str(target)}; s.blocks = blocks(); c = cpu(); p = stalled(); m = kernel(); t = time.time(); r = subprocess.Popen([a, what, '--offline', '-q', *(['--no-run', '--workspace'] if what == 'test' else ['-p', s.package, '--bin', s.program]), *s.args], cwd=s.dir, env=e, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors='replace', process_group=0); err = r.communicate()[1]; w = time.time() - t; s.window = t, t + w; s.stalls = [round(y - x, 2) for x, y in zip(p, stalled())]; s.vm = {k: y - x for k, x, y in zip(VM, m, kernel()) if y > x}
+        a = s.env.get('BENCH_CARGO', 'cargo'); e = {**s.env, 'CARGO_TARGET_DIR': str(target)}; s.blocks = blocks(); c = cpu(); p = stalled(); m = kernel(); t = time.time(); r = subprocess.Popen([a, what, '--offline', '-q', *(['--no-run', '--workspace'] if what == 'test' else ['-p', s.package, '--bin', s.program]), *s.args], cwd=s.dir, env=e, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors='replace', process_group=0); err = s.end_of(r); w = time.time() - t; s.window = t, t + w; s.stalls = [round(y - x, 2) for x, y in zip(p, stalled())]; s.vm = {k: y - x for k, x, y in zip(VM, m, kernel()) if y > x}
         try:
             while True: os.waitpid(-r.pid, 0)  # without this, the time of the linker is missing, as in all results before 2026-12-26 06:00
         except ChildProcessError: s.cpu = cpu() - c
         assert r.returncode == 0, f'{s.p}, {s.setup}, {what}: ' + err[-3000:]; return w
+    def end_of(s, build):
+        """What it has written to stderr. A build that hangs is an error, and not a reason to wait all night."""
+        try: return build.communicate(timeout=900)[1]
+        except subprocess.TimeoutExpired: os.killpg(build.pid, 9); build.wait(); raise SystemExit(f'{s.p}, {s.setup}: hangs, ended after 900 s')
     def inputs(s):
         """What every build from nothing reads: the compiler with its libraries, the project, and the sources of its packages."""
         names = set(re.findall(r'name = "([^"]+)"\nversion = "([^"]+)"\nsource = "registry', (s.dir/'Cargo.lock').read_text()))

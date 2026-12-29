@@ -4,7 +4,7 @@ title: 'Harden rustc-brr: leftovers of the reviews of 2026-12-29'
 status: Draft
 assignee: []
 created_date: '2026-12-29T08:07:00Z'
-updated_date: '2026-12-29T16:17:00Z'
+updated_date: '2026-12-29T19:44:00Z'
 labels:
   - rustc-brr
   - hardening
@@ -31,7 +31,12 @@ Rare faults and gaps that the QA and architecture reviews of the release version
 - [x] #9 cargo expand works with libraries (-Zunpretty=expanded left with an error after printing)
 - [ ] #10 Messages name files of the standard library as an official compiler does (/rustc/HASH/library/..., or the file of rust-src), not relative as library/core/...: rust.remap-debuginfo in optimized.sh, with a check that the profile still counts
 - [x] #11 Known why the second build in tests/times.py was not empty once (step 'there again' of check, 2026-12-29)
-- [ ] #12 Known how often rustc crashes in pthread_detach (glibc: the thread ends and frees its memory between two instructions of pthread_detach), and whether joining the threads of code generation avoids it at no cost
+- [x] #12 Known how often rustc crashes in pthread_detach (glibc: the thread ends and frees its memory between two instructions of pthread_detach), and whether joining the threads of code generation avoids it at no cost
+- [ ] #13 Known whether an unmodified rustc with 8 threads also panics now and then for endless recursion (recursion-issue-118590), besides the right error; recursion.sh, 300 runs each
+- [ ] #14 failing.py also runs with the wrapper, with -Zearly-start and with -Zmemory-pool
+- [ ] #15 README of the candidate: the table of variables says that builds are slower with BRR_BACKEND=llvm, and that switching the backend compiles everything again; the head of brr names BRR_POOL; the limits are grouped by how much they hurt
+- [ ] #16 ruff with opt-level 0 measured, to confirm why its programs are so slow with Cranelift
+- [ ] #17 aws-lc-sys and ring: on the laptop, builds with the front end for C took longer than without; looked at on gx10 (realc.py prints the times)
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -41,4 +46,9 @@ Done in the version after the one of the README: ACs 1, 2 and 4 (branch next: 18
 
 2026-12-29, #11: the wrapper gave results that are up to date the time of the clock, and cargo check gives a crate its start time as the file system says it, up to a tick earlier. Cargo said: 'the dependency m was rebuilt, 263345ns after last build'. Also in the version published on 2026-12-28 (same lines, 0 of 1200 runs there, 6 of 1200 in the next one). Fixed on the branch next (7eba587): the file system sets the time; times.py looks at the times of all libraries, 65 of 76 steps fail with the old wrapper.
 2026-12-29, new: rustc of the branch next ended once with SIGSEGV on the laptop (1 of about 230 runs of times.py, 8 at once), in pthread_detach, called where spawn_work drops the JoinHandle. The core dump shows that the thread was gone and its memory unmapped, after the first of two instructions had marked it as detached. spawn_work is as in the official rustc, which can therefore crash in the same way.
+
+2026-12-29, #12: 8000 compilations of a small library with 256 units on the laptop, 40 at once: no crash. So far 1 crash in about 230 runs of times.py. Known in glibc as BZ #19951. A way out in rustc: the coordinator joins a thread when its result arrives, instead of dropping the JoinHandle.
+2026-12-29: the published version is aa5b7ac (public), dc5bb1f here. The next one passes all tests on gx10; same.py failed there first because LLVM with line tables only names functions without the crate, which was a fault of the test.
+
+2026-12-29, evening, in branch next: #12 done in another way. rustc joins the threads for units now, and the thread for huge pages, which can end at once, is never detached. threads.py counts the calls: 11 of 12 cases wrong before, 0 after. #10 is built (rust.remap-debuginfo) and checked on the laptop, gx10 builds it tonight with a new profile. Also fixed there: brr-cc started itself for ever if a build script handed it on as CC (jemalloc), never published; a program without std with its own eh_personality, and targets without unwind tables, made the compiler panic with Cranelift, also in the published version.
 <!-- SECTION:NOTES:END -->
