@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # brr COMMAND...: Cargo with the compiler, the wrapper and the settings of rustc-brr, for example brr build or brr check. Needs mold in PATH.
 # BRR_BACKEND=llvm     LLVM instead of Cranelift, also in dev builds: programs run faster, builds of large crates take longer
+# BRR_CC_DIR=          build scripts call the C compiler directly
 # BRR_LOG=FILE         why each library and program was compiled, or that it was not
 # brr --flags prints the flags for rustc, without the one that chooses the linker. Your own RUSTFLAGS come after them; flags in .cargo/config.toml do not count, as always when RUSTFLAGS is set.
 set -euo pipefail
 here=$(realpath "$0"); here=${here%/*}; fail() { echo "brr: $*" >&2; exit 2; }
 flags="-Zunstable-options"; [[ ${RUSTFLAGS:-} == *--jobs-frontend* ]] || flags+=" --jobs-frontend=8"  # rustc takes it only once, and yours counts
 flags+=" -Zinterface-hash -Zstable-impl-numbers -Zgeneric-keys -Zmacros-ahead"
-flags+=" -Zparallel-metadata -Zmetadata-chunks=8 -Zearly-visibilities -Zearly-collection -Zmetadata-beside-lints -Zcodegen-beside-metadata -Zcomplete-units -Zincremental-result-files=32 -Zfast-exit -Zparallel-parsing"
+flags+=" -Zparallel-metadata -Zearly-visibilities -Zearly-collection -Zmetadata-beside-lints -Zcodegen-beside-metadata -Zcomplete-units -Zincremental-result-files=32 -Zfast-exit -Zparallel-parsing -Zlink-all-sections"
 backend=${BRR_BACKEND:-cranelift}; case $backend in cranelift | llvm) ;; *) fail "BRR_BACKEND is cranelift or llvm" ;; esac
 case ${1:-} in
   --flags) echo "$flags -Zcodegen-backend=$backend"; exit ;;
@@ -17,5 +18,6 @@ esac
 unset CARGO_ENCODED_RUSTFLAGS; [ -z "${BRR_LOG:-}" ] || { BRR_LOG=$(realpath -m "$BRR_LOG"); export BRR_LOG; }  # the wrapper runs in the folders of the packages
 export RUSTC="$here/rustc/bin/rustc" RUSTDOC="$here/rustc/bin/rustdoc" RUSTC_WRAPPER="$here/wrapper" RUSTC_BOOTSTRAP=1 RUSTFLAGS="-Clink-arg=-fuse-ld=mold $flags${RUSTFLAGS:+ $RUSTFLAGS}"
 # Only for the profile dev and those that inherit from it, as test does. A project can still choose for single packages.
-export CARGO_UNSTABLE_CODEGEN_BACKEND=true CARGO_PROFILE_DEV_CODEGEN_BACKEND="$backend" CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}"
-exec "$here/cargo" -Zheadstart -Zcritical-path -Zearly-start "$@"
+# In dev builds, Cargo puts brr-cc before the C compiler of build scripts, also before one that you have chosen with CC or CXX.
+export BRR_CC_DIR="${BRR_CC_DIR-$here}" CARGO_UNSTABLE_CODEGEN_BACKEND=true CARGO_PROFILE_DEV_CODEGEN_BACKEND="$backend" CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}"
+exec "$here/cargo" -Zheadstart -Zcritical-path -Zearly-start -Zscript-slots ${BRR_POOL--Zmemory-pool} "$@"

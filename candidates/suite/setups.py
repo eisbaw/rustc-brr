@@ -53,7 +53,38 @@ BRR = {'rustc-brr': {}, 'rustc-brr+llvm': {'BRR_BACKEND': 'llvm'}, 'rustc-brr+no
     'rustc-brr+mold-no-huge': {'MIMALLOC_ALLOW_THP': '0'},  # the allocator of mold does not ask for huge pages
     'rustc-brr+mold-huge': {'MIMALLOC_ALLOW_THP': '1'},  # as before 2026-12-26
     # The same with another Cargo: with link-time optimization and mimalloc (lto), also with profile data (quick), and one that starts rustc before it has planned (-Zearly-start)
-    **{'rustc-brr+' + n: {'BENCH_CARGO': str(B/f'brr-{n}/brr')} for n in ('lto', 'quick', 'early', 'prev', 'next')},
+    **{'rustc-brr+' + n: {'BENCH_CARGO': str(B/f'brr-{n}/brr')} for n in ('lto', 'quick', 'early', 'prev', 'next', 'base', 'native', 'bolt', 'native-bolt', 'final', 'retrained', 'fast', 'ccnone', 'ccflags', 'ccall', 'combo', 'combo2')},
+    # A Cargo that waits in line for the job slots of build scripts (H-9a2bca24), and the same one without that
+    "rustc-brr+line": {"BENCH_CARGO": str(B/"brr-line/brr"), "BRR_SCRIPT_LINE": "1"}, "rustc-brr+line-off": {"BENCH_CARGO": str(B/"brr-line/brr")},
+    **{"rustc-brr+line-" + n: {"BENCH_CARGO": str(B/"brr-line2/brr"), "BRR_SCRIPT_LINE": n} for n in ("2", "4", "8")},  # at most N borrowed slots for each script
+    # That Cargo also builds outside crates without their C library (H-c4fd125b); "-N" with at most N borrowed slots
+    **{"rustc-brr+rlib" + n: {"BENCH_CARGO": str(B/"brr-rlib/brr"), **({"BRR_SCRIPT_LINE": n[1:]} if n else {})} for n in ("", "-2", "-4", "-8")},
+    # Cargo picks the critical units itself (H-83954817): "SLOTS NICE", limits in percent of the longest path that is still open
+    **{"rustc-brr+crit" + n: {"BENCH_CARGO": str(B/"brr-crit/brr"), **e} for n, e in {"0": {}, "-slots": {"BRR_CRITICAL": "90 0"}, "-75": {"BRR_CRITICAL": "90 75"}, "-95": {"BRR_CRITICAL": "90 95"},
+        "log": {"BRR_CRITICAL": "90 95", "BRR_CRITICAL_LOG": str(B/"results/crit-now.log")}}.items()},
+    # Only long scripts on the longest path get their slots at once, with fixed limits (H-83954817). Before it is the Cargo without this, twice: "same" is a copy, to see how far equal versions are apart.
+    "rustc-brr+slots-before": {"BENCH_CARGO": str(B/"brr-crit/brr")}, "rustc-brr+slots-same": {"BENCH_CARGO": str(B/"brr-crit2/brr")}, "rustc-brr+slots-long": {"BENCH_CARGO": str(B/"brr-long/brr")},
+    # The script on the longest chain gets all its job slots at once (H-12b4dee1). "+nowlog-" also writes down all calls of the C compilers
+    **{"rustc-brr+now" + n: {"BENCH_CARGO": str(B/"brr-now/brr"), **e} for n, e in {"0": {}, "": {"BRR_SLOTS_NOW": "aws-lc-sys"}, "-all": {"BRR_SLOTS_NOW": "aws-lc-sys,tikv-jemalloc-sys,zstd-sys"},
+        "-nice": {"BRR_SLOTS_NOW": "aws-lc-sys", "FIRST": (B/"tmp/first.txt").read_text().strip(), "FIRST_NICE": "5"}}.items()},
+    **{"rustc-brr+nowlog-" + n: {"BENCH_CARGO": str(B/"brr-nowlog/brr"), "CCLOG": str(B/("results/cclog-" + n)), **e} for n, e in {"0": {}, "now": {"BRR_SLOTS_NOW": "aws-lc-sys"}, "all": {"BRR_SLOTS_NOW": "aws-lc-sys,tikv-jemalloc-sys,zstd-sys"}}.items()},
+    # Compilers hand their memory on to one another (H-1e08717f): off, 8 GB, 4 GB, and 8 GB without huge pages
+    **{"rustc-brr+pool" + n: {"BENCH_CARGO": str(B/"brr-pool"/("brr" + n))} for n in ("-off", "", "-4", "-small")},
+    # The pool in smaller steps, made by Cargo (H-1e08717f); without it; and with smaller ones, which a launcher makes
+    "rustc-brr+after": {"BENCH_CARGO": str(B/"brr-after/brr")}, "rustc-brr+after-off": {"BENCH_CARGO": str(B/"brr-after/brr"), "BRR_POOL": ""}, **{"rustc-brr+after-" + n: {"BENCH_CARGO": str(B/"brr-after"/("brr-" + n)), "BRR_POOL": ""} for n in ("4", "2")},
+    # The release version, and without its pool of memory
+    "rustc-brr+release": {"BENCH_CARGO": str(B.parent/"brr/out-release/brr")}, "rustc-brr+release-off": {"BENCH_CARGO": str(B.parent/"brr/out-release/brr"), "BRR_POOL": ""},
+    # Job slots of build scripts (H-e5ddba45): unused ones never went back; they do; no script gets its slots at once; up to 20 instead of 8
+    **{"rustc-brr+lend-" + n: {"BENCH_CARGO": str(B/f"brr-lend-{n}/brr")} for n in ("before", "back", "line", "20")},
+    # Without locks for hashes and spans; "-low" also lowers on all threads (H-5025c744). "zero-": object files from an earlier build instead of a backend, the ceiling for a faster one
+    **{"rustc-brr+night" + n: {"BENCH_CARGO": str(B/"brr-night/brr"), **e} for n, e in {"": {}, "-low": {"RUSTFLAGS": "-Zparallel-lowering"}, "-pool4": {"BRR_RECORDERS": "4"}}.items()},
+    **{"rustc-brr+zero-" + n: {"BENCH_CARGO": str(B/"brr-night/brr"), "BRR_BACKEND_STORE": m + ":" + str(B/"tmp/zero")} for n, m in {"record": "record", "compile": "free-compile", "all": "free-all"}.items()},
+    # The crates of tmp/first.txt (on the longest chain) get 7 slots of their own, or all others a lower priority: tmp/first.rs stands before the wrapper
+    **{"rustc-brr+first" + n: {"BENCH_CARGO": str(B/"brr-first/brr"), "BRR_SCRIPT_LINE": "8", "FIRST": (B/"tmp/first.txt").read_text().strip(), **e} for n, e in {"": {}, "-own": {"FIRST_OWN": "1"}, "-nice": {"FIRST_NICE": "5"}, "-both": {"FIRST_OWN": "1", "FIRST_NICE": "5"}}.items()},
+    # Emulation: the C compilers of the named build scripts take no time (emucc.rs)
+    **{"rustc-brr+emu-" + n: {"BENCH_CARGO": str(B/"brr-ccemu/brr"), "EMU_FOR": w, "EMU_STORE": str(B/"tmp/emu-cc"/n)} for n, w in {"none": "", "aws": "aws-lc-sys", "aws-zstd": "aws-lc-sys,zstd-sys"}.items()},
+    # A Cargo that gives each build script N job slots of its own (H-6ef1ec16). "+slots" is that Cargo without this
+    **{'rustc-brr+slots' + n: {'BENCH_CARGO': str(B/'brr-slots/brr'), **({'BRR_SCRIPT_SLOTS': n} if n else {})} for n in ('', '4', '8', '20')},
     # The next version without one of its new parts. The shared walk over the functions and the new filling of units have no switch
     **{'rustc-brr+next+' + n: {'BENCH_CARGO': str(B/'brr-next/brr'), 'RUSTFLAGS': f} for n, f in {'no-chunks': '-Zmetadata-chunks=0', 'no-visibilities': '-Zearly-visibilities=no', 'neither': '-Zmetadata-chunks=0 -Zearly-visibilities=no'}.items()},
     'rustc-brr+next+turns': {'BENCH_CARGO': str(B/'brr-next/brr'), 'MOLD_JOBS': '1'},  # one linker at a time

@@ -1,0 +1,31 @@
+== rust-analyzer round 0: 12.0 s, 7.9 of 20 cores idle on average
+  0.0 s  13.6 busy  hashbrown 0.9, ld.mold 0.8, tracing_core 0.4, winnow 0.4, memchr 0.4, allocator_api2 0.4
+  0.5 s  18.6 busy  syn 1.7, winnow 0.9, serde_core 0.9, itertools 0.9, libc 0.9, rowan 0.8
+  1.0 s  16.7 busy  syn 1.9, serde_core 0.9, rayon 0.8, serde_derive 0.7, salsa_macros 0.7, deranged 0.7
+  1.5 s  19.0 busy  syn 1.9, ld.mold 1.1, thiserror_impl 0.8, rayon 0.8, time 0.7, tracing_subscriber 0.7
+  2.0 s  18.8 busy  syn 2.2, ld.mold 1.4, nix 1.2, serde_derive 1.1, salsa_macros 1.1, thiserror_impl 0.8
+  2.5 s  17.7 busy  protobuf 2.5, cargo_metadata 1.4, salsa 1.1, serde 0.6, intern 0.6, ra_ap_rustc_pattern_analysis 0.5
+  3.0 s  18.9 busy  ra_ap_rustc_type_ir 3.0, protobuf 2.1, salsa 1.8, intern 1.3, parser 1.1, stdx 1.0
+  3.5 s  17.3 busy  syntax 4.2, ra_ap_rustc_next_trait_solver 1.8, span 0.9, proc_macro_api 0.9, gen_lsp_types 0.7, mbe 0.7
+  4.0 s  15.4 busy  hir_expand 4.4, project_model 4.3, gen_lsp_types 1.1, proc_macro_api 1.1, base_db 1.1, hir_def 0.6
+  4.5 s  10.9 busy  gen_lsp_types 6.0, hir_def 4.3, hir_ty 0.3
+  5.0 s  10.4 busy  hir_def 7.0, gen_lsp_types 1.8, hir_ty 1.0
+  5.5 s  11.9 busy  hir_def 5.6, hir_ty 5.2, hir_analysis 0.9
+  6.0 s   7.1 busy  hir_ty 6.3, hir_def 0.4
+  6.5 s   9.1 busy  hir_ty 6.4, hir_ide 1.7, hir 0.5
+  7.0 s  16.9 busy  hir_ty 7.1, hir 5.4, hir_analysis 2.0, hir_ide 1.4, ide_db 1.0
+  7.5 s  18.4 busy  ide_db 4.6, hir 3.4, ide_assists 2.7, ide_completion 2.6, hir_ty 1.7, ide_diagnostics 1.2
+  8.0 s  14.4 busy  ide 3.8, ide_assists 3.7, ide_diagnostics 1.6, ide_db 1.4, ide_completion 1.4, rust_analyzer 0.5
+  8.5 s   7.6 busy  rust_analyzer 5.1, ide_completion 1.2, ide_assists 1.0
+  9.0 s   4.8 busy  ide_assists 2.6, rust_analyzer 1.4, ide 0.7
+  9.5 s  11.6 busy  rust_analyzer 4.4, ide 3.9, ide_assists 2.6
+ 10.0 s   6.5 busy  rust_analyzer 6.2
+ 10.5 s   3.8 busy  ld.mold 3.1, rust_analyzer 0.3
+ 11.0 s   0.1 busy  
+ 11.5 s   0.2 busy  
+== rust-analyzer round 1: 10.8 s, 6.3 of 20 cores idle on average
+== rust-analyzer round 2: 10.0 s, 5.3 of 20 cores idle on average
+== rust-analyzer round 3: 9.9 s, 5.2 of 20 cores idle on average
+== rust-analyzer round 4: 10.7 s, 6.3 of 20 cores idle on average
+-- idle capacity 67 core seconds a build, shared among what ran then: rust_analyzer 14.8, hir_def 7.8, hir_ty 7.6, ide_assists 4.9, gen_lsp_types 3.5, hir 1.9, ld.mold 1.5, ide 1.5, hir_expand 1.1, project_model 1.0, ide_completion 0.9, ide_db 0.7, hir_ide 0.6, syntax 0.4, syn 0.4, build script of proc-macro2-1.0.106 0.4, hir_analysis 0.3, base_db 0.3, protobuf 0.2, wrapper 0.2, proc_macro_api 0.2, ide_diagnostics 0.2, ra_ap_rustc_type_ir 0.1, winnow 0.1, serde 0.1
+-- less than half of the cores busy, seconds a build: rust_analyzer 0.74, nothing 0.64, hir_def + hir_ty 0.28, ide_assists 0.16, gen_lsp_types + hir_def 0.12, hir_def + gen_lsp_types + hir_ty 0.10, rust_analyzer + ide_assists 0.10, hir_def + gen_lsp_types 0.08, ld.mold 0.06, hir_ty 0.06, hir_ty + hir_def 0.04, rust_analyzer + ide 0.04, hir + hir_ty 0.04, hir_ty + hir_ide + hir_def 0.04, hir_ty + hir_ide 0.04, ide_assists + ide 0.04, hir_ty + hir_def + hir_analysis 0.04, project_model + hir_expand + gen_lsp_types 0.02, ide + ide_completion + ide_assists 0.02, rust_analyzer + ide_assists + ide 0.02, ide_completion + ide_assists + rust_analyzer 0.02, syn + winnow + itertools 0.02, rust_analyzer + ide + ide_assists 0.02, ide_completion + ide_assists 0.02, rust_analyzer + ide_completion + ide_assists 0.02

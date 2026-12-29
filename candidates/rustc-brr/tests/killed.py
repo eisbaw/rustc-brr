@@ -18,7 +18,7 @@ if 'bin' in a:  # a program uses nothing of its libraries that can change, and i
     link = pathlib.Path(next(x for x in a if x.startswith('-Zkeep-link=')).split('=')[1]); link.mkdir(parents=True, exist_ok=True); (link/'x.o').write_text(text); (out/name).write_text(made)
     command = ['linker', str(link/'x.o'), str(pathlib.Path(deps[0]).with_suffix('.rlib')), str(out/name)]; (link/'command').write_text(''.join(w + '\\0' for w in command))
 put = lambda kind, b: base.with_suffix(kind).write_bytes(b)
-put('.items', struct.pack('<QQQQ', zlib.crc32(made.encode()), 1, 0, zlib.crc32(made.encode()))); put('.rmeta', b'rust\\0\\0\\0\\x0c' + b'\\0' * 16 + name.encode().ljust(16, b'\\0')); put('.rlib', made.encode()); [os.link(base.with_suffix('.rlib'), x.split('=')[1]) for x in a if x.startswith('-Zkeep-library=')]; put('.symbols', b'')
+put('.items', struct.pack('<QQQQ', zlib.crc32(made.encode()), 1, 0, zlib.crc32(made.encode()))); put('.rmeta', b'rust\\0\\0\\0\\x0b' + b'\\0' * 16 + name.encode().ljust(16, b'\\0')); put('.rlib', made.encode()); [os.link(base.with_suffix('.rlib'), x.split('=')[1]) for x in a if x.startswith('-Zkeep-library=')]; put('.symbols', b'')
 put('.used', ''.join(f'{i:016x} 1 {d}\\n' for i, d in enumerate(deps)).encode() + (b'' if deps else b'0 0 out/none.rlib\\n') + b'\\n' + struct.pack('<Q', 0) * len(deps)); (out/f'{name}.d').write_text(f'{base}: {name}.rs\\n\\n{name}.rs:\\n')
 if 'bin' in a: base.with_suffix('.used').write_bytes(f'{0:016x} 0 {deps[0]}\\n\\n'.encode())
 '''

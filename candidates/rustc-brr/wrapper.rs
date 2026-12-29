@@ -19,7 +19,7 @@ use std::process::{Command, Stdio, exit};
 use std::time::SystemTime;
 use std::{env, fs};
 
-const HEADER: &[u8] = b"rust\0\0\0\x0c";
+const HEADER: &[u8] = b"rust\0\0\0\x0b";
 // In the order of `Part` in rustc_metadata. The first: or anything else.
 const KINDS: [&str; 7] = ["items, names", "bodies", "futures", "lines of futures", "modules", "types with impls", "traits with impls"];
 const NONE: [u8; 8] = [0xff; 8]; // the hash of an item that is not there
@@ -118,6 +118,15 @@ type Pair = [[u8; 8]; 2]; // a key and a hash
 fn numbers(bytes: &[u8]) -> &[[u8; 8]] {
     bytes.as_chunks().0
 }
+/// The rest of a sorted list after everything that is `before`. Looks near the start first, in steps that double.
+fn skip<T>(list: &[T], before: impl Fn(&T) -> bool) -> &[T] {
+    let mut end = 1;
+    while list.get(end - 1).is_some_and(&before) {
+        end *= 2;
+    }
+    let near = &list[end / 2..list.len().min(end)];
+    &list[end / 2 + near.partition_point(before)..]
+}
 /// An .items file: a hash of the rest, the number of pairs, the pairs, and three numbers for the impls that belong to a type
 /// and a trait: the keys of both, and a hash. All sorted.
 struct Items(Vec<u8>);
@@ -161,6 +170,22 @@ impl Items {
     fn get(&self, key: [u8; 8]) -> Option<[u8; 8]> {
         let number = u64::from_le_bytes;
         self.pairs().binary_search_by_key(&number(key), |p| number(p[0])).ok().map(|i| self.pairs()[i][1])
+    }
+    /// The pairs of those keys that are in here. The keys have to be sorted. Each list skips what is before the next one of
+    /// the other, so the time depends on the shorter one.
+    fn get_sorted(&self, mut keys: &[[u8; 8]]) -> Vec<Pair> {
+        let (mut pairs, mut found) = (self.pairs(), vec![]);
+        while let Some(&key) = keys.first() {
+            pairs = skip(pairs, |p| u64::from_le_bytes(p[0]) < u64::from_le_bytes(key));
+            let Some(&next) = pairs.first() else { break };
+            if next[0] == key {
+                found.push(next);
+                keys = &keys[1..];
+            } else {
+                keys = skip(keys, |&k| u64::from_le_bytes(k) < u64::from_le_bytes(next[0]));
+            }
+        }
+        found
     }
 }
 /// The crates that a library was compiled with, and the keys of the items that it read in each.
@@ -362,7 +387,7 @@ impl Unit {
                 lines.push(format!("items {} {}", Items::hash(p)?, p.display()));
                 let keys = mine.iter().copied().collect();
                 let mut pairs: Vec<Pair> = mine.iter().map(|&k| [k, items.value(k, &keys)]).collect();
-                pairs.extend(numbers(&symbols).iter().filter_map(|&k| Some([k, items.get(k)?])));
+                pairs.extend(items.get_sorted(numbers(&symbols)));
                 needs.extend((pairs.len() as u64).to_le_bytes());
                 needs.extend(pairs.as_flattened().as_flattened());
             }

@@ -1,0 +1,43 @@
+== uv round 0: 17.9 s, 2.3 of 20 cores idle on average
+  0.0 s   6.7 busy  ld.mold 0.7, build script of libc-0.2.191 0.4, pkg_config 0.3, fs_extra 0.3, hashbrown 0.3, build script of serde_core-1.0.229 0.2
+  0.5 s  18.8 busy  winnow 1.8, serde_core 1.6, libc 1.4, syn 1.1, linux_raw_sys 0.8, futures_lite 0.7
+  1.0 s  19.2 busy  syn 2.8, serde_core 1.9, libc 0.9, cc 0.9, rustix 0.9, winnow 0.8
+  1.5 s  17.2 busy  syn 2.8, serde_core 1.2, ld.mold 0.8, jiff_core 0.8, serde_derive 0.8, rustix 0.8
+  2.0 s  18.3 busy  syn 2.7, jiff 0.9, rustix 0.8, thiserror_impl 0.8, clap_derive 0.7, uv_macros 0.7
+  2.5 s  19.1 busy  ld.mold 2.1, syn 1.1, rustix 0.7, http 0.7, indexmap 0.7, jiff 0.7
+  3.0 s  18.9 busy  ld.mold 2.2, serde 1.1, jiff 0.8, rustix 0.7, cc1 0.7, serde_json 0.6
+  3.5 s  19.1 busy  cc1 1.8, jiff 0.9, futures_util 0.8, zerocopy 0.8, tokio 0.8, hashbrown 0.8
+  4.0 s  19.6 busy  zvariant 1.9, cc1 1.2, tokio 0.9, futures_util 0.9, rend 0.9, zerocopy 0.9
+  4.5 s  19.8 busy  zvariant 1.6, zerocopy 0.9, tokio 0.9, clap_builder 0.9, encoding_rs 0.9, cc1 0.9
+  5.0 s  19.8 busy  cc1 2.6, tokio 1.0, clap_builder 0.9, zerocopy 0.9, h2 0.8, rend 0.8
+  5.6 s  19.9 busy  cc1 3.1, h2 0.9, rkyv 0.9, regex_syntax 0.9, num_bigint_dig 0.8, clap_builder 0.8
+  6.1 s  19.8 busy  cc1 2.4, zbus 0.9, h2 0.9, itertools 0.9, uv_fs 0.9, uv_pep440 0.7
+  6.6 s  19.8 busy  cc1 3.3, zbus 0.9, reqsign_aws_core 0.9, hyper_util 0.9, uv_pep440 0.8, zlib_rs 0.7
+  7.1 s  19.8 busy  cc1 2.8, zlib_rs 1.0, petgraph 0.9, zbus 0.9, uv_platform_tags 0.8, reqsign_google 0.8
+  7.6 s  19.8 busy  cc1 3.8, zbus 0.9, regex_automata 0.9, petgraph 0.7, reqsign_google 0.7, goblin 0.7
+  8.1 s  19.2 busy  cc1 1.1, regex_automata 0.9, toml 0.9, zbus 0.9, uv_pypi_types 0.9, goblin 0.8
+  8.6 s  19.1 busy  goblin 1.0, zbus 1.0, uv_pypi_types 0.9, deranged 0.8, ignore 0.7, uv_install_wheel 0.7
+  9.1 s  19.0 busy  nom 1.0, time 1.0, archive_trait 0.9, zbus 0.9, uv_install_wheel 0.9, rayon 0.7
+  9.6 s  18.9 busy  zbus 1.0, asn1_rs 1.0, rayon 1.0, serde_json 0.8, tar_framing 0.8, secret_service 0.7
+ 10.1 s  19.0 busy  x509_parser 1.0, aws_lc_rs 1.0, zbus 1.0, uv_build_backend 1.0, uv_python_types 0.8, pubgrub 0.7
+ 10.6 s  17.2 busy  rustls 4.4, uv_build_backend 1.9, tracing_subscriber 1.5, build_script_bu 1.0, reqwest 1.0, rcgen 0.3
+ 11.1 s  18.1 busy  cc1 4.1, uv_extract 3.0, reqwest 2.1, uv_auth 1.4, build_script_bu 1.0, async_http_range_reader 0.4
+ 11.6 s  18.9 busy  cc1 3.0, uv_distribution_types 2.8, uv_auth 1.6, uv_sigstore 1.2, uv_git 0.8, build_script_bu 0.6
+ 12.1 s  18.2 busy  cc1 4.0, uv_distribution_types 3.1, uv_configuration 2.1, uv_python_interpreter 1.9, uv_cache 0.9, uv_torch 0.5
+ 12.6 s  19.2 busy  cc1 4.3, uv_client 3.3, uv_workspace 2.1, uv_configuration 1.4, uv_python_interpreter 0.8, uv_project_edit 0.5
+ 13.1 s  19.1 busy  uv_client 1.6, cc1 1.5, uv_distribution 1.3, uv_workspace 1.2, uv_settings 1.1, uv_python_managed 1.0
+ 13.6 s  18.8 busy  uv_settings 3.3, uv_distribution 2.5, uv_cli 1.8, uv_python_discovery 1.6, uv_client 1.5, uv_publish 0.8
+ 14.1 s  19.2 busy  uv_cli 4.3, uv_distribution 2.1, uv_installer 2.1, uv_python_discovery 1.7, uv_settings 1.4, uv_scripts 1.0
+ 14.6 s  17.8 busy  uv_resolver 3.6, uv_cli 2.8, uv_lock 2.4, uv_python_commands 1.8, uv_tool 1.5, uv_requirements 1.3
+ 15.1 s  16.5 busy  uv_lock 6.0, uv_resolver 3.2, uv_pip_commands 1.0, uv_environment_operations 1.0, uv_dispatch 0.9, uv_resolve_operations 0.9
+ 15.6 s  19.0 busy  uv_resolve_operations 4.1, uv_lock 3.7, uv_audit_operations 3.1, uv_project_commands 2.0, uv_tool_commands 1.7, uv_pip_commands 1.1
+ 16.1 s  18.2 busy  uv_resolve_operations 4.8, uv_project_commands 3.4, uv_tool_commands 2.8, uv_pip_commands 2.1, uv_environment_operations 2.0, uv_build_commands 1.0
+ 16.6 s   9.2 busy  uv_project_commands 3.8, uv 2.0, uv_workspace_commands 1.5, uv_tool_commands 0.6
+ 17.1 s   3.2 busy  uv 3.0
+ 17.6 s   8.4 busy  ld.mold 3.1
+== uv round 1: 17.7 s, 2.2 of 20 cores idle on average
+== uv round 2: 17.9 s, 2.3 of 20 cores idle on average
+== uv round 3: 18.7 s, 3.0 of 20 cores idle on average
+== uv round 4: 18.1 s, 2.5 of 20 cores idle on average
+-- idle capacity 45 core seconds a build, shared among what ran then: uv 12.1, uv_project_commands 2.6, ld.mold 1.5, cc1 1.2, uv_lock 0.8, uv_tool_commands 0.8, uv_resolver 0.6, uv_workspace_commands 0.5, uv_resolve_operations 0.5, syn 0.5, wrapper 0.5, uv_distribution_types 0.4, winnow 0.4, find_msvc_tools 0.4, rustls 0.4, uv_workspace 0.4, uv_client 0.4, uv_cli 0.3, serde_core 0.3, uv_configuration 0.3, uv_python_interpreter 0.3, linux_raw_sys 0.3, uv_distribution 0.2, reqwest 0.2, zbus 0.2
+-- less than half of the cores busy, seconds a build: uv 0.58, nothing 0.50, uv_project_commands + uv 0.10, ld.mold 0.06, uv + uv_project_commands 0.04, uv + wrapper 0.04, syn + der + jiff_core 0.02, uv_project_commands + uv_tool_commands + uv 0.02, hashbrown + winnow + serde_core 0.02, uv_tool_commands + uv_workspace_commands 0.02, uv_tool_commands + uv_workspace_commands + uv_resolve_operations 0.02, serde_core + indexmap + libc 0.02, uv_workspace + uv_client 0.02, winnow + bytes + linux_raw_sys 0.02, wrapper 0.02

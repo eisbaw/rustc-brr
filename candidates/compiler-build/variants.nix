@@ -48,6 +48,7 @@ in lib.mapAttrs (_: variant) {
   relr.rustflags = [ "-Clink-arg=-Wl,-z,pack-relative-relocs" ];
   trained.profile = "setup";
   bolt.bolt = true;
+  native-bolt = native // { bolt = true; };
   # native, small and trained together; without BOLT
   best = native // { mimalloc = small.mimalloc ++ native.cflags; profile = "setup"; };
 }

@@ -1,0 +1,51 @@
+04:48:34 == waiting for process 3484807
+06:20:57 == uv brr-off
+== uv brr-off: exit 0, user 260.5 kernel 66.4 s, 20.79 M faults
+   642 x rustc                              user  215.29 kernel  35.02 faults 15.062 M  switches    104 k  written   4870 MB  mean rss   212 MB
+   884 x cc1                                user   36.23 kernel   8.36 faults  3.784 M  switches      0 k  written     34 MB  mean rss    28 MB
+   168 x ld.mold                            user   10.00 kernel   7.53 faults  0.317 M  switches    478 k  written    802 MB  mean rss    88 MB
+   532 x wrapper                            user    1.09 kernel   3.15 faults  0.270 M  switches      4 k  written     92 MB  mean rss   173 MB
+     9 x cargo                              user    0.55 kernel   2.00 faults  0.243 M  switches     18 k  written     18 MB  mean rss   133 MB
+   987 x cc                                 user    0.55 kernel   1.32 faults  0.151 M  switches      3 k  written      0 MB  mean rss     7 MB
+   676 x as                                 user    1.86 kernel   1.25 faults  0.435 M  switches      2 k  written     26 MB  mean rss     6 MB
+    52 x build_script_build                 user    1.70 kernel   0.29 faults  0.048 M  switches      0 k  written      6 MB  mean rss   169 MB
+  7647 programs: user 269.7 kernel 62.4 faults 20.97 M; not in any program (ends of processes, programs without the recorder): user -9.3 kernel 4.1 faults -0.18 M
+06:21:17 == uv brr
+== uv brr: exit 0, user 254.0 kernel 41.8 s, 9.18 M faults
+   642 x rustc                              user  208.80 kernel  16.14 faults  3.440 M  switches    120 k  written   4870 MB  mean rss   246 MB
+   884 x cc1                                user   36.23 kernel   8.35 faults  3.785 M  switches      0 k  written     34 MB  mean rss    28 MB
+   168 x ld.mold                            user    9.46 kernel   7.00 faults  0.312 M  switches    441 k  written    802 MB  mean rss    87 MB
+   532 x wrapper                            user    1.12 kernel   3.10 faults  0.271 M  switches      4 k  written     92 MB  mean rss   174 MB
+     9 x cargo                              user    0.50 kernel   2.04 faults  0.241 M  switches     18 k  written     18 MB  mean rss   156 MB
+   676 x as                                 user    1.97 kernel   1.21 faults  0.435 M  switches      2 k  written     26 MB  mean rss     6 MB
+   987 x cc                                 user    0.56 kernel   1.19 faults  0.159 M  switches      3 k  written      0 MB  mean rss     5 MB
+    52 x build_script_build                 user    1.58 kernel   0.28 faults  0.048 M  switches      0 k  written      6 MB  mean rss   171 MB
+  7647 programs: user 262.7 kernel 42.7 faults 9.35 M; not in any program (ends of processes, programs without the recorder): user -8.7 kernel -0.8 faults -0.17 M
+06:21:39 == ruff brr-off
+== ruff brr-off: exit 0, user 167.2 kernel 38.6 s, 12.26 M faults
+   411 x rustc                              user  143.99 kernel  20.53 faults  9.173 M  switches     63 k  written   3144 MB  mean rss   190 MB
+   122 x ld.mold                            user    7.25 kernel   5.79 faults  0.233 M  switches    346 k  written    591 MB  mean rss    90 MB
+   451 x cc1                                user   18.49 kernel   4.40 faults  1.914 M  switches      0 k  written      4 MB  mean rss    28 MB
+   336 x wrapper                            user    0.30 kernel   1.46 faults  0.113 M  switches      3 k  written     22 MB  mean rss   127 MB
+     1 x cargo                              user    0.25 kernel   1.13 faults  0.129 M  switches      8 k  written     10 MB  mean rss   171 MB
+  5492 programs: user 174.0 kernel 37.7 faults 12.40 M; not in any program (ends of processes, programs without the recorder): user -6.8 kernel 0.9 faults -0.14 M
+06:21:52 == ruff brr
+== ruff brr: exit 0, user 166.2 kernel 24.4 s, 5.33 M faults
+   411 x rustc                              user  143.12 kernel   9.82 faults  2.237 M  switches     72 k  written   3144 MB  mean rss   222 MB
+   122 x ld.mold                            user    6.81 kernel   6.35 faults  0.243 M  switches    324 k  written    591 MB  mean rss    90 MB
+   451 x cc1                                user   18.40 kernel   4.28 faults  1.913 M  switches      0 k  written      4 MB  mean rss    28 MB
+   336 x wrapper                            user    0.29 kernel   1.45 faults  0.115 M  switches      3 k  written     22 MB  mean rss   127 MB
+     1 x cargo                              user    0.24 kernel   1.13 faults  0.129 M  switches      8 k  written      9 MB  mean rss   171 MB
+    35 x build_script_build                 user    1.04 kernel   0.15 faults  0.016 M  switches      0 k  written      8 MB  mean rss   126 MB
+  5492 programs: user 172.5 kernel 27.1 faults 5.48 M; not in any program (ends of processes, programs without the recorder): user -6.4 kernel -2.7 faults -0.15 M
+06:22:06 == rust-analyzer brr-off
+== rust-analyzer brr-off: exit 0, user 129.7 kernel 23.6 s, 7.84 M faults
+   259 x rustc                              user  129.09 kernel  17.73 faults  7.606 M  switches    102 k  written   3370 MB  mean rss   213 MB
+    78 x ld.mold                            user    4.85 kernel   3.32 faults  0.150 M  switches    184 k  written    479 MB  mean rss    95 MB
+   659 programs: user 134.4 kernel 22.9 faults 7.94 M; not in any program (ends of processes, programs without the recorder): user -4.7 kernel 0.7 faults -0.10 M
+06:22:18 == rust-analyzer brr
+== rust-analyzer brr: exit 0, user 126.1 kernel 11.0 s, 1.62 M faults
+   259 x rustc                              user  125.60 kernel   7.93 faults  1.380 M  switches    101 k  written   3370 MB  mean rss   261 MB
+    78 x ld.mold                            user    4.67 kernel   4.60 faults  0.157 M  switches    180 k  written    479 MB  mean rss    95 MB
+   659 programs: user 130.7 kernel 14.3 faults 1.73 M; not in any program (ends of processes, programs without the recorder): user -4.6 kernel -3.3 faults -0.11 M
+06:22:30 == finished

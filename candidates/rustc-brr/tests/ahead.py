@@ -19,6 +19,8 @@ SLOW = 'std::thread::sleep(std::time::Duration::from_millis(100));'
 # name: (macros, program, steps), and each step: (edits, how often it starts again, how many macros run ahead)
 CASES = {
   'pure': (PURE, main(*[f'm::pure!(a b {k})' for k in range(20)]), [([elsewhere(0)], 0, 20), ([edit('src/main.rs', 'a b 19', 'a c 19')], 0, 19), ([elsewhere(1)], 0, 20)]),
+  # The wrapper keeps a macro library whose sources are the same, and gives it a new time
+  'a new time for the library': (PURE, main(*[f'm::pure!(a b {k})' for k in range(20)]), [([('time', 'libm-*.so'), elsewhere(0)], 0, 20), ([elsewhere(1)], 0, 20)]),
   'edit in the middle': (macro('slow', SLOW + 'out(i.to_string())') + COUNT, main('m::slow!(1)', 'm::count!()', 'm::slow!(2)', 'm::count!()', 'm::slow!(3)'), [([edit('src/main.rs', 'slow!(2)', 'slow!(4)')], 0, 4), ([elsewhere(0)], 0, 5)]),
   'counter': (COUNT, main(*['m::count!()'] * 5), [([elsewhere(0)], 0, 5), ([edit('src/main.rs', '    println!("{:?}", m::count!());\n' * 5, '    println!("{:?}", m::count!());\n' * 4)], 0, 4), ([edit('src/main.rs', 'mod end;', 'mod end; fn early() { m::count!(); }')], 1, None), ([elsewhere(1)], 0, None)]),
   'counter of a thread': (macro('count', 'thread_local!(static N: Cell<u32> = const { Cell::new(0) }); N.set(N.get() + 1); out(N.get())'), main(*['m::count!()'] * 5), [([elsewhere(0)], 0, 5), ([edit('src/main.rs', 'mod end;', 'mod end; fn early() { m::count!(); }')], 1, None), ([elsewhere(1)], 0, 0)]),
@@ -111,6 +113,7 @@ def case(name, jobs, threads):
         for k, (edits, again, ahead) in enumerate(steps):
             for how, *what in edits:
                 if how == 'variable': env[what[0]] = what[1]
+                elif how == 'time': found = [*w.glob('target-ahead/**/' + what[0])]; assert found, (name, what); [os.utime(f) for f in found]
                 else: p = w/what[0]; t = p.read_text(); assert t.count(what[1]) == 1, (name, what); p.write_text(t.replace(what[1], what[2]))
             a, u = build('ahead'), build('usual'); told = a[3]; where = f'{name}, {jobs} jobs, {threads} threads, step {k + 1}'; n += 3
             if a[:3] != u[:3]: wrong.append(f'{where}: not as from nothing\n--- ahead: {a[:3]}\n--- usual: {u[:3]}')

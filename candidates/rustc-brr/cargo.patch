@@ -68,6 +68,46 @@ index c5ba7e5..48ea121 100644
  
  [target.'cfg(unix)'.dependencies]
  libc.workspace = true
+diff --git a/crates/cargo-util/src/paths.rs b/crates/cargo-util/src/paths.rs
+index a827420..8228d26 100644
+--- a/crates/cargo-util/src/paths.rs
++++ b/crates/cargo-util/src/paths.rs
+@@ -610,6 +610,16 @@ pub fn link_or_copy(src: impl AsRef<Path>, dst: impl AsRef<Path>) -> Result<()>
+     _link_or_copy(src, dst)
+ }
+ 
++/// When its last name is gone, the kernel gives the blocks and the cached pages of a file back:
++/// 10 ms for a program of 500 MB. As long as it is open, that waits until it is closed, which
++/// another thread can do.
++#[cfg(target_os = "linux")]
++fn last_name_of_large_file(path: &Path, metadata: &fs::Metadata) -> Option<File> {
++    use std::os::unix::fs::MetadataExt;
++    let large = metadata.is_file() && metadata.nlink() == 1 && metadata.len() > 10_000_000;
++    large.then(|| File::open(path).ok()).flatten()
++}
++
+ fn _link_or_copy(src: &Path, dst: &Path) -> Result<()> {
+     tracing::debug!("linking {} to {}", src.display(), dst.display());
+     if same_file::is_same_file(src, dst).unwrap_or(false) {
+@@ -620,8 +630,17 @@ fn _link_or_copy(src: &Path, dst: &Path) -> Result<()> {
+     // dst.exists() will return false. This is problematic, as we still need to
+     // unlink dst in this case. symlink_metadata(dst).is_ok() will tell us
+     // whether dst exists *without* following symlinks, which is what we want.
+-    if fs::symlink_metadata(dst).is_ok() {
++    if let Ok(metadata) = fs::symlink_metadata(dst) {
++        #[cfg(target_os = "linux")]
++        let last = last_name_of_large_file(dst, &metadata);
+         remove_file(&dst)?;
++        #[cfg(target_os = "linux")]
++        if let Some(file) = last {
++            // If there can be no thread, the file is closed here.
++            let _ = std::thread::Builder::new().spawn(move || drop(file));
++        }
++        #[cfg(not(target_os = "linux"))]
++        let _ = metadata;
+     }
+ 
+     let link_result = if src.is_dir() {
 diff --git a/crates/cargo-util/src/process_builder.rs b/crates/cargo-util/src/process_builder.rs
 index b952f24..dee028a 100644
 --- a/crates/cargo-util/src/process_builder.rs
@@ -187,11 +227,33 @@ index 667fd10..a57ca87 100644
  ## headstart
  * Tracking Issue: None yet
  
+diff --git a/src/bin/cargo/commands/build.rs b/src/bin/cargo/commands/build.rs
+index 47cc994..1d633e8 100644
+--- a/src/bin/cargo/commands/build.rs
++++ b/src/bin/cargo/commands/build.rs
+@@ -66,5 +66,6 @@ pub fn exec(gctx: &mut GlobalContext, args: &ArgMatches) -> CliResult {
+     }
+ 
+     ops::compile(&ws, &compile_opts)?;
++    std::mem::forget(ws); // the process ends now
+     Ok(())
+ }
+diff --git a/src/bin/cargo/commands/check.rs b/src/bin/cargo/commands/check.rs
+index 1e8e66f..9511f54 100644
+--- a/src/bin/cargo/commands/check.rs
++++ b/src/bin/cargo/commands/check.rs
+@@ -55,5 +55,6 @@ pub fn exec(gctx: &mut GlobalContext, args: &ArgMatches) -> CliResult {
+         args.compile_options(gctx, intent, Some(&ws), ProfileChecking::LegacyTestOnly)?;
+ 
+     ops::compile(&ws, &compile_opts)?;
++    std::mem::forget(ws); // the process ends now
+     Ok(())
+ }
 diff --git a/src/bin/cargo/main.rs b/src/bin/cargo/main.rs
-index 77dd77c..181eb6f 100644
+index 77dd77c..099740e 100644
 --- a/src/bin/cargo/main.rs
 +++ b/src/bin/cargo/main.rs
-@@ -14,6 +14,11 @@ mod commands;
+@@ -14,8 +14,13 @@ mod commands;
  
  use crate::command_prelude::*;
  
@@ -201,10 +263,44 @@ index 77dd77c..181eb6f 100644
 +static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 +
  fn main() {
-     let _guard = setup_logger();
+-    let _guard = setup_logger();
++    let guard = setup_logger();
+ 
+     let mut gctx = match GlobalContext::default() {
+         Ok(gctx) => gctx,
+@@ -55,10 +60,30 @@ fn main() {
+ 
+     match result {
+         Err(e) => cargo::exit_with_error(e, &mut *gctx.shell()),
++        Ok(()) if guard.is_none() => leave(gctx),
+         Ok(()) => {}
+     }
+ }
+ 
++/// Ends the process without freeing its memory first, or letting the allocator tidy up: the
++/// kernel takes everything back at once. Whatever has to be written is written by now, except
++/// for buffered output.
++#[cfg(target_os = "linux")]
++fn leave(gctx: GlobalContext) {
++    use std::io::Write as _;
++    let written = {
++        let mut shell = gctx.shell();
++        shell.out().flush().is_ok() && shell.err().flush().is_ok()
++    };
++    if written && std::io::stdout().flush().is_ok() {
++        // SAFETY: no other thread's work is waited for at a normal end either.
++        unsafe { libc::_exit(0) }
++    }
++}
++
++#[cfg(not(target_os = "linux"))]
++fn leave(_: GlobalContext) {}
++
+ fn setup_logger() -> Option<tracing_chrome::FlushGuard> {
+     use tracing_subscriber::prelude::*;
  
 diff --git a/src/compiler/build_runner/mod.rs b/src/compiler/build_runner/mod.rs
-index 2f74bbe..07d0569 100644
+index 2f74bbe..872a6bd 100644
 --- a/src/compiler/build_runner/mod.rs
 +++ b/src/compiler/build_runner/mod.rs
 @@ -4,6 +4,7 @@ use crate::util::data_structures::{HashMap, HashSet};
@@ -215,15 +311,16 @@ index 2f74bbe..07d0569 100644
  use crate::compiler::compilation::{self, UnitOutput};
  use crate::compiler::locking::LockManager;
  use crate::compiler::{self, Unit, UserIntent, artifact};
-@@ -19,6 +20,7 @@ use jobserver::Client;
+@@ -19,6 +20,8 @@ use jobserver::Client;
  
  use super::RustdocFingerprint;
  use super::custom_build::{self, BuildDeps, BuildScriptOutputs, BuildScripts};
 +use super::early_start::{self, EarlyStart};
++use super::memory_pool::MemoryPool;
  use super::fingerprint::{Checksum, Fingerprint};
  use super::job_queue::JobQueue;
  use super::layout::Layout;
-@@ -31,6 +33,23 @@ mod compilation_files;
+@@ -31,6 +34,23 @@ mod compilation_files;
  use self::compilation_files::CompilationFiles;
  pub use self::compilation_files::{Metadata, OutputFile, UnitHash};
  
@@ -247,19 +344,24 @@ index 2f74bbe..07d0569 100644
  /// Collection of all the stuff that is needed to perform a build.
  ///
  /// Different from the [`BuildContext`], `Context` is a _mutable_ state used
-@@ -38,6 +57,11 @@ pub use self::compilation_files::{Metadata, OutputFile, UnitHash};
+@@ -38,6 +58,16 @@ pub use self::compilation_files::{Metadata, OutputFile, UnitHash};
  ///
  /// [`BuildContext`]: crate::compiler::BuildContext
  pub struct BuildRunner<'a, 'gctx> {
 +    /// What was started before the build was planned. This comes before the lock in `files`, which
 +    /// must not be given back before these processes have ended.
 +    pub early_start: Arc<EarlyStart>,
++
++    pub memory_pool: Arc<MemoryPool>,
++
++    /// How many units will be compiled that never were before.
++    pub first_compilations: usize,
 +    /// Units that this build compiles or runs.
 +    pub dirty: HashSet<Unit>,
      /// Mostly static information about the build task.
      pub bcx: &'a BuildContext<'a, 'gctx>,
      /// A large collection of information about the result of the entire compilation.
-@@ -97,26 +121,15 @@ pub struct BuildRunner<'a, 'gctx> {
+@@ -97,26 +127,17 @@ pub struct BuildRunner<'a, 'gctx> {
  }
  
  impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
@@ -288,11 +390,13 @@ index 2f74bbe..07d0569 100644
  
          Ok(Self {
 +            early_start: Arc::new(early_start),
++            memory_pool: Arc::new(MemoryPool::default()),
++            first_compilations: 0,
 +            dirty: HashSet::default(),
              bcx,
              compilation: Compilation::new(bcx)?,
              build_script_outputs: Arc::new(Mutex::new(BuildScriptOutputs::default())),
-@@ -193,6 +206,8 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
+@@ -193,6 +214,8 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
              let force_rebuild = self.bcx.build_config.force_rebuild;
              super::compile(&mut self, &mut queue, unit, exec, force_rebuild)?;
          }
@@ -301,7 +405,45 @@ index 2f74bbe..07d0569 100644
  
          // Now that we've got the full job queue and we've done all our
          // fingerprint analysis to determine what to run, bust all the memoized
-@@ -432,8 +447,14 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
+@@ -204,6 +227,11 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
+             fingerprint.clear_memoized();
+         }
+ 
++        if self.bcx.gctx.cli_unstable().memory_pool {
++            let jobs = self.bcx.jobs() as usize;
++            self.memory_pool.open(self.first_compilations, jobs);
++        }
++
+         // Now that we've figured out everything that we're going to do, do it!
+         queue.execute(&mut self)?;
+ 
+@@ -311,7 +339,24 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
+                     .insert(dir.clone().into_path_buf());
+             }
+         }
+-        Ok(self.compilation)
++
++        // Cargo is almost done, and the kernel takes the memory back at once. To free all these
++        // small pieces takes 10 ms in a large workspace. Only memory: no locks, no files.
++        let compilation = self.compilation;
++        std::mem::forget((
++            self.fingerprints,
++            self.build_explicit_deps,
++            self.build_scripts,
++            self.mtime_cache,
++            self.checksum_cache,
++            self.compiled,
++            self.dirty,
++            self.rmeta_required,
++            self.lto,
++            self.metadata_for_doc_units,
++            self.primary_packages,
++        ));
++        Ok(compilation)
+     }
+ 
+     fn collect_tests_and_executables(&mut self, unit: &Unit) -> CargoResult<()> {
+@@ -432,8 +477,14 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
              | UserIntent::Doctest
              | UserIntent::Bench => true,
          };
@@ -318,7 +460,7 @@ index 2f74bbe..07d0569 100644
          let mut targets = HashMap::default();
          for kind in self.bcx.all_kinds.iter() {
              if let CompileKind::Target(target) = *kind {
-@@ -443,6 +464,7 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
+@@ -443,6 +494,7 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
                      &dest,
                      must_take_artifact_dir_lock,
                      false,
@@ -327,10 +469,141 @@ index 2f74bbe..07d0569 100644
                  targets.insert(target, layout);
              }
 diff --git a/src/compiler/custom_build.rs b/src/compiler/custom_build.rs
-index e23a2ec..832b7ac 100644
+index e23a2ec..e5f6d52 100644
 --- a/src/compiler/custom_build.rs
 +++ b/src/compiler/custom_build.rs
-@@ -1444,6 +1444,11 @@ impl BuildScriptOutputs {
+@@ -36,6 +36,7 @@ use crate::compiler::CompileMode;
+ use crate::compiler::artifact;
+ use crate::compiler::build_runner::UnitHash;
+ use crate::compiler::job_queue::JobState;
++use crate::compiler::script_slots::ScriptSlots;
+ use crate::util::data_structures::HashMap;
+ use crate::util::data_structures::HashSet;
+ use crate::util::errors::CargoResult;
+@@ -45,7 +46,7 @@ use crate::workspace::{PackageId, Target, profiles::ProfileRoot};
+ use anyhow::{Context as _, bail};
+ use cargo_platform::Cfg;
+ use cargo_util::paths;
+-use cargo_util_schemas::manifest::RustVersion;
++use cargo_util_schemas::manifest::{RustVersion, TomlDebugInfo};
+ use std::collections::BTreeSet;
+ use std::collections::hash_map::Entry;
+ use std::path::{Path, PathBuf};
+@@ -321,6 +322,65 @@ fn emit_build_output(
+     Ok(())
+ }
+ 
++/// Variables that put a front end before the C compiler of a build script: see `cc.rs` of rustc-brr.
++///
++/// Only when compiling for this machine and hardly optimized. If a compiler was chosen, it comes after the front end.
++/// If this Cargo was started by a build script, the variables have our front end already.
++fn c_front_end(
++    bcx: &super::BuildContext<'_, '_>,
++    unit: &Unit,
++) -> CargoResult<Vec<(String, std::ffi::OsString)>> {
++    let host = bcx.host_triple();
++    let for_host = unit.kind.is_host() || bcx.target_data.short_name(&unit.kind) == host.as_str();
++    let Some(dir) = std::env::var_os("BRR_CC_DIR").filter(|dir| !dir.is_empty()) else {
++        return Ok(Vec::new());
++    };
++    let wanted = for_host && matches!(unit.profile.opt_level.as_str(), "0" | "1");
++    let level = match unit.profile.debuginfo.into_inner() {
++        TomlDebugInfo::None => "0",
++        TomlDebugInfo::LineDirectivesOnly
++        | TomlDebugInfo::LineTablesOnly
++        | TomlDebugInfo::Limited => "1",
++        TomlDebugInfo::Full => "2",
++    };
++    // It only has what the script gets instead of the variable in our environment.
++    let config = bcx.gctx.env_config()?;
++    let chosen = |name: &String| config.get(name).cloned().or_else(|| std::env::var_os(name));
++    let mut vars = vec![("BRR_CC_DEBUG".to_string(), level.into())];
++    for (tool, front, compiler) in [("CC", "brr-cc", "cc"), ("CXX", "brr-c++", "c++")] {
++        // Where the crate cc looks, in this order.
++        let names = [
++            format!("{tool}_{host}"),
++            format!("{tool}_{}", host.replace('-', "_")),
++            format!("HOST_{tool}"),
++            tool.to_string(),
++        ];
++        let front = Path::new(&dir).join(front).into_os_string();
++        let after = format!("BRR_{tool}");
++        let mut compiler = names.iter().find_map(chosen).unwrap_or(compiler.into());
++        let inherited = compiler == front;
++        if inherited {
++            compiler = std::env::var_os(&after).with_context(|| format!("{after} is not set"))?;
++        }
++        let [name, ..] = names;
++        if !wanted {
++            if inherited {
++                vars.push((name, compiler));
++            }
++            continue;
++        }
++        // If this is a command with arguments, or depends on the folder of the script, it is left alone.
++        if let Ok(compiler) = paths::resolve_executable(Path::new(&compiler))
++            && compiler.is_absolute()
++            && compiler.is_file()
++        {
++            vars.push((name, front));
++            vars.push((after, compiler.into_os_string()));
++        }
++    }
++    Ok(vars)
++}
++
+ /// Constructs the unit of work of running a build script.
+ ///
+ /// The construction includes:
+@@ -386,6 +446,13 @@ fn build_work(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResul
+         .env("RUSTC", &bcx.rustc().path)
+         .env("RUSTDOC", &*bcx.gctx.rustdoc()?)
+         .inherit_jobserver(&build_runner.jobserver);
++    // With `-j1`, one more slot would be too many.
++    let jobserver = (bcx.gctx.cli_unstable().script_slots && bcx.jobs() > 1)
++        .then(|| (build_runner.jobserver.clone(), bcx.jobs()));
++
++    for (name, value) in c_front_end(bcx, unit)? {
++        cmd.env(&name, value);
++    }
+ 
+     // Find all artifact dependencies and make their file and containing directory discoverable using environment variables.
+     for (var, value) in artifact::get_env(build_runner, unit, dependencies)? {
+@@ -552,6 +619,8 @@ fn build_work(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResul
+         // otherwise create it!
+         paths::create_dir_all(&script_out_dir)
+             .context("failed to create script output directory for build command")?;
++        // Objects that the front end of the C compiler may only use again within one run.
++        let _ = std::fs::remove_dir_all(script_out_dir.join(".brr-cc"));
+ 
+         // For all our native lib dependencies, pick up their metadata to pass
+         // along to this custom build command. We're also careful to augment our
+@@ -594,6 +663,15 @@ fn build_work(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResul
+             }
+         }
+ 
++        let slots = jobserver
++            .as_ref()
++            .map(|(build, jobs)| ScriptSlots::new(build, *jobs, state.critical))
++            .transpose()
++            .context("no job slots for a build script")?;
++        if let Some(slots) = &slots {
++            cmd.inherit_jobserver(&slots.client);
++        }
++
+         // And now finally, run the build command itself!
+         state.running(&cmd);
+         let timestamp = paths::set_invocation_time(&run_files.root)?;
+@@ -648,6 +726,8 @@ fn build_work(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResul
+             })
+         });
+ 
++        drop(slots);
++
+         // If the build failed
+         if let Err(error) = output {
+             insert_log_messages_in_build_outputs(
+@@ -1444,6 +1524,11 @@ impl BuildScriptOutputs {
      }
  }
  
@@ -1008,11 +1281,122 @@ index 0000000..e23324a
 +        .join(".early-start")
 +        .join(format!("{key}.json"))
 +}
+diff --git a/src/compiler/fingerprint/dep_info.rs b/src/compiler/fingerprint/dep_info.rs
+index 3051f8f..043c07a 100644
+--- a/src/compiler/fingerprint/dep_info.rs
++++ b/src/compiler/fingerprint/dep_info.rs
+@@ -342,7 +342,8 @@ pub fn translate_dep_info(
+             || key == CARGO_ENV
+     });
+ 
+-    let serialize_path = |file| {
++    let mut directories = HashMap::default();
++    let mut serialize_path = |file| {
+         // The path may be absolute or relative, canonical or not. Make sure
+         // it is canonicalized so we are comparing the same kinds of paths.
+         let abs_file = rustc_cwd.join(file);
+@@ -350,7 +351,7 @@ pub fn translate_dep_info(
+         // a bug where --remap-path-prefix is affecting .d files, causing them
+         // to point to non-existent paths.
+         let canon_file =
+-            crate::util::try_canonicalize(&abs_file).unwrap_or_else(|_| abs_file.clone());
++            canonicalize(&abs_file, &mut directories).unwrap_or_else(|_| abs_file.clone());
+ 
+         let (ty, path) = if let Ok(stripped) = canon_file.strip_prefix(&build_root) {
+             (DepInfoPathType::BuildRootRelative, stripped)
+@@ -382,8 +383,33 @@ pub fn translate_dep_info(
+     Ok(())
+ }
+ 
++/// Like [`try_canonicalize`](crate::util::try_canonicalize), but asks for each directory only
++/// once: the sources of a large crate lie in few directories, and each has many parents.
++///
++/// `directories` has the canonical paths of those already seen.
++fn canonicalize(
++    path: &Path,
++    directories: &mut HashMap<PathBuf, PathBuf>,
++) -> io::Result<PathBuf> {
++    // Elsewhere a canonical path can also differ in the case of its letters, or in its prefix.
++    if cfg!(target_os = "linux")
++        && let (Some(directory), Some(name)) = (path.parent(), path.file_name())
++        && path.is_absolute()
++        && !path.symlink_metadata()?.is_symlink()
++    {
++        if let Some(canonical) = directories.get(directory) {
++            return Ok(canonical.join(name));
++        }
++        let canonical = canonicalize(directory, directories)?;
++        let path = canonical.join(name);
++        directories.insert(directory.to_path_buf(), canonical);
++        return Ok(path);
++    }
++    crate::util::try_canonicalize(path)
++}
++
+ /// Parse the `.d` dep-info file generated by rustc.
+-pub fn parse_rustc_dep_info(rustc_dep_info: &Path) -> CargoResult<RustcDepInfo> {
++fn parse_rustc_dep_info(rustc_dep_info: &Path) -> CargoResult<RustcDepInfo> {
+     let contents = paths::read(rustc_dep_info)?;
+     let mut ret = RustcDepInfo::default();
+     let mut found_deps = false;
+@@ -788,3 +814,52 @@ mod encoded_dep_info {
+         assert!(EncodedDepInfo::parse(&data).is_none());
+     }
+ }
++
++#[cfg(all(test, target_os = "linux"))]
++mod canonical {
++    use super::*;
++    use std::os::unix::fs::symlink;
++
++    #[test]
++    fn same_as_for_each_file() {
++        let root = tempfile::tempdir().unwrap();
++        let at = |path: &str| root.path().join(path);
++        for directory in ["src/a", "src/b", "other"] {
++            std::fs::create_dir_all(at(directory)).unwrap();
++        }
++        for file in ["src/lib.rs", "src/a/mod.rs", "src/b/mod.rs", "other/x.rs"] {
++            std::fs::write(at(file), "").unwrap();
++        }
++        symlink(at("other"), at("src/linked")).unwrap();
++        symlink("../../other/x.rs", at("src/a/x.rs")).unwrap();
++        symlink("nowhere", at("src/a/broken.rs")).unwrap();
++
++        let mut directories = HashMap::default();
++        for path in [
++            "src/lib.rs",
++            "src/a/mod.rs",
++            "src/a/x.rs",
++            "src/a/missing.rs",
++            "src/a/broken.rs",
++            "src/a/../b/mod.rs",
++            "src/linked/x.rs",
++            "src/linked/../lib.rs",
++            "src/linked/../src/lib.rs",
++            "src/linked",
++            "src/a/..",
++            "src/./lib.rs",
++            "src/lib.rs/",
++            "src/lib.rs/x",
++            "missing/x.rs",
++            "",
++        ] {
++            for _ in 0..2 {
++                let expected = std::fs::canonicalize(at(path)).map_err(|e| e.kind());
++                let path = at(path);
++                let actual = canonicalize(&path, &mut directories).map_err(|e| e.kind());
++                assert_eq!(actual, expected, "{}", path.display());
++            }
++        }
++        assert!(directories.contains_key(root.path()));
++    }
++}
 diff --git a/src/compiler/fingerprint/mod.rs b/src/compiler/fingerprint/mod.rs
-index 425c393..ed6bfe2 100644
+index 425c393..9f35725 100644
 --- a/src/compiler/fingerprint/mod.rs
 +++ b/src/compiler/fingerprint/mod.rs
-@@ -420,6 +420,7 @@ use super::Unit;
+@@ -420,10 +420,10 @@ use super::Unit;
  use super::UnitIndex;
  use super::Work;
  use super::custom_build::BuildDeps;
@@ -1020,7 +1404,11 @@ index 425c393..ed6bfe2 100644
  
  pub use self::dep_info::Checksum;
  pub use self::dep_info::parse_dep_info;
-@@ -1254,6 +1255,7 @@ impl Fingerprint {
+-pub use self::dep_info::parse_rustc_dep_info;
+ pub use self::dep_info::translate_dep_info;
+ pub use self::dirty_reason::DirtyReason;
+ pub use self::rustdoc::RustdocFingerprint;
+@@ -1254,6 +1254,7 @@ impl Fingerprint {
      /// it to `UpToDate` if it can.
      fn check_filesystem(
          &mut self,
@@ -1028,7 +1416,7 @@ index 425c393..ed6bfe2 100644
          mtime_cache: &mut HashMap<PathBuf, FileTime>,
          checksum_cache: &mut HashMap<PathBuf, Checksum>,
          pkg: &Package,
-@@ -1271,7 +1273,7 @@ impl Fingerprint {
+@@ -1271,7 +1272,7 @@ impl Fingerprint {
          // minimum mtime as it's the one we'll be comparing to inputs and
          // dependencies.
          for output in self.outputs.iter() {
@@ -1037,7 +1425,7 @@ index 425c393..ed6bfe2 100644
                  // This path failed to report its `mtime`. It probably doesn't
                  // exists, so leave ourselves as stale and bail out.
                  let item = StaleItem::FailedToReadMetadata {
-@@ -1558,6 +1560,7 @@ fn calculate(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResult
+@@ -1558,6 +1559,7 @@ fn calculate(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResult
      let build_root = build_root(build_runner);
      let cargo_exe = build_runner.bcx.gctx.cargo_exe()?;
      fingerprint.check_filesystem(
@@ -1045,7 +1433,39 @@ index 425c393..ed6bfe2 100644
          &mut build_runner.mtime_cache,
          &mut build_runner.checksum_cache,
          &unit.pkg,
-@@ -2101,6 +2104,17 @@ fn pkg_fingerprint(bcx: &BuildContext<'_, '_>, pkg: &Package) -> CargoResult<Str
+@@ -1960,15 +1962,26 @@ fn local_fingerprints_deps(
+         local.push(LocalFingerprint::RerunIfChanged { output, paths });
+     }
+ 
+-    local.extend(
+-        deps.rerun_if_env_changed
+-            .iter()
+-            .map(|s| LocalFingerprint::from_env(s, env_config)),
+-    );
++    let names = deps.rerun_if_env_changed.iter();
++    let names = names.flat_map(|name| [name.clone()].into_iter().chain(c_compiler_names(name)));
++    local.extend(names.map(|name| LocalFingerprint::from_env(name, env_config)));
+ 
+     local
+ }
+ 
++/// The variables that also decide which C compiler a build script gets if it asks for `name`.
++///
++/// Our Cargo sets `CC_<host>` for `brr-cc` (see `c_front_end`). The crate `cc` stops there and only
++/// names this one, although Cargo has taken the compiler from the others.
++fn c_compiler_names(name: &str) -> Vec<String> {
++    let Some((tool @ ("CC" | "CXX"), host)) = name.split_once('_') else {
++        return Vec::new();
++    };
++    let host = host.replace('-', "_");
++    let names = [format!("{tool}_{host}"), format!("HOST_{tool}"), tool.into(), "BRR_CC_DIR".into()];
++    names.into_iter().filter(|other| other != name).collect()
++}
++
+ /// Writes the short fingerprint hash value to `<loc>`
+ /// and logs detailed JSON information to `<loc>.json`.
+ fn write_fingerprint(loc: &Path, fingerprint: &Fingerprint) -> CargoResult<()> {
+@@ -2101,6 +2114,17 @@ fn pkg_fingerprint(bcx: &BuildContext<'_, '_>, pkg: &Package) -> CargoResult<Str
  }
  
  /// The `reference` file is considered as "stale" if any file from `paths` has a newer mtime.
@@ -1063,8 +1483,38 @@ index 425c393..ed6bfe2 100644
  fn find_stale_file<I, P>(
      mtime_cache: &mut HashMap<PathBuf, FileTime>,
      checksum_cache: &mut HashMap<PathBuf, Checksum>,
+diff --git a/src/compiler/job_queue/job_state.rs b/src/compiler/job_queue/job_state.rs
+index e4f2649..6153539 100644
+--- a/src/compiler/job_queue/job_state.rs
++++ b/src/compiler/job_queue/job_state.rs
+@@ -58,6 +58,9 @@ pub struct JobState<'a, 'gctx> {
+ 
+     warning_handling: WarningHandling,
+ 
++    /// A long build script that the rest of the build waits for (`-Zcritical-path`).
++    pub critical: bool,
++
+     // Historical versions of Cargo made use of the `'a` argument here, so to
+     // leave the door open to future refactorings keep it here.
+     _marker: marker::PhantomData<&'a ()>,
+@@ -71,6 +74,7 @@ impl<'a, 'gctx> JobState<'a, 'gctx> {
+         rmeta_required: bool,
+         lock_manager: Arc<LockManager>,
+         warning_handling: WarningHandling,
++        critical: bool,
+     ) -> Self {
+         Self {
+             id,
+@@ -80,6 +84,7 @@ impl<'a, 'gctx> JobState<'a, 'gctx> {
+             rmeta_announced: Cell::new(false),
+             lock_manager,
+             warning_handling,
++            critical,
+             _marker: marker::PhantomData,
+         }
+     }
 diff --git a/src/compiler/job_queue/mod.rs b/src/compiler/job_queue/mod.rs
-index a03ad21..62732dc 100644
+index a03ad21..0242395 100644
 --- a/src/compiler/job_queue/mod.rs
 +++ b/src/compiler/job_queue/mod.rs
 @@ -62,13 +62,12 @@
@@ -1159,6 +1609,24 @@ index a03ad21..62732dc 100644
              index_to_unit: build_runner
                  .bcx
                  .unit_to_index
+@@ -647,7 +655,7 @@ impl<'gctx> DrainState<'gctx> {
+         // remove items from its end to schedule the highest priority items
+         // sooner.
+         while self.has_extra_tokens() && !self.pending_queue.is_empty() {
+-            let (unit, job, _) = self.pending_queue.pop().unwrap();
++            let (unit, job, priority) = self.pending_queue.pop().unwrap();
+             *self.counts.get_mut(&unit.pkg.package_id()).unwrap() -= 1;
+             // Print out some nice progress information.
+             // NOTE: An error here will drop the job without starting it.
+@@ -659,7 +667,7 @@ impl<'gctx> DrainState<'gctx> {
+                 &unit,
+                 job.freshness(),
+             )?;
+-            self.run(&unit, job, build_runner, scope);
++            self.run(&unit, job, priority, build_runner, scope);
+         }
+ 
+         Ok(())
 @@ -689,6 +697,7 @@ impl<'gctx> DrainState<'gctx> {
                      .gctx
                      .shell()
@@ -1187,7 +1655,32 @@ index a03ad21..62732dc 100644
  
          let mut global_stats = GlobalDiagnosticStats::new();
          drop(unused_dependencies::lint_build_results(
-@@ -1468,6 +1480,7 @@ impl<'gctx> DrainState<'gctx> {
+@@ -1240,6 +1252,7 @@ impl<'gctx> DrainState<'gctx> {
+         &mut self,
+         unit: &Unit,
+         job: Job,
++        priority: usize,
+         build_runner: &BuildRunner<'_, '_>,
+         scope: &'s Scope<'s, '_>,
+     ) {
+@@ -1272,6 +1285,8 @@ impl<'gctx> DrainState<'gctx> {
+         let lock_manager = build_runner.lock_manager.clone();
+         let warning_handling = build_runner.bcx.gctx.warning_handling().unwrap_or_default();
+ 
++        let critical = !is_fresh && self.times.is_critical(id, unit, priority >> 20);
++
+         let doit = move |diag_dedupe| {
+             let state = JobState::new(
+                 id,
+@@ -1280,6 +1295,7 @@ impl<'gctx> DrainState<'gctx> {
+                 rmeta_required,
+                 lock_manager,
+                 warning_handling,
++                critical,
+             );
+             state.run_to_finish(job);
+         };
+@@ -1468,6 +1484,7 @@ impl<'gctx> DrainState<'gctx> {
                  unit.show_warnings(build_runner.bcx.gctx),
              )?;
          }
@@ -1197,10 +1690,10 @@ index a03ad21..62732dc 100644
              Artifact::All => self.timings.unit_finished(build_runner, id, unblocked),
 diff --git a/src/compiler/job_queue/unit_times.rs b/src/compiler/job_queue/unit_times.rs
 new file mode 100644
-index 0000000..d7838dd
+index 0000000..46182a6
 --- /dev/null
 +++ b/src/compiler/job_queue/unit_times.rs
-@@ -0,0 +1,236 @@
+@@ -0,0 +1,261 @@
 +//! How long units took in earlier builds (`-Zcritical-path`).
 +//!
 +//! Cargo starts the unit first that the rest of the build has to wait for longest. For that it needs to know how long units take.
@@ -1223,6 +1716,10 @@ index 0000000..d7838dd
 +
 +/// More are not kept; the oldest go first.
 +const MOST: usize = 20_000;
++/// Milliseconds. A script that takes less has little C code or none.
++const LONG_SCRIPT: usize = 1000;
++/// Percent of the longest path.
++const NEARLY: usize = 90;
 +/// Bytes. A larger file is not ours.
 +const LARGEST: u64 = 10_000_000;
 +
@@ -1257,6 +1754,8 @@ index 0000000..d7838dd
 +    known: HashMap<u64, Times>,
 +    keys: HashMap<Unit, [u64; 4]>,
 +    running: HashMap<JobId, Running>,
++    /// The expected milliseconds from the start of a unit to the end of the build, for all that have not ended.
++    open: HashMap<JobId, (usize, Instant)>,
 +    new: Vec<(u64, Times)>,
 +}
 +
@@ -1279,6 +1778,7 @@ index 0000000..d7838dd
 +            headstart: unstable.headstart,
 +            keys: HashMap::default(),
 +            running: HashMap::default(),
++            open: HashMap::default(),
 +            new: Vec::new(),
 +        }
 +    }
@@ -1329,6 +1829,23 @@ index 0000000..d7838dd
 +        }
 +    }
 +
++    /// Whether this is a build script that takes long, and the rest of the build waits for it at least nearly as long as for
++    /// anything else. To be called for each unit right before it starts, when no unit with a longer path is ready. `path` is the
++    /// expected time from its start to the end of the build.
++    pub fn is_critical(&mut self, id: JobId, unit: &Unit, path: usize) -> bool {
++        if !self.enabled {
++            return false;
++        }
++        let left = |(path, start): &(usize, Instant)| {
++            path.saturating_sub(start.elapsed().as_millis() as usize)
++        };
++        let longest = self.open.values().map(left).max().unwrap_or(0).max(path);
++        self.open.insert(id, (path, Instant::now()));
++        unit.mode.is_run_custom_build()
++            && self.expected(unit, &Artifact::All) >= LONG_SCRIPT
++            && path * 100 >= longest * NEARLY
++    }
++
 +    pub fn start(&mut self, id: JobId, unit: &Unit) {
 +        if let Some(&[key, any, ..]) = self.keys.get(unit) {
 +            let running = Running {
@@ -1363,6 +1880,7 @@ index 0000000..d7838dd
 +                }
 +            }
 +            Artifact::All => {
++                self.open.remove(&id);
 +                if let Some(running) = self.running.remove(&id) {
 +                    let all = running.elapsed();
 +                    let metadata = running.metadata.unwrap_or(all).min(all);
@@ -1504,8 +2022,230 @@ index adb148b..0d8972a 100644
      /// Makes sure all directories stored in the Layout exist on the filesystem.
      pub fn prepare(&mut self) -> CargoResult<()> {
          if !self.is_new_layout {
+diff --git a/src/compiler/memory_pool.rs b/src/compiler/memory_pool.rs
+new file mode 100644
+index 0000000..2308948
+--- /dev/null
++++ b/src/compiler/memory_pool.rs
+@@ -0,0 +1,216 @@
++//! Memory that the compilers of a build hand on to one another (`-Zmemory-pool`).
++//!
++//! A full build starts hundreds of compilers, and each one touches most of its memory only once.
++//! The kernel has to find, clear and map all of it, again and again. That is about a tenth of the
++//! processor time of a build. So here is a file in memory that lives as long as the build. The
++//! compilers take pieces of it for their heap and give them back when they end. They do the work:
++//! see `rustc_data_structures::memory_pool`. This only makes the file and says where it is.
++//!
++//! No other program has the file open, so it does not outlive the build, not even with `cargo run`.
++
++#[cfg(target_os = "linux")]
++use std::{fs, path::Path};
++use std::sync::OnceLock;
++
++use cargo_util::ProcessBuilder;
++
++/// It is only worth it if each part of the memory is used several times, because making huge pages
++/// takes time. In a build with fewer compilers than this for each job, everything would be used
++/// once: after an edit, builds were slower with it.
++const COMPILERS_PER_JOB: usize = 2;
++
++/// Empty before [`MemoryPool::open`], and if the build is too small or it did not work. Then all is
++/// as without it.
++#[derive(Default)]
++pub struct MemoryPool(OnceLock<Pool>);
++
++impl MemoryPool {
++    /// To be called when it is known how many compilers will run for units that never were compiled
++    /// before. Others do not count: after an edit in a crate that many use, most of them are left
++    /// out, because nothing has changed for them.
++    pub fn open(&self, compilers: usize, jobs: usize) {
++        if compilers > jobs * COMPILERS_PER_JOB
++            && let Some(pool) = Pool::new()
++        {
++            let _ = self.0.set(pool);
++        }
++    }
++
++    /// Tells a compiler where the memory is. To be called right before it starts: the place is
++    /// another one in each build, so it must not get into anything that is kept.
++    pub fn share(&self, rustc: &mut ProcessBuilder) {
++        if let Some(pool) = self.0.get() {
++            rustc.env("BRR_MEMORY", &pool.place);
++        }
++    }
++}
++
++struct Pool {
++    /// `PATH:TOKEN`
++    place: String,
++    #[cfg(target_os = "linux")]
++    _file: std::fs::File,
++}
++
++impl Pool {
++    #[cfg(target_os = "linux")]
++    fn new() -> Option<Pool> {
++        let mut available = available(&fs::read_to_string("/proc/meminfo").ok()?)?;
++        if let Ok(groups) = fs::read_to_string("/proc/self/cgroup") {
++            available = available.min(left_in_groups(&groups, Path::new("/sys/fs/cgroup")));
++        }
++        let size = size(available)?;
++        let limit = |resource| {
++            let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
++            // SAFETY: The pointer is valid.
++            let done = unsafe { libc::getrlimit(resource, &mut limit) } == 0;
++            if done { limit.rlim_cur } else { 0 }
++        };
++        // A compiler that calls `fork` needs as much memory of its own as the pool has, and in this
++        // mode the kernel does not promise more than there is.
++        let promises = fs::read_to_string("/proc/sys/vm/overcommit_memory");
++        // The kernel ends a process that makes a file larger than `ulimit -f`. Each compiler needs
++        // addresses for all of the pool, which `ulimit -v` counts.
++        if size > limit(libc::RLIMIT_FSIZE) as u64
++            || limit(libc::RLIMIT_AS) != libc::RLIM_INFINITY
++            || promises.is_ok_and(|mode| mode.trim() == "2")
++        {
++            return None;
++        }
++        let pool = Pool::with_size(size);
++        pool.inspect_err(|e| tracing::debug!("no memory for the compilers to share: {e:#}"))
++            .ok()
++    }
++
++    #[cfg(target_os = "linux")]
++    fn with_size(size: u64) -> anyhow::Result<Pool> {
++        use std::fs::File;
++        use std::io::{Error, Write};
++        use std::os::fd::{AsRawFd, FromRawFd};
++
++        // SAFETY: The name is a string for C, and nobody else has the new descriptor.
++        let mut file = unsafe {
++            let new = libc::memfd_create(c"memory of compilers".as_ptr(), libc::MFD_CLOEXEC);
++            if new < 0 {
++                return Err(Error::last_os_error().into());
++            }
++            File::from_raw_fd(new)
++        };
++        file.set_len(size)?;
++        // The file begins with it, so that a compiler sees that this is what it was told of.
++        let token = format!("{:016x}", rand::random::<u64>());
++        file.write_all(token.as_bytes())?;
++        let (process, number) = (std::process::id(), file.as_raw_fd());
++        let place = format!("/proc/{process}/fd/{number}:{token}");
++        Ok(Pool { place, _file: file })
++    }
++
++    #[cfg(not(target_os = "linux"))]
++    fn new() -> Option<Pool> {
++        None
++    }
++}
++
++/// How many bytes programs can still take, from the text of `/proc/meminfo`.
++#[cfg(target_os = "linux")]
++fn available(meminfo: &str) -> Option<u64> {
++    let line = |line: &str| {
++        let kilobytes = line.strip_prefix("MemAvailable:")?.strip_suffix("kB")?;
++        kilobytes.trim().parse::<u64>().ok()
++    };
++    meminfo.lines().find_map(line)?.checked_mul(1024)
++}
++
++/// How many bytes the control groups of this process leave, as in a container. Each group above
++/// counts as well. `groups` is the text of `/proc/self/cgroup`, `root` the folder of the groups:
++/// that of version 2, or `memory` in it for version 1. A group that cannot be read has no limit.
++#[cfg(target_os = "linux")]
++fn left_in_groups(groups: &str, root: &Path) -> u64 {
++    let left = |root: &Path, group: &str, limit: &str, used: &str| {
++        let read = |file: &Path| fs::read_to_string(file).ok()?.trim().parse::<u64>().ok();
++        let group = Path::new(group.trim_start_matches('/'));
++        let left = group.ancestors().filter_map(|group| {
++            let folder = root.join(group);
++            Some(read(&folder.join(limit))?.saturating_sub(read(&folder.join(used))?))
++        });
++        left.min().unwrap_or(u64::MAX)
++    };
++    let of_line = |line: &str| {
++        let mut parts = line.splitn(3, ':').skip(1);
++        let (controllers, group) = (parts.next()?, parts.next()?);
++        if controllers.is_empty() {
++            Some(left(root, group, "memory.max", "memory.current"))
++        } else if controllers.split(',').any(|name| name == "memory") {
++            let (limit, used) = ("memory.limit_in_bytes", "memory.usage_in_bytes");
++            Some(left(&root.join("memory"), group, limit, used))
++        } else {
++            None
++        }
++    };
++    groups.lines().filter_map(of_line).min().unwrap_or(u64::MAX)
++}
++
++/// How large the file is. Only what the compilers use of it takes memory, but they do not give that
++/// back before the build ends. So it is at most a quarter of what is available, and nothing if that
++/// is little. More than 4 GB made builds hardly faster.
++#[cfg(target_os = "linux")]
++fn size(available: u64) -> Option<u64> {
++    const MOST: u64 = 4 << 30;
++    const LEAST: u64 = 512 << 20;
++    /// Compilers take memory in pieces of this size. The first huge page is the head of the file.
++    const PIECE: u64 = 8 << 20;
++    const HEAD: u64 = 2 << 20;
++
++    let quarter = available / 4;
++    (quarter >= LEAST).then(|| HEAD + quarter.min(MOST) / PIECE * PIECE)
++}
++
++#[cfg(all(test, target_os = "linux"))]
++mod tests {
++    use super::{available, left_in_groups, size};
++    use std::fs;
++
++    #[test]
++    fn size_from_available_memory() {
++        let head = 2 << 20;
++        assert_eq!(size(100 << 30), Some(head + (4 << 30)));
++        assert_eq!(size(8 << 30), Some(head + (2 << 30)));
++        assert_eq!(size(1 << 30), None);
++        let text = "MemTotal:       263776544 kB\nMemFree:          999 kB\nMemAvailable:   1234 kB\n";
++        assert_eq!(available(text), Some(1234 << 10));
++        assert_eq!(available("MemAvailable: many kB\n"), None);
++        assert_eq!(available(""), None);
++    }
++
++    #[test]
++    fn limits_of_groups() {
++        let root = tempfile::tempdir().unwrap();
++        let write = |file: &str, text: &str| {
++            let file = root.path().join(file);
++            fs::create_dir_all(file.parent().unwrap()).unwrap();
++            fs::write(file, text).unwrap();
++        };
++        let left = |groups: &str| left_in_groups(groups, root.path());
++        assert_eq!(left("0::/a/b\n"), u64::MAX);
++        write("a/b/memory.max", "max\n");
++        write("a/b/memory.current", "5\n");
++        assert_eq!(left("0::/a/b\n"), u64::MAX);
++        // The group above has a limit, and other programs in it have used most of it.
++        write("a/memory.max", "1000\n");
++        write("a/memory.current", "900\n");
++        assert_eq!(left("0::/a/b\n"), 100);
++        write("a/b/memory.max", "50\n");
++        assert_eq!(left("0::/a/b\n"), 45);
++        write("a/b/memory.current", "60\n");
++        assert_eq!(left("0::/a/b\n"), 0);
++        // In a container, its own group is the root.
++        write("memory.max", "70\n");
++        write("memory.current", "10\n");
++        assert_eq!(left("0::/\n"), 60);
++        write("memory/c/memory.limit_in_bytes", "300\n");
++        write("memory/c/memory.usage_in_bytes", "100\n");
++        assert_eq!(left("5:cpu,cpuacct:/a/b\n4:memory:/c\n1:name=systemd:/c\n"), 200);
++        assert_eq!(left(""), u64::MAX);
++        assert_eq!(left("nonsense"), u64::MAX);
++    }
++}
 diff --git a/src/compiler/mod.rs b/src/compiler/mod.rs
-index 9983a55..5fbdb3b 100644
+index 9983a55..58baa2b 100644
 --- a/src/compiler/mod.rs
 +++ b/src/compiler/mod.rs
 @@ -36,6 +36,7 @@ mod compilation;
@@ -1516,7 +2256,16 @@ index 9983a55..5fbdb3b 100644
  pub(crate) mod fingerprint;
  pub mod future_incompat;
  pub(crate) mod job_queue;
-@@ -58,7 +59,7 @@ use crate::util::data_structures::{HashMap, HashSet};
+@@ -46,6 +47,8 @@ mod lto;
+ mod output_depinfo;
+ mod output_sbom;
+ pub mod rustdoc;
++mod memory_pool;
++mod script_slots;
+ pub mod standard_lib;
+ pub mod timings;
+ pub(crate) mod trim_paths;
+@@ -58,7 +61,7 @@ use crate::util::data_structures::{HashMap, HashSet};
  use std::borrow::Cow;
  use std::cell::OnceCell;
  use std::env;
@@ -1525,7 +2274,7 @@ index 9983a55..5fbdb3b 100644
  use std::fmt::Display;
  use std::fs::{self, File};
  use std::io::{BufRead, BufWriter, Write};
-@@ -85,6 +86,8 @@ pub use self::compilation::{Compilation, Doctest, UnitOutput};
+@@ -85,6 +88,8 @@ pub use self::compilation::{Compilation, Doctest, UnitOutput};
  pub use self::compile_kind::{CompileKind, CompileKindFallback, CompileTarget};
  pub use self::crate_type::CrateType;
  pub use self::custom_build::LinkArgTarget;
@@ -1534,7 +2283,7 @@ index 9983a55..5fbdb3b 100644
  pub use self::custom_build::{BuildOutput, BuildScriptOutputs, BuildScripts, LibraryPath};
  pub(crate) use self::fingerprint::DirtyReason;
  pub use self::fingerprint::RustdocFingerprint;
-@@ -148,6 +151,12 @@ pub trait Executor: Send + Sync + 'static {
+@@ -148,6 +153,12 @@ pub trait Executor: Send + Sync + 'static {
      fn force_rebuild(&self, _unit: &Unit) -> bool {
          false
      }
@@ -1547,7 +2296,7 @@ index 9983a55..5fbdb3b 100644
  }
  
  /// A `DefaultExecutor` calls rustc without doing anything else. It is Cargo's
-@@ -169,6 +178,10 @@ impl Executor for DefaultExecutor {
+@@ -169,6 +180,10 @@ impl Executor for DefaultExecutor {
          cmd.exec_with_streaming(on_stdout_line, on_stderr_line, false)
              .map(drop)
      }
@@ -1558,21 +2307,28 @@ index 9983a55..5fbdb3b 100644
  }
  
  /// Builds up and enqueue a list of pending jobs onto the `job` queue.
-@@ -271,6 +284,9 @@ fn compile<'gctx>(
+@@ -271,6 +286,15 @@ fn compile<'gctx>(
  
              job
          };
 +        if job.freshness().is_dirty() {
 +            build_runner.dirty.insert(unit.clone());
 +        }
++        if let Freshness::Dirty(reason) = job.freshness()
++            && reason.is_fresh_build()
++            && !unit.mode.is_run_custom_build()
++        {
++            build_runner.first_compilations += 1;
++        }
          jobs.enqueue(build_runner, unit, job)?;
      }
  
-@@ -395,6 +411,11 @@ fn rustc(
+@@ -395,6 +419,12 @@ fn rustc(
          output_options.show_diagnostics = false;
      }
      let env_config = Arc::clone(build_runner.bcx.gctx.env_config()?);
 +    let early_start = Arc::clone(&build_runner.early_start);
++    let memory_pool = Arc::clone(&build_runner.memory_pool);
 +    let bcx = build_runner.bcx;
 +    let record = early_start::enabled(bcx.ws, bcx.build_config, &*exec)
 +        && early_start::is_recorded(unit);
@@ -1580,7 +2336,7 @@ index 9983a55..5fbdb3b 100644
      return Ok(Work::new(move |state| {
          // Artifacts are in a different location than typical units,
          // hence we must assure the crate- and target-dependent
-@@ -427,33 +448,20 @@ fn rustc(
+@@ -427,33 +457,20 @@ fn rustc(
              add_custom_flags(&mut rustc, &script_outputs, script_metadatas)?;
          }
  
@@ -1624,7 +2380,7 @@ index 9983a55..5fbdb3b 100644
          if let Some(sbom) = sbom {
              for file in sbom_files {
                  tracing::debug!("writing sbom to {}", file.display());
-@@ -469,24 +477,17 @@ fn rustc(
+@@ -469,24 +486,18 @@ fn rustc(
              }
          }
  
@@ -1650,6 +2406,7 @@ index 9983a55..5fbdb3b 100644
 +        let on_stderr_line = &mut |line: &str| {
 +            on_stderr_line(state, line, package_id, &manifest, &target, &mut output_options)
 +        };
++        memory_pool.share(&mut rustc);
 +        let result = match child {
 +            Some(child) => {
 +                rustc.finish_streaming(child, on_stdout_line, on_stderr_line, false).map(drop)
@@ -1660,6 +2417,286 @@ index 9983a55..5fbdb3b 100644
              .map_err(|e| {
                  if output_options.errors_seen == 0 {
                      // If we didn't expect an error, do not require --verbose to fail.
+diff --git a/src/compiler/output_depinfo.rs b/src/compiler/output_depinfo.rs
+index 48ac0b1..41a8436 100644
+--- a/src/compiler/output_depinfo.rs
++++ b/src/compiler/output_depinfo.rs
+@@ -3,9 +3,7 @@
+ 
+ use crate::util::data_structures::HashSet;
+ use cargo_util::paths::normalize_path;
+-use std::collections::BTreeSet;
+-use std::io::{BufWriter, Write};
+-use std::path::{Path, PathBuf};
++use std::path::{Component, Path, PathBuf};
+ 
+ use super::{BuildRunner, FileFlavor, Unit, fingerprint};
+ use crate::util::{CargoResult, internal};
+@@ -33,6 +31,24 @@ fn render_filename<P: AsRef<Path>>(path: P, basedir: Option<&str>) -> CargoResul
+     }
+ }
+ 
++/// Bytes in the same order as the paths. To compare paths takes much longer: component by
++/// component, and those here have long beginnings in common.
++fn sort_key(path: &Path) -> Vec<u8> {
++    let mut key = Vec::with_capacity(path.as_os_str().len() + 16);
++    for component in path.components() {
++        key.push(match component {
++            Component::Prefix(_) => 1,
++            Component::RootDir => 2,
++            Component::CurDir => 3,
++            Component::ParentDir => 4,
++            Component::Normal(_) => 5,
++        });
++        key.extend(component.as_os_str().as_encoded_bytes());
++        key.push(0);
++    }
++    key
++}
++
+ /// Collects all dependencies of the `unit` for the output dep info file.
+ ///
+ /// Dependencies will be stored in `deps`, including:
+@@ -43,7 +59,7 @@ fn render_filename<P: AsRef<Path>>(path: P, basedir: Option<&str>) -> CargoResul
+ ///
+ /// [fingerprint dep-info]: super::fingerprint#fingerprint-dep-info-files
+ fn add_deps_for_unit(
+-    deps: &mut BTreeSet<PathBuf>,
++    deps: &mut HashSet<PathBuf>,
+     build_runner: &mut BuildRunner<'_, '_>,
+     unit: &Unit,
+     visited: &mut HashSet<Unit>,
+@@ -132,7 +148,7 @@ fn add_deps_for_unit(
+ /// [`fingerprint`]: super::fingerprint#dep-info-files
+ pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResult<()> {
+     let bcx = build_runner.bcx;
+-    let mut deps = BTreeSet::new();
++    let mut deps = HashSet::default();
+     let mut visited = HashSet::default();
+     let success = add_deps_for_unit(&mut deps, build_runner, unit, &mut visited).is_ok();
+     let basedir_string;
+@@ -148,6 +164,8 @@ pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> Ca
+         }
+         None => None,
+     };
++    let mut deps = Vec::from_iter(deps);
++    deps.sort_by_cached_key(|path| sort_key(path));
+     let deps = deps
+         .iter()
+         .map(|f| render_filename(f, basedir))
+@@ -162,28 +180,17 @@ pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> Ca
+         if let Some(ref link_dst) = output.hardlink {
+             let output_path = link_dst.with_extension("d");
+             if success {
+-                let target_fn = render_filename(link_dst, basedir)?;
++                let mut content = render_filename(link_dst, basedir)?;
++                content.push(':');
++                for dep in &deps {
++                    content.push(' ');
++                    content.push_str(dep);
++                }
++                content.push('\n');
+ 
+                 // If nothing changed don't recreate the file which could alter
+                 // its mtime
+-                if let Ok(previous) = fingerprint::parse_rustc_dep_info(&output_path) {
+-                    if previous
+-                        .files
+-                        .iter()
+-                        .map(|(path, _checksum)| path)
+-                        .eq(deps.iter().map(Path::new))
+-                    {
+-                        continue;
+-                    }
+-                }
+-
+-                // Otherwise write it all out
+-                let mut outfile = BufWriter::new(paths::create(output_path)?);
+-                write!(outfile, "{}:", target_fn)?;
+-                for dep in &deps {
+-                    write!(outfile, " {}", dep)?;
+-                }
+-                writeln!(outfile)?;
++                paths::write_if_changed(output_path, content)?;
+ 
+             // dep-info generation failed, so delete output file. This will
+             // usually cause the build system to always rerun the build
+@@ -195,3 +202,28 @@ pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> Ca
+     }
+     Ok(())
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn keys_sort_like_paths() {
++        let names = ["a", "b", "ab", "a.b", "a-b", "a b", "A", "é", "..", ".", "", "a0"];
++        let mut paths = Vec::new();
++        for root in ["", "/"] {
++            for a in names {
++                paths.push(PathBuf::from(format!("{root}{a}")));
++                for b in names {
++                    paths.push(PathBuf::from(format!("{root}{a}/{b}")));
++                    paths.push(PathBuf::from(format!("{root}{a}/{b}/a")));
++                }
++            }
++        }
++        for a in &paths {
++            for b in &paths {
++                assert_eq!(sort_key(a).cmp(&sort_key(b)), a.cmp(b), "{a:?} {b:?}");
++            }
++        }
++    }
++}
+diff --git a/src/compiler/script_slots.rs b/src/compiler/script_slots.rs
+new file mode 100644
+index 0000000..ff27c5b
+--- /dev/null
++++ b/src/compiler/script_slots.rs
+@@ -0,0 +1,117 @@
++//! Job slots for a build script, for which Cargo waits in line.
++//!
++//! The crate `cc` asks for a job slot without waiting for it, and sleeps for 0.1 s and longer
++//! in between. The threads of rustc wait in line, and so they get each slot first. That is why,
++//! in a full build, `cc` compiles one file after the other for most of the time.
++//!
++//! Here, a script has a jobserver of its own with one slot. When that slot is taken, Cargo waits
++//! in line for another one from the jobserver of the whole build and adds it. Slots that the
++//! script leaves unused go back. So a script adds at most one job to those of the build.
++//!
++//! `make` gives a slot back after each job and takes it again at once. Without a limit, it would
++//! collect slots until the crates that the build waits for have none.
++
++use std::io;
++use std::sync::{Arc, Mutex};
++use std::thread;
++use std::time::{Duration, Instant};
++
++use jobserver::{Acquired, Client};
++
++/// So many slots of the whole build a script can have at a time. With 2 of them, full builds were
++/// slower than without any of this, and without a limit in some projects, too.
++const MOST: usize = 8;
++/// How often the slots of a script are looked at.
++const LOOK: Duration = Duration::from_millis(2);
++/// When a script has had more than one unused slot for so long, all but one of them go back.
++const UNUSED: Duration = Duration::from_millis(10);
++/// The same for a script that has got its slots at once, as it needs some time before it uses them.
++const UNUSED_AT_ONCE: Duration = Duration::from_millis(100);
++
++/// The slots of one script. They go back to the whole build when this is dropped.
++pub struct ScriptSlots {
++    /// For the script.
++    pub client: Client,
++    /// The slots of the whole build that the script has, or `None` after its end.
++    borrowed: Arc<Mutex<Option<Vec<Acquired>>>>,
++}
++
++impl ScriptSlots {
++    /// With `at_once`, the script has all of its slots from the start, and Cargo waits in line for as
++    /// many slots of the whole build, which nobody uses while the script has them.
++    /// `jobs` are the slots of the whole build.
++    pub fn new(build: &Client, jobs: u32, at_once: bool) -> io::Result<ScriptSlots> {
++        let most = MOST.min(jobs as usize);
++        let slots = ScriptSlots {
++            client: Client::new(if at_once { most } else { 1 })?,
++            borrowed: Arc::new(Mutex::new(Some(Vec::new()))),
++        };
++        let (build, own, borrowed) = (
++            build.clone(),
++            slots.client.clone(),
++            slots.borrowed.clone(),
++        );
++        thread::Builder::new()
++            .name("slots of a script".to_string())
++            .spawn(move || {
++                // Without more slots, the script goes on with those that it has.
++                let (owed, unused) = if at_once { (most - 1, UNUSED_AT_ONCE) } else { (0, UNUSED) };
++                if let Err(e) = lend(&build, &own, &borrowed, most, owed, unused) {
++                    tracing::warn!("job slots for a build script: {e}");
++                }
++            })?;
++        Ok(slots)
++    }
++}
++
++impl Drop for ScriptSlots {
++    fn drop(&mut self) {
++        // The thread may wait in line at this moment, so it cannot do this.
++        drop(self.borrowed.lock().unwrap().take());
++        // Or it waits for a slot of the script.
++        let _ = self.client.release_raw();
++    }
++}
++
++/// `owed` is how many slots the script has got that are not taken out of the build yet.
++fn lend(
++    build: &Client,
++    own: &Client,
++    borrowed: &Mutex<Option<Vec<Acquired>>>,
++    most: usize,
++    mut owed: usize,
++    unused: Duration,
++) -> io::Result<()> {
++    let mut all_used = Instant::now();
++    loop {
++        let Some(has) = borrowed.lock().unwrap().as_ref().map(Vec::len) else {
++            return Ok(());
++        };
++        let free = own.available()?;
++        if free <= 1 {
++            all_used = Instant::now();
++        }
++        if all_used.elapsed() > unused {
++            // If the script takes all of them at this moment, this waits until it gives one back.
++            own.acquire_raw()?;
++            if owed > 0 {
++                owed -= 1;
++            } else if let Some(borrowed) = &mut *borrowed.lock().unwrap() {
++                borrowed.pop();
++            }
++        } else if owed > 0 || (free == 0 && has < most) {
++            let slot = build.acquire()?;
++            match &mut *borrowed.lock().unwrap() {
++                Some(borrowed) => borrowed.push(slot),
++                None => return Ok(()),
++            }
++            if owed > 0 {
++                owed -= 1;
++            } else {
++                own.release_raw()?;
++            }
++        } else {
++            thread::sleep(LOOK);
++        }
++    }
++}
+diff --git a/src/compiler/unit_dependencies.rs b/src/compiler/unit_dependencies.rs
+index ad44226..14496fd 100644
+--- a/src/compiler/unit_dependencies.rs
++++ b/src/compiler/unit_dependencies.rs
+@@ -930,9 +930,18 @@ fn new_unit_dep_with_profile(
+         _ => None,
+     };
+     let features = state.activated_features(pkg.package_id(), features_for);
++    // Nobody sees the C library of a crate from outside of the workspace that is only a
++    // dependency. Without it, the crates above can start when the interface is known.
++    let is_local = pkg.package_id().source_id().is_path() || state.is_std;
++    let rust_library = (mode == CompileMode::Build
++        && artifact.is_none()
++        && !is_local
++        && state.gctx.cli_unstable().headstart)
++        .then(|| target.without_c_libraries())
++        .flatten();
+     let unit = state.interner.intern(
+         pkg,
+-        target,
++        rust_library.as_ref().unwrap_or(target),
+         profile,
+         kind,
+         mode,
 diff --git a/src/ops/cargo_clean.rs b/src/ops/cargo_clean.rs
 index fa33bb2..59ab1de 100644
 --- a/src/ops/cargo_clean.rs
@@ -1695,7 +2732,7 @@ index fa33bb2..59ab1de 100644
                      Err(e) => Some(Err(e)),
                  }
 diff --git a/src/ops/cargo_compile/mod.rs b/src/ops/cargo_compile/mod.rs
-index bf55ba1..cd348a6 100644
+index bf55ba1..7814a27 100644
 --- a/src/ops/cargo_compile/mod.rs
 +++ b/src/ops/cargo_compile/mod.rs
 @@ -45,7 +45,7 @@ use crate::compiler::unit_graph::{self, UnitDep, UnitGraph};
@@ -1715,15 +2752,42 @@ index bf55ba1..cd348a6 100644
      let bcx = create_bcx(ws, options, &interner, logger.as_ref())?;
  
      if options.build_config.unit_graph {
-@@ -202,7 +203,7 @@ fn compile_ws<'a>(
+@@ -202,12 +203,32 @@ fn compile_ws<'a>(
          return Compilation::new(&bcx);
      }
      crate::workspace::gc::auto_gc(bcx.gctx);
 -    let build_runner = BuildRunner::new(&bcx)?;
+-    if options.build_config.dry_run {
 +    let build_runner = BuildRunner::new(&bcx, early_start)?;
-     if options.build_config.dry_run {
++    let compilation = if options.build_config.dry_run {
          build_runner.dry_run()
      } else {
+         build_runner.compile(exec)
+-    }
++    };
++    // See the end of `BuildRunner::compile`.
++    let BuildContext {
++        packages,
++        unit_graph,
++        unit_to_index,
++        roots,
++        scrape_units,
++        extra_compiler_args,
++        .. // `target_data` writes a file when it is dropped
++    } = bcx;
++    std::mem::forget((
++        packages,
++        unit_graph,
++        unit_to_index,
++        roots,
++        scrape_units,
++        extra_compiler_args,
++        interner,
++    ));
++    compilation
+ }
+ 
+ /// Executes `rustc --print <VALUE>`.
 diff --git a/src/util/dependency_queue.rs b/src/util/dependency_queue.rs
 index 1f5aebe..228e6c6 100644
 --- a/src/util/dependency_queue.rs
@@ -1807,7 +2871,7 @@ index 1f5aebe..228e6c6 100644
      fn deep_first_equal_cost() {
          let mut q = DependencyQueue::new();
 diff --git a/src/workspace/features.rs b/src/workspace/features.rs
-index 90a71b8..9da2f0a 100644
+index 90a71b8..d81d87b 100644
 --- a/src/workspace/features.rs
 +++ b/src/workspace/features.rs
 @@ -893,8 +893,10 @@ unstable_cli_options!(
@@ -1821,15 +2885,61 @@ index 90a71b8..9da2f0a 100644
      feature_unification: bool = ("Enable new feature unification modes in workspaces"),
      features: Option<Vec<String>>,
      fine_grain_locking: bool = ("Use fine grain locking instead of locking the entire build cache"),
-@@ -1443,6 +1445,8 @@ impl CliUnstable {
+@@ -908,6 +910,7 @@ unstable_cli_options!(
+     hint_msrv: bool = ("Enable passing `package.rust-version` to rustc for lints"),
+     host_config: bool = ("Enable the `[host]` section in the .cargo/config.toml file"),
+     json_target_spec: bool = ("Enable `.json` target spec files"),
++    memory_pool: bool = ("Let the compilers of a build hand their memory on to one another"),
+     minimal_versions: bool = ("Resolve minimal dependency versions instead of maximum"),
+     msrv_policy: bool = ("Enable rust-version aware policy within cargo"),
+     mtime_on_use: bool = ("Configure Cargo to update the mtime of used files"),
+@@ -928,6 +931,7 @@ unstable_cli_options!(
+     rustdoc_scrape_examples: bool = ("Allows Rustdoc to scrape code examples from reverse-dependencies"),
+     sbom: bool = ("Enable the `sbom` option in build config in .cargo/config.toml file"),
+     script: bool = ("Enable support for single-file, `.rs` packages"),
++    script_slots: bool = ("Wait in line for the job slots of build scripts, instead of letting them look for free ones"),
+     section_timings: bool = ("Enable support for extended compilation sections in --timings output"),
+     separate_nightlies: bool,
+     skip_rustdoc_fingerprint: bool,
+@@ -1443,7 +1447,11 @@ impl CliUnstable {
                      |v| parse_gitoxide(v.split(',')),
                  )?
              }
 +            "critical-path" => self.critical_path = parse_empty(k, v)?,
 +            "early-start" => self.early_start = parse_empty(k, v)?,
              "headstart" => self.headstart = parse_empty(k, v)?,
++            "memory-pool" => self.memory_pool = parse_empty(k, v)?,
++            "script-slots" => self.script_slots = parse_empty(k, v)?,
              "host-config" => self.host_config = parse_empty(k, v)?,
              "json-target-spec" => self.json_target_spec = parse_empty(k, v)?,
+             "hint-msrv" => self.hint_msrv = parse_empty(k, v)?,
+diff --git a/src/workspace/manifest.rs b/src/workspace/manifest.rs
+index 2b5838a..43c2ffc 100644
+--- a/src/workspace/manifest.rs
++++ b/src/workspace/manifest.rs
+@@ -1142,6 +1142,22 @@ impl Target {
+         Arc::make_mut(&mut self.inner).doc = doc;
+         self
+     }
++
++    /// This library without `cdylib` and `staticlib`, if it is a Rust library, too.
++    pub fn without_c_libraries(&self) -> Option<Target> {
++        let TargetKind::Lib(kinds) = self.kind() else {
++            return None;
++        };
++        let is_c = |kind: &CrateType| matches!(kind, CrateType::Cdylib | CrateType::Staticlib);
++        let (c, rust): (Vec<_>, Vec<_>) = kinds.iter().cloned().partition(is_c);
++        if c.is_empty() || !rust.iter().any(|kind| kind.is_linkable()) {
++            return None;
++        }
++        let mut target = self.clone();
++        target.set_kind(TargetKind::Lib(rust));
++        Some(target)
++    }
++
+     pub fn set_kind(&mut self, kind: TargetKind) -> &mut Target {
+         Arc::make_mut(&mut self.inner).kind = kind;
+         self
 diff --git a/tests/testsuite/cargo/z_help/stdout.term.svg b/tests/testsuite/cargo/z_help/stdout.term.svg
 index 86b68bd..2031b49 100644
 --- a/tests/testsuite/cargo/z_help/stdout.term.svg

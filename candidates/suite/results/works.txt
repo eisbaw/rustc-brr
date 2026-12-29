@@ -1,4 +1,4 @@
-Do programs that rustc-brr has built work? 2026-12-28, on 64-bit Arm, against Rust 1.100.0 ("stock").
+Do programs that rustc-brr has built work? 2026-12-29, on 64-bit Arm, against Rust 1.100.0 ("stock").
 
 1. Real tasks after a full build and an edit: works.py PROJECT SETUP stock. "varies" means that the program of stock does not print the same twice either, so that command says little.
 
@@ -23,18 +23,18 @@ rust-analyzer rustc-brr
   ok     rust-analyzer symbols: exit 0, 112250 + 0 characters
   ok     rust-analyzer highlight: exit 0, 675378 + 0 characters
   ok     rust-analyzer analysis: exit 0, 0 + 2107 characters
-  varies rust-analyzer diagnostics: exit 101, 3687305 + 16813 characters; with rustc-brr: exit 101, 3858343 + 16356
-        'at crate rust_analyzer, file src/rust-analyzer/crates/rust-analyzer/src/reload.rs: Error RustcHardError("unresolved-macro-call") from LineCol { line: 60, col: 2 } to Line'
-     vs 'at crate rust_analyzer, file src/rust-analyzer/crates/rust-analyzer/src/cli.rs: Error RustcHardError("unresolved-macro-call") from LineCol { line: 29, col: 2 } to LineCol'
+  varies rust-analyzer diagnostics: exit 101, 4535586 + 16815 characters; with rustc-brr: exit 101, 3659799 + 16378
+        'at crate rust_analyzer, file rust-analyzer/crates/rust-analyzer/src/reload.rs: Error RustcHardError("unresolved-macro-call") from LineCol { line: 60, col: 2 } to Line'
+     vs 'at crate rust_analyzer, file rust-analyzer/crates/rust-analyzer/src/main_loop.rs: Error RustcHardError("unresolved-macro-call") from LineCol { line: 132, col: 2 } to '
   0 wrong
 rust-analyzer rustc-brr+llvm
   ok     rust-analyzer parse: exit 0, 1990257 + 0 characters
   ok     rust-analyzer symbols: exit 0, 112250 + 0 characters
   ok     rust-analyzer highlight: exit 0, 675378 + 0 characters
   ok     rust-analyzer analysis: exit 0, 0 + 2107 characters
-  varies rust-analyzer diagnostics: exit 101, 4452821 + 16813 characters; with rustc-brr+llvm: exit 101, 3638021 + 16780
-        'at crate rust_analyzer, file src/rust-analyzer/crates/rust-analyzer/src/tracing/hprof.rs: Error RustcHardError("unresolved-macro-call") from LineCol { line: 225, col: 2 }'
-     vs 'at crate rust_analyzer, file src/rust-analyzer/crates/rust-analyzer/src/op_queue.rs: Error RustcHardError("unresolved-macro-call") from LineCol { line: 25, col: 2 } to Li'
+  varies rust-analyzer diagnostics: exit 101, 4269523 + 16815 characters; with rustc-brr+llvm: exit 101, 4538549 + 16886
+        'at crate rust_analyzer, file rust-analyzer/crates/rust-analyzer/src/test_runner.rs: Error RustcHardError("unresolved-macro-call") from LineCol { line: 95, col: 2 } to'
+     vs 'at crate rust_analyzer, file rust-analyzer/crates/rust-analyzer/src/main_loop.rs: Error RustcHardError("unresolved-macro-call") from LineCol { line: 132, col: 2 } to '
   0 wrong
 ruff rustc-brr
   ok     ruff check: exit 1, 3611083 + 558 characters
@@ -65,66 +65,9 @@ uv rustc-brr+llvm
   ok     uv versions: exit 0, 123 + 0 characters
   0 wrong
 
+
 2. The projects' own tests: suites.py PROJECT rustc-brr stock. A result is wrong if stock never gives it.
 
-uv, after a full build
-    rustc-brr, rustc 1.101.0-dev: 2386 passed, 2 failed, 0 ignored in 95 test programs, exit 101, 40 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 2386 passed, 2 failed, 0 ignored in 95 test programs, exit 101, 55 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 2386 passed, 2 failed, 0 ignored in 95 test programs, exit 101, 3 s
-  ok: 2388 tests, 0 results differ, 0 once, 2 vary with stock
-    varies ('unittests src/lib.rs', 64, 'test::malformed_option::test_case_1_no_index'): failed, with stock None or failed in 2 runs
-    varies ('unittests src/lib.rs', 64, 'test::malformed_option::test_case_2_pre'): None, with stock None or failed in 2 runs
-uv, after an edit
-    rustc-brr, rustc 1.101.0-dev: 2386 passed, 2 failed, 0 ignored in 95 test programs, exit 101, 6 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 2385 passed, 3 failed, 0 ignored in 95 test programs, exit 101, 12 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 2386 passed, 2 failed, 0 ignored in 95 test programs, exit 101, 3 s
-    the edit is in 2 and 0 programs
-  ok: 2388 tests, 0 results differ, 0 once, 5 vary with stock
-    varies ('', 0, '`-p uv-client --lib`'): None, with stock None or failed in 2 runs
-    varies ('unittests src/lib.rs', 13, 'passed, failed, ignored'): (151, 0, 0), with stock (150, 1, 0) or (151, 0, 0) in 2 runs
-    varies ('unittests src/lib.rs', 13, 'retry::tests::retried_status_codes'): None, with stock None or failed in 2 runs
-    varies ('unittests src/lib.rs', 64, 'test::malformed_option::test_case_2_pre'): None, with stock None or failed in 2 runs
-    varies ('unittests src/lib.rs', 64, 'test::malformed_option::test_case_3_trusted_host'): failed, with stock None or failed in 2 runs
-0 wrong
-ruff, after a full build
-    rustc-brr, rustc 1.101.0-dev: 9966 passed, 1 failed, 45 ignored in 101 test programs, exit 101, 140 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9967 passed, 0 failed, 45 ignored in 101 test programs, exit 0, 138 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9967 passed, 0 failed, 45 ignored in 101 test programs, exit 0, 20 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9966 passed, 1 failed, 45 ignored in 101 test programs, exit 101, 19 s
-  ok: 10012 tests, 0 results differ, 0 once, 4 vary with stock
-    varies ('', 0, '`-p ty_server --test e2e`'): failed, with stock None or failed in 3 runs
-    varies ('', 0, 'exit'): 101, with stock 0 or 101 in 3 runs
-    varies ('tests/e2e/main.rs', 1, 'initialize::malformed_initialization_options_preserve_workspace_trust'): failed, with stock None or failed in 3 runs
-    varies ('tests/e2e/main.rs', 1, 'passed, failed, ignored'): (225, 1, 1), with stock (225, 1, 1) or (226, 0, 1) in 3 runs
-ruff, after an edit
-    rustc-brr, rustc 1.101.0-dev: 9966 passed, 1 failed, 45 ignored in 101 test programs, exit 101, 87 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9967 passed, 0 failed, 45 ignored in 101 test programs, exit 0, 36 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9967 passed, 0 failed, 45 ignored in 101 test programs, exit 0, 19 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9966 passed, 1 failed, 45 ignored in 101 test programs, exit 101, 19 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9966 passed, 1 failed, 45 ignored in 101 test programs, exit 101, 19 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9964 passed, 3 failed, 45 ignored in 101 test programs, exit 101, 19 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9966 passed, 1 failed, 45 ignored in 101 test programs, exit 101, 19 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9964 passed, 3 failed, 45 ignored in 101 test programs, exit 101, 19 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9967 passed, 0 failed, 45 ignored in 101 test programs, exit 0, 19 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9967 passed, 0 failed, 45 ignored in 101 test programs, exit 0, 19 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9966 passed, 1 failed, 45 ignored in 101 test programs, exit 101, 19 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9966 passed, 1 failed, 45 ignored in 101 test programs, exit 101, 19 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9967 passed, 0 failed, 45 ignored in 101 test programs, exit 0, 19 s
-    rustc-brr, rustc 1.101.0-dev: 9967 passed, 0 failed, 45 ignored in 101 test programs, exit 0, 82 s
-    the edit is in 8 and 3 programs
-  ok: 10012 tests, 0 results differ, 1 once, 10 vary with stock
-    once ('tests/e2e/main.rs', 1, 'implementation::implementation_location_links_with_link_support'): failed, with stock None in 12 runs
-    varies ('', 0, '`-p ty_server --test e2e`'): failed, with stock None or failed in 12 runs
-    varies ('', 0, 'exit'): 101, with stock 0 or 101 in 12 runs
-    varies ('tests/e2e/main.rs', 1, 'folding_range::folding_range_notebook_cells_are_filtered_to_the_requested_cell'): None, with stock None or failed in 12 runs
-    varies ('tests/e2e/main.rs', 1, 'initialize::malformed_initialization_options_preserve_workspace_trust'): None, with stock None or failed in 12 runs
-    varies ('tests/e2e/main.rs', 1, 'initialize::missing_virtual_env_does_not_panic'): None, with stock None or failed in 12 runs
-    varies ('tests/e2e/main.rs', 1, 'initialize::open_files_diagnostic_registration'): None, with stock None or failed in 12 runs
-    varies ('tests/e2e/main.rs', 1, 'initialize::open_files_diagnostic_registration_via_initialization'): None, with stock None or failed in 12 runs
-    varies ('tests/e2e/main.rs', 1, 'initialize::single_workspace_folder'): None, with stock None or failed in 12 runs
-    varies ('tests/e2e/main.rs', 1, 'inlay_hints::default_inlay_hints'): None, with stock None or failed in 12 runs
-    varies ('tests/e2e/main.rs', 1, 'passed, failed, ignored'): (225, 1, 1), with stock (223, 3, 1) or (225, 1, 1) or (226, 0, 1) in 12 runs
-0 wrong, look at the 1 that differ once
 ripgrep, after a full build
     rustc-brr, rustc 1.101.0-dev: 1366 passed, 0 failed, 1 ignored in 14 test programs, exit 0, 5 s
     stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 1366 passed, 0 failed, 1 ignored in 14 test programs, exit 0, 7 s
@@ -134,23 +77,82 @@ ripgrep, after an edit
     rustc-brr, rustc 1.101.0-dev: 1366 passed, 0 failed, 1 ignored in 14 test programs, exit 0, 2 s
     stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 1366 passed, 0 failed, 1 ignored in 14 test programs, exit 0, 3 s
     stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 1366 passed, 0 failed, 1 ignored in 14 test programs, exit 0, 2 s
-    the edit is in 2 and 2 programs
+    the edit is in 5 and 2 programs
   ok: 1367 tests, 0 results differ, 0 once, 0 vary with stock
-0 wrong
+
 rust-analyzer, after a full build
-    rustc-brr, rustc 1.101.0-dev: 8344 passed, 5 failed, 10 ignored in 58 test programs, exit 101, 34 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 8344 passed, 5 failed, 10 ignored in 58 test programs, exit 101, 56 s
+    rustc-brr, rustc 1.101.0-dev: 8344 passed, 5 failed, 10 ignored in 58 test programs, exit 101, 32 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 8344 passed, 5 failed, 10 ignored in 58 test programs, exit 101, 57 s
     stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 8344 passed, 5 failed, 10 ignored in 58 test programs, exit 101, 10 s
   ok: 8359 tests, 0 results differ, 0 once, 0 vary with stock
 rust-analyzer, after an edit
     rustc-brr, rustc 1.101.0-dev: 8344 passed, 5 failed, 10 ignored in 58 test programs, exit 101, 17 s
-    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 8344 passed, 5 failed, 10 ignored in 58 test programs, exit 101, 26 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 8344 passed, 5 failed, 10 ignored in 58 test programs, exit 101, 25 s
     stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 8344 passed, 5 failed, 10 ignored in 58 test programs, exit 101, 10 s
     the edit is in 15 and 15 programs
   ok: 8359 tests, 0 results differ, 0 once, 0 vary with stock
-0 wrong
 
-3. Which tests fail depends on the order in which they start, with both compilers (the cases that vary above). Test programs run 20 times with 20 threads and 3 times with one:
+ruff, after a full build
+    rustc-brr, rustc 1.101.0-dev: 9967 passed, 0 failed, 45 ignored in 101 test programs, exit 0, 158 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9966 passed, 1 failed, 45 ignored in 101 test programs, exit 101, 135 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9966 passed, 1 failed, 45 ignored in 101 test programs, exit 101, 20 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9966 passed, 1 failed, 45 ignored in 101 test programs, exit 101, 19 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9967 passed, 0 failed, 45 ignored in 101 test programs, exit 0, 19 s
+  ok: 10012 tests, 0 results differ, 0 once, 5 vary with stock
+    varies ('', 0, '`-p ty_server --test e2e`'): None, with stock None or failed in 4 runs
+    varies ('', 0, 'exit'): 0, with stock 0 or 101 in 4 runs
+    varies ('tests/e2e/main.rs', 1, 'initialize::malformed_initialization_options_preserve_workspace_trust'): None, with stock None or failed in 4 runs
+    varies ('tests/e2e/main.rs', 1, 'initialize::missing_virtual_env_does_not_panic'): None, with stock None or failed in 4 runs
+    varies ('tests/e2e/main.rs', 1, 'passed, failed, ignored'): (226, 0, 1), with stock (225, 1, 1) or (226, 0, 1) in 4 runs
+ruff, after an edit
+    rustc-brr, rustc 1.101.0-dev: 9966 passed, 1 failed, 45 ignored in 101 test programs, exit 101, 88 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9965 passed, 2 failed, 45 ignored in 101 test programs, exit 101, 30 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9966 passed, 1 failed, 45 ignored in 101 test programs, exit 101, 19 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9967 passed, 0 failed, 45 ignored in 101 test programs, exit 0, 19 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9967 passed, 0 failed, 45 ignored in 101 test programs, exit 0, 19 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9966 passed, 1 failed, 45 ignored in 101 test programs, exit 101, 19 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9967 passed, 0 failed, 45 ignored in 101 test programs, exit 0, 19 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9966 passed, 1 failed, 45 ignored in 101 test programs, exit 101, 19 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9967 passed, 0 failed, 45 ignored in 101 test programs, exit 0, 20 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9966 passed, 1 failed, 45 ignored in 101 test programs, exit 101, 19 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9967 passed, 0 failed, 45 ignored in 101 test programs, exit 0, 19 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9966 passed, 1 failed, 45 ignored in 101 test programs, exit 101, 19 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 9963 passed, 4 failed, 45 ignored in 101 test programs, exit 101, 20 s
+    the edit is in 11 and 3 programs
+  ok: 10012 tests, 0 results differ, 0 once, 12 vary with stock
+    varies ('', 0, '`-p ty_server --test e2e`'): failed, with stock None or failed in 12 runs
+    varies ('', 0, 'exit'): 101, with stock 0 or 101 in 12 runs
+    varies ('tests/e2e/main.rs', 1, 'folding_range::folding_range_notebook_cells_are_filtered_to_the_requested_cell'): None, with stock None or failed in 12 runs
+    varies ('tests/e2e/main.rs', 1, 'hover::prefers_markdown_when_listed_first'): None, with stock None or failed in 12 runs
+    varies ('tests/e2e/main.rs', 1, 'implementation::implementation_location_links_with_link_support'): None, with stock None or failed in 12 runs
+    varies ('tests/e2e/main.rs', 1, 'initialize::empty_workspace_folders'): failed, with stock None or failed in 12 runs
+    varies ('tests/e2e/main.rs', 1, 'initialize::malformed_initialization_options_preserve_workspace_trust'): None, with stock None or failed in 12 runs
+    varies ('tests/e2e/main.rs', 1, 'initialize::missing_virtual_env_does_not_panic'): None, with stock None or failed in 12 runs
+    varies ('tests/e2e/main.rs', 1, 'initialize::open_files_diagnostic_registration'): None, with stock None or failed in 12 runs
+    varies ('tests/e2e/main.rs', 1, 'initialize::workspace_diagnostic_registration'): None, with stock None or failed in 12 runs
+    varies ('tests/e2e/main.rs', 1, 'initialize::workspace_diagnostic_registration_without_configuration'): None, with stock None or failed in 12 runs
+    varies ('tests/e2e/main.rs', 1, 'passed, failed, ignored'): (225, 1, 1), with stock (222, 4, 1) or (224, 2, 1) or (225, 1, 1) or (226, 0, 1) in 12 runs
+
+uv, after a full build
+    rustc-brr, rustc 1.101.0-dev: 2386 passed, 2 failed, 0 ignored in 95 test programs, exit 101, 57 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 2386 passed, 2 failed, 0 ignored in 95 test programs, exit 101, 73 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 2386 passed, 2 failed, 0 ignored in 95 test programs, exit 101, 3 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 2385 passed, 3 failed, 0 ignored in 95 test programs, exit 101, 3 s
+  ok: 2388 tests, 0 results differ, 0 once, 5 vary with stock
+    varies ('', 0, '`-p uv-client --lib`'): None, with stock None or failed in 3 runs
+    varies ('unittests src/lib.rs', 13, 'passed, failed, ignored'): (151, 0, 0), with stock (150, 1, 0) or (151, 0, 0) in 3 runs
+    varies ('unittests src/lib.rs', 13, 'retry::tests::unclassified_request_errors_respect_method'): None, with stock None or failed in 3 runs
+    varies ('unittests src/lib.rs', 64, 'test::malformed_option::test_case_1_no_index'): failed, with stock None or failed in 3 runs
+    varies ('unittests src/lib.rs', 64, 'test::malformed_option::test_case_2_pre'): None, with stock None or failed in 3 runs
+uv, after an edit
+    rustc-brr, rustc 1.101.0-dev: 2386 passed, 2 failed, 0 ignored in 95 test programs, exit 101, 8 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 2386 passed, 2 failed, 0 ignored in 95 test programs, exit 101, 19 s
+    stock, rustc 1.100.0 (0ef1bc386 2026-11-09): 2386 passed, 2 failed, 0 ignored in 95 test programs, exit 101, 3 s
+    the edit is in 9 and 0 programs
+  ok: 2388 tests, 0 results differ, 0 once, 0 vary with stock
+
+
+3. (2026-12-28) Which tests fail depends on the order in which they start, with both compilers (the cases that vary above). Test programs run 20 times with 20 threads and 3 times with one:
 
 uv-requirements-txt, malformed_option
   stock, many threads, 20 runs: passed and failed: {('1', '2'): 20}

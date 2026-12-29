@@ -23,6 +23,7 @@ done
   "$here/optimized.sh" "$repo" "$work" "$bin"; "$here/train.sh" "$work" "$bin"; compiler=$work/source/rustc/build-pgo/host/stage2; }
 new=$out.new; rm -rf "$new"; mkdir -p "$new"; cp -a "$compiler" "$new/rustc"; rm -rf "$new"/rustc/lib/rustlib/{src,rustc-src}  # links to the sources
 # The wrapper tells Cargo this hash with the version of the compiler. Otherwise, crates from older patches would count as fresh.
-BRR_ID=$(cat "$here"/{rustc,cargo}.patch "$here/wrapper.rs" | sha256sum | cut -c1-16) rustc -O --edition 2024 -o "$new/wrapper" "$here/wrapper.rs"
+BRR_ID=$(cat "$here"/{rustc,cargo}.patch "$here"/{wrapper,cc}.rs | sha256sum | cut -c1-16) rustc -O --edition 2024 -o "$new/wrapper" "$here/wrapper.rs"
+rustc -O --edition 2024 -Cstrip=symbols -o "$new/brr-cc" "$here/cc.rs"; ln -s brr-cc "$new/brr-c++"  # it looks at the name it is called by
 cp "$here/brr" "$new/brr"; cp "$repo/cargo/target/release/cargo" "$new/cargo"
 "$new/rustc/bin/rustc" -V; RUSTC_BOOTSTRAP=1 "$new/cargo" -Zhelp | grep critical-path; rm -rf "$out"; mv "$new" "$out"

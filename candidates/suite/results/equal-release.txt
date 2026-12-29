@@ -1,0 +1,30 @@
+ruff
+d113e1a5b   5.92 s, compiled 20, same 0: 317211 functions and constants in 305 libraries, 255112 functions in the program, 0 differences, 0 in who has a copy
+a9dea8a9f   6.36 s, compiled 20, same 0: 317021 functions and constants in 305 libraries, 254930 functions in the program, 0 differences, 0 in who has a copy
+19ad8c762   3.53 s, compiled 12, same 8: 317028 functions and constants in 305 libraries, 254937 functions in the program, 0 differences, 0 in who has a copy
+c43b2afd7   1.55 s, compiled 7, same 5: 317021 functions and constants in 305 libraries, 254924 functions in the program, 0 differences, 0 in who has a copy
+4 commits, 0 with differences
+uv
+785927d65   2.66 s, compiled 10, same 66: 526991 functions and constants in 499 libraries, 482161 functions in the program, 0 differences, 0 in who has a copy
+1bd308f68   0.54 s, compiled 1, same 57: 526994 functions and constants in 499 libraries, 482162 functions in the program, 0 differences, 20 in who has a copy
+    (copy) build/uv-client/e399a44e9cef6bff/out/libuv_client-e399a44e9cef6bff.rlib: _RNvMs1KHZo7_NtCs5Amf5v0fhPT_9uv_client9httpcacheNtBa_19ArchivedCachePolicy12allows_stale differs
+    (copy) build/uv-extract/fe0640ca1121ebca/out/libuv_extract-fe0640ca1121ebca.rlib: _RNvXs2TE8E5_NtCs7AJKpO59pjD_10uv_extract5errorNtBa_5ErrorNtNtCskc8OdELQqWX_4core3fmt7Display3fmt differs
+    (copy) build/uv-lock/2e48cb0f0679fb42/out/libuv_lock-2e48cb0f0679fb42.rlib: _RNvXs30L7CA_NtCs6jyid2Lc5mZ_7uv_lock4lockNtBa_13LockErrorKindNtNtCskc8OdELQqWX_4core3fmt7Display3fmt differs
+    (copy) build/uv-lock/2e48cb0f0679fb42/out/libuv_lock-2e48cb0f0679fb42.rlib: _RNvXsF8caO_NtCs6jyid2Lc5mZ_7uv_lock4lockNtB9_18PreviewRequirementNtNtCskc8OdELQqWX_4core3fmt7Display3fmt differs
+b6e048468   4.79 s, compiled 11, same 2: 527070 functions and constants in 499 libraries, 482238 functions in the program, 0 differences, 20 in who has a copy
+    (copy) build/uv-client/e399a44e9cef6bff/out/libuv_client-e399a44e9cef6bff.rlib: _RNvMs1KHZo7_NtCs5Amf5v0fhPT_9uv_client9httpcacheNtBa_19ArchivedCachePolicy12allows_stale differs
+    (copy) build/uv-extract/fe0640ca1121ebca/out/libuv_extract-fe0640ca1121ebca.rlib: _RNvXs2TE8E5_NtCs7AJKpO59pjD_10uv_extract5errorNtBa_5ErrorNtNtCskc8OdELQqWX_4core3fmt7Display3fmt differs
+    (copy) build/uv-lock/2e48cb0f0679fb42/out/libuv_lock-2e48cb0f0679fb42.rlib: _RNvXs30L7CA_NtCs6jyid2Lc5mZ_7uv_lock4lockNtBa_13LockErrorKindNtNtCskc8OdELQqWX_4core3fmt7Display3fmt differs
+    (copy) build/uv-lock/2e48cb0f0679fb42/out/libuv_lock-2e48cb0f0679fb42.rlib: _RNvXsF8caO_NtCs6jyid2Lc5mZ_7uv_lock4lockNtB9_18PreviewRequirementNtNtCskc8OdELQqWX_4core3fmt7Display3fmt differs
+088beee13   2.59 s, compiled 8, same 33: 527071 functions and constants in 499 libraries, 482239 functions in the program, 0 differences, 20 in who has a copy
+    (copy) build/uv-client/e399a44e9cef6bff/out/libuv_client-e399a44e9cef6bff.rlib: _RNvMs1KHZo7_NtCs5Amf5v0fhPT_9uv_client9httpcacheNtBa_19ArchivedCachePolicy12allows_stale differs
+    (copy) build/uv-extract/fe0640ca1121ebca/out/libuv_extract-fe0640ca1121ebca.rlib: _RNvXs2TE8E5_NtCs7AJKpO59pjD_10uv_extract5errorNtBa_5ErrorNtNtCskc8OdELQqWX_4core3fmt7Display3fmt differs
+    (copy) build/uv-lock/2e48cb0f0679fb42/out/libuv_lock-2e48cb0f0679fb42.rlib: _RNvXs30L7CA_NtCs6jyid2Lc5mZ_7uv_lock4lockNtBa_13LockErrorKindNtNtCskc8OdELQqWX_4core3fmt7Display3fmt differs
+    (copy) build/uv-lock/2e48cb0f0679fb42/out/libuv_lock-2e48cb0f0679fb42.rlib: _RNvXsF8caO_NtCs6jyid2Lc5mZ_7uv_lock4lockNtB9_18PreviewRequirementNtNtCskc8OdELQqWX_4core3fmt7Display3fmt differs
+4 commits, 0 with differences
+rust-analyzer
+7c4155e5c   4.26 s, compiled 3, same 0: 394811 functions and constants in 199 libraries, 373728 functions in the program, 0 differences, 0 in who has a copy
+93f48034d   1.73 s, compiled 6, same 3: 394811 functions and constants in 199 libraries, 373728 functions in the program, 0 differences, 0 in who has a copy
+f75c1699e   1.30 s, compiled 3, same 0: 394811 functions and constants in 199 libraries, 373728 functions in the program, 0 differences, 0 in who has a copy
+f7b00e728   1.31 s, compiled 3, same 1: 394811 functions and constants in 199 libraries, 373728 functions in the program, 0 differences, 0 in who has a copy
+4 commits, 0 with differences
