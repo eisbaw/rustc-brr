@@ -1514,7 +1514,7 @@ index e4f2649..6153539 100644
          }
      }
 diff --git a/src/compiler/job_queue/mod.rs b/src/compiler/job_queue/mod.rs
-index a03ad21..0242395 100644
+index a03ad21..2a83af9 100644
 --- a/src/compiler/job_queue/mod.rs
 +++ b/src/compiler/job_queue/mod.rs
 @@ -62,13 +62,12 @@
@@ -1647,7 +1647,17 @@ index a03ad21..0242395 100644
              }
          }
  
-@@ -1086,6 +1097,7 @@ impl<'gctx> DrainState<'gctx> {
+@@ -938,7 +949,8 @@ impl<'gctx> DrainState<'gctx> {
+                 self.taint(dependent);
+                 continue;
+             }
+-            let deps = self.provisional.waiting_on.get_mut(&dependent).unwrap();
++            // Another dependent released before it may have failed, and tainted it.
++            let Some(deps) = self.provisional.waiting_on.get_mut(&dependent) else { continue };
+             deps.remove(&id);
+             if deps.is_empty() {
+                 self.provisional.waiting_on.remove(&dependent);
+@@ -1086,6 +1098,7 @@ impl<'gctx> DrainState<'gctx> {
              }
          }
          self.progress.clear();
@@ -1655,7 +1665,7 @@ index a03ad21..0242395 100644
  
          let mut global_stats = GlobalDiagnosticStats::new();
          drop(unused_dependencies::lint_build_results(
-@@ -1240,6 +1252,7 @@ impl<'gctx> DrainState<'gctx> {
+@@ -1240,6 +1253,7 @@ impl<'gctx> DrainState<'gctx> {
          &mut self,
          unit: &Unit,
          job: Job,
@@ -1663,7 +1673,7 @@ index a03ad21..0242395 100644
          build_runner: &BuildRunner<'_, '_>,
          scope: &'s Scope<'s, '_>,
      ) {
-@@ -1272,6 +1285,8 @@ impl<'gctx> DrainState<'gctx> {
+@@ -1272,6 +1286,8 @@ impl<'gctx> DrainState<'gctx> {
          let lock_manager = build_runner.lock_manager.clone();
          let warning_handling = build_runner.bcx.gctx.warning_handling().unwrap_or_default();
  
@@ -1672,7 +1682,7 @@ index a03ad21..0242395 100644
          let doit = move |diag_dedupe| {
              let state = JobState::new(
                  id,
-@@ -1280,6 +1295,7 @@ impl<'gctx> DrainState<'gctx> {
+@@ -1280,6 +1296,7 @@ impl<'gctx> DrainState<'gctx> {
                  rmeta_required,
                  lock_manager,
                  warning_handling,
@@ -1680,7 +1690,7 @@ index a03ad21..0242395 100644
              );
              state.run_to_finish(job);
          };
-@@ -1468,6 +1484,7 @@ impl<'gctx> DrainState<'gctx> {
+@@ -1468,6 +1485,7 @@ impl<'gctx> DrainState<'gctx> {
                  unit.show_warnings(build_runner.bcx.gctx),
              )?;
          }

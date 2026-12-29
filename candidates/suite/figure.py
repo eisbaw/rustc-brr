@@ -38,6 +38,6 @@ for i, (c, title) in enumerate(SCENARIOS.items()):
             line(X(low), z, X(up), z, INK, 1.3); line(X(low), z - 3, X(low), z + 3, INK, 1.3); line(X(up), z - 3, X(up), z + 3, INK, 1.3)
             text(X(up) + 6, z + 4, show(m), 11.5 if n == 'tuned' else 12.5, GRAY if n == 'tuned' else INK, '' if n == 'tuned' else ' font-weight="600"'); y += BAR + 2
     line(X(1), y0 + HEAD - 6, X(1), y1, GRAY, 1.5, ' stroke-dasharray="6 4"'); text(X(1) - 4, y0 + HEAD - 10, 'official, 1x', 11, GRAY)
-text(GAP + 8, H - 14, f'Medians of {min(rounds)}' + (f' to {max(rounds)}' if max(rounds) > min(rounds) else '') + ' builds each, on a workstation with 20 Arm cores. Longer bars are better.', 11.5, GRAY)
+text(GAP + 8, H - 14, f'Medians of {min(rounds)}' + (f' to {max(rounds)}' if max(rounds) > min(rounds) else '') + ' builds on 20 Arm cores. Longer bars are better. This is the speed of building; programs built by rustc-brr run slower.', 11.5, GRAY)
 print(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H:.0f}" font-family="{FONT}" role="img" aria-label="Bar charts: speed-up of rustc-brr and of the tuned official compiler, for four projects and {len(SCENARIOS)} kinds of builds. The numbers are in the table of the README.">')
 print(f'<rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1:.0f}" rx="10" fill="#ffffff" stroke="{GRID}"/>'); print('\n'.join(out)); print('</svg>')

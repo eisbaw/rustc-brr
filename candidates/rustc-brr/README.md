@@ -214,7 +214,7 @@ In builds of tests, it is the other way round for the linker. mold asks for huge
 little else, and the kernel throws files out of memory to make free blocks. So the wrapper sets `MIMALLOC_ALLOW_THP=0` for compilations with `--test`, unless you have
 set it. With huge pages, building all tests after an edit took 1.4 times as long in ruff and 3.3 times in uv, with an earlier version
 ([data](../suite/results/linkers-pages.jsonl), 6 builds each). With the settings of "tuned", the official compiler has fewer linkers at the same moment, and there it gives less:
-10% less time in uv, in 6 of 8 rounds, and nothing certain in ruff and ripgrep ([data](../suite/results/brr-tests.jsonl)).
+11% less time in uv, in 7 of 8 rounds, and nothing certain in ruff and ripgrep ([data](../suite/results/brr-tests.jsonl)).
 A single linker is up to 7% faster with huge pages, so nothing changes for programs ([data](../suite/results/parts.jsonl)).
 
 ### Memory for the next compiler
@@ -232,7 +232,7 @@ what the last compiler wrote. jemalloc is told so, and clears what has to be emp
   There is none with `ulimit -v`, with a `ulimit -f` that is too small, or if the kernel only promises memory that it has (`vm.overcommit_memory=2`).
 * If a macro calls `fork` and goes on in both processes, each needs its own memory. So before that, rustc turns what it sees of the file into a private view, and takes no more from it.
 * Only builds that compile more than two units for each job slot for the first time get one. After an edit, few compilers run, each piece would be used about once, and
-  making huge pages takes time: with a pool, checks after an edit took 2% longer in uv and 9% in ruff ([data](../suite/results/build-after.jsonl)).
+  making huge pages takes time: with a pool, checks after an edit took 9% longer in ruff, 5% in rust-analyzer and 4% in uv ([data](../suite/results/build-after.jsonl)).
 * The files that rustc writes are the same as without it. Programs that Cargo starts, build scripts, `cargo run` and `cargo test`, hear nothing of it.
 
 With it, full builds take 13% less time in ripgrep and 9% in rust-analyzer and uv. In ruff, it was 4% less, but only in 9 of 12 rounds. Nothing certain changes for builds and checks after an edit, which have no pool ([data](../suite/results/build-release.jsonl), medians of 12).
@@ -401,6 +401,7 @@ macro was compiled again.
 * `scripts.py CARGO RUSTC`: the job slots of build scripts. A script that only looks for free slots gets some although others wait in line for each one, never more than 8 and its own.
   Those that it does not use go back while it runs, and all of them are back in the end, also after a script that fails or keeps them. Only a long script on the longest path gets them at once.
 * `clibs.py CARGO RUSTC`: outside crates that are C libraries, too. Only the Rust library is built, unless somebody asks for the other one, and nothing is built twice.
+* `failing.py CARGO RUSTC`: builds with errors. Crates fail while a dependency is still compiled, and others need both. Each error is said once, nothing about crates that only follow from it, and after the correction the build succeeds. Headstart's Cargo stopped with a panic there.
 * `slots.py RUSTC`: many short compilations with only a few job slots. Each has to end, and to return all slots.
 * `links.py OLD NEW`: two compilers have to give the linker the same command and the same lists of symbols.
 * `commits.py BRR REPOSITORY PACKAGE PROGRAM -- ARGUMENTS`: builds a program after each commit of a clone, always on top of the last build. Every ten commits, it has to print
@@ -452,19 +453,27 @@ ones not faster ([data](../suite/results/evictreal.jsonl), 12 rounds, H-38b1276f
 
 ## Limits
 
+* **The programs run slower.** Those of development builds took 1.0 to 1.5 times as long as with the official compiler in ripgrep, rust-analyzer and uv, and 3.1 to 4.4 times in ruff
+  ([all tasks](../../docs/results.md#speed-of-the-programs)). `BRR_BACKEND=llvm` avoids that.
 * If a crate fails, some errors differ from those of rustc without the flags: `-Zearly-collection` and `-Zmetadata-beside-lints` can add
   errors that rustc only finds when it generates code. `#[expect(...)]` for a lint that comes from there depends on which thread is first.
 * `brr` sets `RUSTFLAGS`. Cargo then ignores flags in `.cargo/config.toml`, as it always does, without a message. If your project needs some, such as
   `--cfg` options, put them into `RUSTFLAGS`, which `brr` keeps. Your own `--jobs-frontend=N` replaces the 8 threads of `brr`.
 * `brr` also takes the place of `rust-toolchain.toml`, of your own `RUSTC_WRAPPER` (such as sccache), and of `debug` in `[profile.dev]`. For full debug information, set
-  `CARGO_PROFILE_DEV_DEBUG=full`.
+  `CARGO_PROFILE_DEV_DEBUG=full` and `BRR_BACKEND=llvm`. Cranelift does not describe local variables, so a debugger does not show them.
+* Messages name files of the standard library as `library/core/...`, without the `/rustc/HASH/` of the official compiler. Tests that compare messages word for word can fail.
 * **Cranelift does not know all processor instructions of `std::arch`.** It puts a trap in their place, so the program ends when it gets there, and only warns during the
   build. Cargo hides warnings from dependencies. It also cannot do link-time optimization. `BRR_BACKEND=llvm` has neither problem.
 * **With Cranelift, rustc can panic in a build with `opt-level` 2 or 3**, such as for `0u128.saturating_sub(x)`: "should be implemented in ISLE: umin.i128". This is a fault of Cranelift 0.135, which our patches do not
-  change. It ends the build and cannot give a wrong program. `BRR_BACKEND=llvm` helps, or `codegen-backend = "llvm"` for that package in `Cargo.toml`.
+  change. It ends the build and cannot give a wrong program. `BRR_BACKEND=llvm` helps, or `codegen-backend = "llvm"` below `[profile.dev.package.NAME]` in `Cargo.toml`, which the stable Cargo refuses.
 * In dev builds, C code of dependencies has only line numbers as debug information, like Rust code, and some of it is slightly optimized, which it can see (`__OPTIMIZE__`). `BRR_CC_DIR=` switches that off. Mostly tested with gcc
   and C; with clang and C++ only in three crates (zstd, blake3 and ring). If a script compiles a file twice in the same way, and in between makes a new header that is found before another one of the same name, or changes a file for `.incbin`, the second object is
-  the old one. If a build script starts another Cargo and sets `CC` for it, this is ignored.
+  the old one. If a build script sets `CC` itself, for its own calls of
+  the crate `cc` or for another Cargo that it starts, this is ignored without a message, and the script gets the
+  compiler that Cargo had chosen: your `CC`, or else `cc`. `BRR_CC_DIR=` avoids that.
+* `cargo expand` through `brr` prints the code of a library, but then fails with "failed to write". Use it without `brr`.
+* After `brr check`, the next one can look at some crates again although nothing has changed, if they use a macro whose files only got a new time. In our tests, this happened in 6 of 1200 runs, and it is probably more frequent if the clock of the kernel ticks 250 times per second instead of 1000. Nothing
+  wrong comes of it, and the check after that has nothing to do.
 * `brr clippy` does not work, because Clippy has a compiler of its own. Use `cargo clippy`, best with another target directory.
 * **Edits in the program itself take a little longer than they could**, 8% to 9% in ripgrep and uv (3 rounds): what the program has used
   is written down for the next build.

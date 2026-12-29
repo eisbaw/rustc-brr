@@ -4,6 +4,7 @@ title: 'Harden rustc-brr: leftovers of the reviews of 2026-12-29'
 status: Draft
 assignee: []
 created_date: '2026-12-29T08:07:00Z'
+updated_date: '2026-12-29T16:17:00Z'
 labels:
   - rustc-brr
   - hardening
@@ -19,10 +20,25 @@ Rare faults and gaps that the QA and architecture reviews of the release version
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A build script that fails below an outer make never costs it a job slot (6 of 600 failing builds did; idea: the HelperThread of the crate jobserver)
-- [ ] #2 Below an outer make -jN, a script on the longest path gets no more slots than N (is_critical, ScriptSlots)
-- [ ] #3 CC that a build script sets for another Cargo is used, although it inherits CC_<host>
-- [ ] #4 brr-cc gives out no old object if a header that is found first appears, or a file for .incbin changes, between two equal compilations
+- [x] #1 A build script that fails below an outer make never costs it a job slot (6 of 600 failing builds did; idea: the HelperThread of the crate jobserver)
+- [x] #2 Below an outer make -jN, a script on the longest path gets no more slots than N (is_critical, ScriptSlots)
+- [x] #3 CC that a build script sets for another Cargo is used, although it inherits CC_<host>
+- [x] #4 brr-cc gives out no old object if a header that is found first appears, or a file for .incbin changes, between two equal compilations
 - [ ] #5 Only the pieces that a compiler has taken from the pool are writable for it (PROT_NONE and mprotect), if that costs nothing
-- [ ] #6 Tested: a jobserver of the fifo kind (make 4.4), and /proc mounted with hidepid
+- [ ] #6 Tested: /proc mounted with hidepid
+- [x] #7 Tested: a jobserver of the fifo kind (make 4.4)
+- [x] #8 Flags of .cargo/config.toml count with brr, as with cargo
+- [x] #9 cargo expand works with libraries (-Zunpretty=expanded left with an error after printing)
+- [ ] #10 Messages name files of the standard library as an official compiler does (/rustc/HASH/library/..., or the file of rust-src), not relative as library/core/...: rust.remap-debuginfo in optimized.sh, with a check that the profile still counts
+- [x] #11 Known why the second build in tests/times.py was not empty once (step 'there again' of check, 2026-12-29)
+- [ ] #12 Known how often rustc crashes in pthread_detach (glibc: the thread ends and frees its memory between two instructions of pthread_detach), and whether joining the threads of code generation avoids it at no cost
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Done in the version after the one of the README: ACs 1, 2 and 4 (branch next: 18f3600, 62a44fe), the flags (0744824), fifo (79ad2fa, tests/make.py), cargo expand (9a38aa8). rustc's own tests (ui: 22063, incremental: 176) were run for the first time; apart from cargo expand, all differences are explained: other but valid errors for programs with endless types, extra lines in lists of queries, and what the flags mean to change.
+
+2026-12-29, #11: the wrapper gave results that are up to date the time of the clock, and cargo check gives a crate its start time as the file system says it, up to a tick earlier. Cargo said: 'the dependency m was rebuilt, 263345ns after last build'. Also in the version published on 2026-12-28 (same lines, 0 of 1200 runs there, 6 of 1200 in the next one). Fixed on the branch next (7eba587): the file system sets the time; times.py looks at the times of all libraries, 65 of 76 steps fail with the old wrapper.
+2026-12-29, new: rustc of the branch next ended once with SIGSEGV on the laptop (1 of about 230 runs of times.py, 8 at once), in pthread_detach, called where spawn_work drops the JoinHandle. The core dump shows that the thread was gone and its memory unmapped, after the first of two instructions had marked it as detached. spawn_work is as in the official rustc, which can therefore crash in the same way.
+<!-- SECTION:NOTES:END -->

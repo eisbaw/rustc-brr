@@ -1,4 +1,4 @@
-"""speed.py ROUNDS PROJECT,... SETUP... -o FILE: how fast are the programs that each setup has built? Runs the tasks of works.py in turns and notes time and processor time"""
+"""speed.py ROUNDS PROJECT,... SETUP... -o FILE: how fast are the programs that each setup has built? Runs the tasks of works.py in turns and notes time and processor time. SKIP leaves out tasks: a,b"""
 import sys, os, re, json, time, random, resource, subprocess, tempfile, pathlib, types
 import bench
 works = types.ModuleType('works'); works.__file__ = str(pathlib.Path(__file__).with_name('works.py')); exec(open(works.__file__).read().split('for project in sys.argv')[0], works.__dict__)
@@ -10,6 +10,7 @@ for n in range(rounds):
             x = bench.TARGETS/re.sub(r'\W+', '-', setup)/project/'debug'/bench.PROJECTS[project][1]
             with tempfile.TemporaryDirectory(prefix='speed') as d:
                 for name, args, stdin in works.tasks(project, pathlib.Path(d)):
+                    if name in os.environ.get('SKIP', '').split(','): continue
                     b, t = resource.getrusage(resource.RUSAGE_CHILDREN), time.time()
                     p = subprocess.run([x, *args], input=stdin, capture_output=True, text=True, errors='replace', cwd=d, env=env)
                     s, e = time.time() - t, resource.getrusage(resource.RUSAGE_CHILDREN)
