@@ -4,7 +4,7 @@ title: 'Harden rustc-brr: leftovers of the reviews of 2026-12-29'
 status: Draft
 assignee: []
 created_date: '2026-12-29T08:07:00Z'
-updated_date: '2026-12-30T05:00:00Z'
+updated_date: '2026-12-30T16:05:00Z'
 labels:
   - rustc-brr
   - hardening
@@ -66,4 +66,6 @@ AC 16: measured on GX10 in 5 rounds (candidates/suite/results/ruff-o0.jsonl). ru
 The second review found eight faults, among them objects and results that were reused although a source had changed. Fixed in be197c8, with a test for each and a random test for C files (random_c.py). It found one more case that nobody had thought of: a header that is only asked for with __has_include and then goes.
 
 Looked at and no fault: trybuild (passing and failing cases, edits of the library, a changed signature); an error that is said twice as JSON for a crate and its tests, because the tests start earlier. Plain Cargo does the same if the dependency is ready first.
+
+2026-12-30, 17:05: version published as c86ba5b (local 4f224f4). uv: full builds measured three times (2.31x, 1.60x with a slow disk, 2.34x). The 17x for uv's test builds is withdrawn: 19 GNU linkers of the official compiler need 26 GB. A number for it needs a limit on linkers at once, the same for all setups. The memory of the machine ran out twice because of our jobs (2026-12-27 23:18, 2026-12-30 11:36): queue scripts now set oom_score_adj 1000 and have a memory guard (q184.sh).
 <!-- SECTION:NOTES:END -->
