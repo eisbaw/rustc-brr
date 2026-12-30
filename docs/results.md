@@ -137,6 +137,32 @@ The edits:
 * **New function at the end of a library file:** it is public, and the function above calls it. No line moves, so this is a best case for us, too. In the middle of a file, expect less.
 * **Edit in the program itself:** as inside a line, but in the topmost crate.
 
+## What Cranelift gives, and what the rest
+
+How much less time a build with rustc-brr takes with Cranelift than with LLVM:
+
+| | ripgrep | rust-analyzer | ruff | uv |
+| --- | ---: | ---: | ---: | ---: |
+| Full build from nothing | 13% | 10% | 44% | 15% |
+| First edit after a full build | 7% | 4% | 36% | 4% |
+| Edit that adds a line in a library | 7% | 4% | 33% | 5% |
+| Edit inside a line of a library | 5% | 7% | 2% | 0% |
+| New function at the end of a library file | 13% | 6% | 35% | 2% |
+| Edit in the program itself | 8% | -1% | 13% | 3% |
+
+And how many times as fast rustc-brr is as "Tuned + Cranelift", so with Cranelift, mold and 8 frontend threads on both sides. This is what our patches, Headstart and huge memory pages give together:
+
+| | ripgrep | rust-analyzer | ruff | uv |
+| --- | ---: | ---: | ---: | ---: |
+| Full build from nothing | 1.84x | 2.3x | 1.57x | 1.83x |
+| First edit after a full build | 1.51x | 3.8x | 2.8x | 3.4x |
+| Edit that adds a line in a library | 1.50x | 3.9x | 2.8x | 4.1x |
+| Edit inside a line of a library | 2.4x | 4.6x | 2.9x | 7.0x |
+| New function at the end of a library file | 3.0x | 4.4x | 2.3x | 7.4x |
+| Edit in the program itself | 1.22x | 1.86x | 2.0x | 1.70x |
+
+The same builds as in the tables above, so differences below about 10% mean little here, too.
+
 ## Checks, tests, branches, and builds without state
 
 These have series of their own, in which their setups took turns: 6 builds for each value, and 8 for the tests.

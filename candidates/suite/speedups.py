@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The tables of the README (the overview comes first) and of docs/results.md: how many times as fast as the official compiler? The files are from bench.py run.
+"""The numbers of the README (it has a part of the overview, copied by hand) and the tables of docs/results.md: how many times as fast as the official compiler? The files are from bench.py run.
 In each file, all setups took turns, so nothing here compares builds of different series."""
 import collections, json, pathlib, statistics, sys
 BUILD, CHECK, TESTS, STATE = 'brr.jsonl', 'brr-check.jsonl', 'brr-tests.jsonl', 'brr-state.jsonl'
@@ -30,6 +30,13 @@ for f, c, name in [(BUILD, *x) for x in SCENARIOS.items()] + [(CHECK, *x) for x 
     print('| tuned | ' + ' | '.join(show(ratio(f, 'tuned', p, c)) for p in P) + ' |')
 print()
 for c, name in SCENARIOS.items(): table(name, BUILD, c, SETUPS)
+def compare(title, new, old, form):
+    """One setup against another one, not against the official compiler."""
+    print(f'**{title}**\n\n| | ' + ' | '.join(P) + ' |\n| --- |' + ' ---: |' * len(P))
+    for c, name in SCENARIOS.items(): print(f'| {name} | ' + ' | '.join(form(ratio(BUILD, new, p, c, old)) for p in P) + ' |')
+    print()
+compare('Time that Cranelift saves in rustc-brr, compared with LLVM', 'rustc-brr', 'rustc-brr+llvm', lambda x: f'{round(100 * (1 - 1 / x))}%')
+compare('rustc-brr against "Tuned + Cranelift"', 'rustc-brr', 'base+clif', show)
 FEW = {k: SETUPS[k] for k in ('Tuned', 'rustc-brr')}
 for f, c, name in (*((CHECK, *x) for x in CHECKS.items()), (TESTS, 'tests', 'Building all tests after an edit')):
     if any(k[0] == f for k in times): table(name, f, c, FEW)
