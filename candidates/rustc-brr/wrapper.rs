@@ -11,6 +11,7 @@ use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{BufRead, Read, Write};
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt, parent_id};
@@ -33,6 +34,21 @@ const RESULTS: usize = 2;
 fn modified(p: &Path) -> Option<SystemTime> {
     fs::metadata(p).and_then(|m| m.modified()).ok()
 }
+/// When anything about a file has changed. `cp -p` and archives set the time of the content to an old one, but not this one.
+fn changed(p: &Path) -> Option<SystemTime> {
+    let m = fs::metadata(p).ok()?;
+    Some(SystemTime::UNIX_EPOCH + std::time::Duration::new(m.ctime().try_into().ok()?, m.ctime_nsec() as u32))
+}
+/// Gives a file the present time of the file system. That can be a few milliseconds behind the clock, and Cargo takes from it when it starts a crate. With the time
+/// of the clock, a library would be newer than a crate that is started right after it, and Cargo would build that crate again the next time.
+fn touch(p: &Path) -> std::io::Result<()> {
+    unsafe extern "C" {
+        fn futimens(file: i32, times: *const std::ffi::c_void) -> i32;
+    }
+    let f = fs::File::open(p)?;
+    // SAFETY: The file is open, and without times the function reads no memory.
+    if unsafe { futimens(f.as_raw_fd(), std::ptr::null()) } == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
+}
 fn stamp(p: &Path) -> Option<String> {
     let m = fs::metadata(p).ok()?;
     Some(format!("{}.{:09}/{}", m.mtime(), m.mtime_nsec(), m.len()))
@@ -54,10 +70,16 @@ fn same_file(p: &Path, was: &str) -> bool {
     let parts = now.as_ref().and_then(|n| n.split_once('+')).zip(was.split_once('+'));
     parts.is_some_and(|(now, was)| now.0 == was.0 || now.1 == was.1 && !was.1.is_empty())
 }
-/// A line about a file that a compilation has read: its time and size, and a hash of what is in it, in case only the time changes, as when a branch is
-/// checked out and left again. The time is taken first: if the file is saved in between, it has another one afterwards.
+/// Which file this is, when anything about it has changed, and its size. `cp -p` and archives set the time of the content, so another file of the same size can
+/// have the same one.
+fn state(p: &Path) -> Option<String> {
+    let m = fs::metadata(p).ok()?;
+    Some(format!("{}.{:09}-{}-{}/{}", m.ctime(), m.ctime_nsec(), m.dev(), m.ino(), m.len()))
+}
+/// A line about a file that a compilation has read: its state, and a hash of what is in it, in case only the time changes, as when a branch is
+/// checked out and left again. The state is taken first: if the file is saved in between, it has another one afterwards.
 fn source(p: &Path) -> Option<String> {
-    let at = stamp(p)?;
+    let at = state(p)?;
     Some(format!("source {at} {} {}", fs::read(p).map_or("-".into(), |b| hash(&b)), p.display()))
 }
 fn hash(bytes: &[u8]) -> String {
@@ -239,7 +261,9 @@ impl Unit {
             (_, true) if types == ["proc-macro"] && !test && hashes => Kind::Macro,
             _ => return None,
         };
-        if !emit.contains("dep-info") || !json || args.iter().any(|a| a.starts_with('@')) {
+        // `cargo expand` only prints the program: none of the files are written.
+        let prints = args.iter().any(|a| a.contains("unpretty="));
+        if !emit.contains("dep-info") || !json || prints || args.iter().any(|a| a.starts_with('@')) {
             return None;
         }
         let extra = args.iter().find_map(|a| a.strip_prefix("extra-filename=").or(a.strip_prefix("-Cextra-filename="))).unwrap_or("");
@@ -428,7 +452,7 @@ impl Unit {
                 }
                 "source" => {
                     let (content, file) = p.split_once(' ').ok_or("damaged")?;
-                    let at = stamp(Path::new(file)).unwrap_or_default();
+                    let at = state(Path::new(file)).unwrap_or_default();
                     let size = |s: &str| s.split_once('/').map(|s| s.1.to_owned());
                     if at != was {
                         if size(&at) != size(was) || !fs::read(file).is_ok_and(|b| hash(&b) == content) {
@@ -494,12 +518,10 @@ impl Unit {
             // Tests are built after the programs that they run. One that was just linked is new enough, and Bald only patches a program that has the time
             // that it left.
             if modified(&program).is_none_or(|t| t < start) {
-                fs::File::open(&program).and_then(|f| f.set_modified(SystemTime::now())).map_err(|e| e.to_string())?;
+                touch(&program).map_err(|e| e.to_string())?;
             }
             now.push_str(&format!("made {libraries} {}\n", stamp(&program).ok_or("no program")?));
         }
-        // Not earlier: with early metadata, the libraries may just have been written, and have to be older than the program.
-        let time = SystemTime::now();
         let node = |p: &Path| fs::metadata(p).map(|m| m.ino()).ok();
         let same = |kind: &str| node(&result.join(kind)).is_some() && node(&result.join(kind)) == node(&self.file(kind));
         for kind in self.outputs().iter().chain(self.list()) {
@@ -508,8 +530,8 @@ impl Unit {
                 let _ = fs::remove_file(&p);
                 fs::hard_link(&keep, &p).map_err(|_| "no kept output")?;
             }
-            // Cargo compiles a crate again if one below it is newer.
-            fs::File::open(&p).and_then(|f| f.set_modified(time)).map_err(|e| e.to_string())?;
+            // Cargo compiles a crate again if one below it is newer. Not earlier than here: with early metadata, those may just have been written.
+            touch(&p).map_err(|e| e.to_string())?;
         }
         // rustc writes this one in place, so it is a copy.
         fs::copy(result.join("d"), self.file("d")).map_err(|e| e.to_string())?;
@@ -613,7 +635,7 @@ impl Unit {
         record.extend(Self::quoted(messages)?);
         // A source that was saved while rustc ran may not be what it read.
         let mut files = record.iter().filter_map(|l| l.strip_prefix("source ")?.splitn(3, ' ').nth(2));
-        if !files.all(|p| modified(Path::new(p)).is_some_and(|t| t < began)) {
+        if !files.all(|p| changed(Path::new(p)).is_some_and(|t| t < began)) {
             return None;
         }
         for kind in self.outputs().iter().chain(self.list()).filter(|k| **k != "rlib") {

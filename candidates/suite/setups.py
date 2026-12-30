@@ -76,6 +76,13 @@ BRR = {'rustc-brr': {}, 'rustc-brr+llvm': {'BRR_BACKEND': 'llvm'}, 'rustc-brr+no
     "rustc-brr+release": {"BENCH_CARGO": str(B.parent/"brr/out-release/brr")}, "rustc-brr+release-off": {"BENCH_CARGO": str(B.parent/"brr/out-release/brr"), "BRR_POOL": ""},
     # Job slots of build scripts (H-e5ddba45): unused ones never went back; they do; no script gets its slots at once; up to 20 instead of 8
     **{"rustc-brr+lend-" + n: {"BENCH_CARGO": str(B/f"brr-lend-{n}/brr")} for n in ("before", "back", "line", "20")},
+    # "+release" with a panic of Cargo fixed, which only builds with errors had
+    "rustc-brr+fixed": {"BENCH_CARGO": str(B.parent/"brr/out-fixed/brr")},
+    # The next version: Cranelift compiles functions that are the same only once, and macros that print positions run ahead; and with each function compiled
+    "rustc-brr+coming": {"BENCH_CARGO": str(B.parent/"brr/out-coming/brr")}, "rustc-brr+coming-each": {"BENCH_CARGO": str(B.parent/"brr/out-coming/brr"), "CG_CLIF_SAME_CODE": "off"},
+    # The version to publish: as +coming, with faults of the Cranelift backend and of cargo clean fixed
+    "rustc-brr+ready": {"BENCH_CARGO": str(B.parent/"brr/out-ready/brr")},
+    "rustc-brr+o0": {"CARGO_PROFILE_DEV_OPT_LEVEL": "0"},
     # Without locks for hashes and spans; "-low" also lowers on all threads (H-5025c744). "zero-": object files from an earlier build instead of a backend, the ceiling for a faster one
     **{"rustc-brr+night" + n: {"BENCH_CARGO": str(B/"brr-night/brr"), **e} for n, e in {"": {}, "-low": {"RUSTFLAGS": "-Zparallel-lowering"}, "-pool4": {"BRR_RECORDERS": "4"}}.items()},
     **{"rustc-brr+zero-" + n: {"BENCH_CARGO": str(B/"brr-night/brr"), "BRR_BACKEND_STORE": m + ":" + str(B/"tmp/zero")} for n, m in {"record": "record", "compile": "free-compile", "all": "free-all"}.items()},
@@ -128,3 +135,5 @@ SETUPS['tuned-turns'] = ({**SETUPS['tuned'][0], 'MOLD_JOBS': '1'}, [])
 SETUPS['tuned-mold-no-huge'] = ({**SETUPS['tuned'][0], 'MIMALLOC_ALLOW_THP': '0'}, [])
 SETUPS['stock-noinc'] = ({**SETUPS['stock'][0], **VARIANTS['noinc']}, [])  # as in CI, where nobody edits afterwards
 SETUPS['stock-clif'] = ({'RUSTC': str(COMPILERS['base']), 'RUSTFLAGS': VARIANTS['clif']}, [])
+
+SETUPS['stock+o0'] = ({**SETUPS['stock'][0], 'CARGO_PROFILE_DEV_OPT_LEVEL': '0'}, SETUPS['stock'][1])

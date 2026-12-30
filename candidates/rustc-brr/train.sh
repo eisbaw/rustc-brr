@@ -27,7 +27,7 @@ echo "$(date +%T) with the profile"; build use "$D"; so=$(ls "$X"/lib/rustlib/*/
 names() { sed 's/.*;//; s/\.llvm\..*//' | sort -u; }
 "$N/llvm-nm" --defined-only "$so" | awk '$2 ~ /[tT]/ {print $3}' | names > "$W/in-clif"; all=$(wc -l < "$W/in-clif")
 known=$("$N/llvm-profdata" show --all-functions "$D" | sed -n 's/^  \([^ ].*\):$/\1/p' | names | comm -12 - "$W/in-clif" | wc -l); echo "$known of $all functions of the backend are in the profile"
-(( known * 2 > all )) || { echo "the profile does not fit the backend" >&2; exit 1; }
+(( known * 2 > all )) || { echo "the profile is from a build with other settings: delete $D" >&2; exit 1; }
 # rustc itself must not have been built again: that would have been without the checks of optimized.sh.
 [ "$before" = "$(sha256sum "$X"/lib/librustc_driver-*.so)" ] || { echo "rustc itself has changed: run optimized.sh, then this again" >&2; exit 1; }
 echo "$(date +%T) done"

@@ -299,6 +299,54 @@ index 77dd77c..099740e 100644
  fn setup_logger() -> Option<tracing_chrome::FlushGuard> {
      use tracing_subscriber::prelude::*;
  
+diff --git a/src/compiler/build_context/target_info.rs b/src/compiler/build_context/target_info.rs
+index d6a7355..80b0df7 100644
+--- a/src/compiler/build_context/target_info.rs
++++ b/src/compiler/build_context/target_info.rs
+@@ -817,17 +817,37 @@ fn extra_args(
+     // NOTE: It is impossible to have a [host] section and reach this logic with kind.is_host(),
+     // since [host] implies `target-applies-to-host = false`, which always early-returns above.
+ 
+-    if let Some(rustflags) = rustflags_from_env(gctx, flags) {
+-        Ok(rustflags)
++    let chosen = if let Some(rustflags) = rustflags_from_env(gctx, flags) {
++        rustflags
+     } else if let Some(rustflags) =
+         rustflags_from_target(gctx, host_triple, target_cfg, kind, flags)?
+     {
+-        Ok(rustflags)
++        rustflags
+     } else if let Some(rustflags) = rustflags_from_build(gctx, flags)? {
+-        Ok(rustflags)
++        rustflags
+     } else {
+-        Ok(Vec::new())
+-    }
++        Vec::new()
++    };
++    let mut all = match flags {
++        Flags::Rust => rustflags_from_brr(gctx, &chosen),
++        Flags::Rustdoc => Vec::new(),
++    };
++    all.extend(chosen);
++    Ok(all)
++}
++
++/// Gets the compiler flags of rustc-brr. They have a variable of their own and come before those that were
++/// `chosen`, so that they do not replace the flags of a project or of its user.
++fn rustflags_from_brr(gctx: &GlobalContext, chosen: &[String]) -> Vec<String> {
++    let own = gctx.get_env("BRR_RUSTFLAGS").unwrap_or_default();
++    // rustc takes this one only once, and not together with its older name.
++    let sets_jobs = |flag: &str| flag.starts_with("--jobs-frontend");
++    let replaced = chosen.iter().any(|flag| sets_jobs(flag) || flag.starts_with("-Zthreads"))
++        || chosen.windows(2).any(|two| two[0] == "-Z" && two[1].starts_with("threads"));
++    own.split_whitespace()
++        .filter(|flag| !(replaced && sets_jobs(flag)))
++        .map(str::to_string)
++        .collect()
+ }
+ 
+ /// Gets compiler flags from environment variables.
 diff --git a/src/compiler/build_runner/mod.rs b/src/compiler/build_runner/mod.rs
 index 2f74bbe..872a6bd 100644
 --- a/src/compiler/build_runner/mod.rs
@@ -469,7 +517,7 @@ index 2f74bbe..872a6bd 100644
                  targets.insert(target, layout);
              }
 diff --git a/src/compiler/custom_build.rs b/src/compiler/custom_build.rs
-index e23a2ec..e5f6d52 100644
+index e23a2ec..624eed7 100644
 --- a/src/compiler/custom_build.rs
 +++ b/src/compiler/custom_build.rs
 @@ -36,6 +36,7 @@ use crate::compiler::CompileMode;
@@ -489,7 +537,7 @@ index e23a2ec..e5f6d52 100644
  use std::collections::BTreeSet;
  use std::collections::hash_map::Entry;
  use std::path::{Path, PathBuf};
-@@ -321,6 +322,65 @@ fn emit_build_output(
+@@ -321,6 +322,89 @@ fn emit_build_output(
      Ok(())
  }
  
@@ -497,6 +545,10 @@ index e23a2ec..e5f6d52 100644
 +///
 +/// Only when compiling for this machine and hardly optimized. If a compiler was chosen, it comes after the front end.
 +/// If this Cargo was started by a build script, the variables have our front end already.
++///
++/// The front end is in the variable that comes first, so a script that sets one of the others would have no
++/// effect. That is why `BRR_CC_SEEN` has the host and what they were: the front end does what they say if they change.
++/// A script can also hand on what it has found, our front end. That stands for the compiler behind it.
 +fn c_front_end(
 +    bcx: &super::BuildContext<'_, '_>,
 +    unit: &Unit,
@@ -527,15 +579,32 @@ index e23a2ec..e5f6d52 100644
 +            tool.to_string(),
 +        ];
 +        let front = Path::new(&dir).join(front).into_os_string();
-+        let after = format!("BRR_{tool}");
-+        let mut compiler = names.iter().find_map(chosen).unwrap_or(compiler.into());
-+        let inherited = compiler == front;
-+        if inherited {
-+            compiler = std::env::var_os(&after).with_context(|| format!("{after} is not set"))?;
++        let (after, seen) = (format!("BRR_{tool}"), format!("BRR_{tool}_SEEN"));
++        let [name, others @ ..] = names;
++        let mut others: Vec<_> = others.iter().map(chosen).collect();
++        let now = others.iter().map(|value| value.clone().unwrap_or_default());
++        let now = std::iter::once(std::ffi::OsString::from(host.as_str())).chain(now);
++        let now = now.collect::<Vec<_>>().join(std::ffi::OsStr::new("\n"));
++        let first = chosen(&name);
++        let behind = || std::env::var_os(&after).with_context(|| format!("{after} is not set"));
++        let inherited = first.as_ref() == Some(&front);
++        let mut ours = inherited;
++        for other in others.iter_mut().flatten().filter(|other| **other == front) {
++            (*other, ours) = (behind()?, true);
 +        }
-+        let [name, ..] = names;
++        let listed = std::env::var_os(&seen).filter(|seen| !seen.is_empty());
++        let kept = if inherited {
++            // Without a list, what comes first was chosen for this machine.
++            listed.as_ref().is_none_or(|seen| *seen == now)
++                .then(behind)
++                .transpose()?
++        } else {
++            first.clone()
++        };
++        let listed = first.is_none() || inherited && listed.is_some();
++        let compiler = kept.or_else(|| others.into_iter().flatten().next()).unwrap_or(compiler.into());
 +        if !wanted {
-+            if inherited {
++            if ours {
 +                vars.push((name, compiler));
 +            }
 +            continue;
@@ -547,6 +616,9 @@ index e23a2ec..e5f6d52 100644
 +        {
 +            vars.push((name, front));
 +            vars.push((after, compiler.into_os_string()));
++            vars.push((seen, if listed { now } else { Default::default() }));
++        } else if ours {
++            vars.push((name, compiler));
 +        }
 +    }
 +    Ok(vars)
@@ -555,13 +627,18 @@ index e23a2ec..e5f6d52 100644
  /// Constructs the unit of work of running a build script.
  ///
  /// The construction includes:
-@@ -386,6 +446,13 @@ fn build_work(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResul
+@@ -386,6 +470,18 @@ fn build_work(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResul
          .env("RUSTC", &bcx.rustc().path)
          .env("RUSTDOC", &*bcx.gctx.rustdoc()?)
          .inherit_jobserver(&build_runner.jobserver);
 +    // With `-j1`, one more slot would be too many.
 +    let jobserver = (bcx.gctx.cli_unstable().script_slots && bcx.jobs() > 1)
 +        .then(|| (build_runner.jobserver.clone(), bcx.jobs()));
++    // An outer `make` or Cargo counts the jobs of the whole build, so a script gets no slot there before
++    // it is free. Tests that count slots from outside need them nevertheless.
++    let below = bcx.gctx.jobserver_from_env().is_some()
++        && bcx.gctx.get_env_os("__CARGO_TEST_SLOTS_AT_ONCE").is_none();
++    let at_once = if below { 1 } else { bcx.jobs() };
 +
 +    for (name, value) in c_front_end(bcx, unit)? {
 +        cmd.env(&name, value);
@@ -569,7 +646,16 @@ index e23a2ec..e5f6d52 100644
  
      // Find all artifact dependencies and make their file and containing directory discoverable using environment variables.
      for (var, value) in artifact::get_env(build_runner, unit, dependencies)? {
-@@ -552,6 +619,8 @@ fn build_work(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResul
+@@ -465,6 +561,8 @@ fn build_work(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResul
+     }
+     cmd.env("CARGO_ENCODED_RUSTFLAGS", unit.rustflags.join("\x1f"));
+     cmd.env_remove("RUSTFLAGS");
++    // They are in the variable above, too.
++    cmd.env_remove("BRR_RUSTFLAGS");
+ 
+     if build_runner.bcx.ws.gctx().extra_verbose() {
+         cmd.display_env_vars();
+@@ -552,6 +650,8 @@ fn build_work(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResul
          // otherwise create it!
          paths::create_dir_all(&script_out_dir)
              .context("failed to create script output directory for build command")?;
@@ -578,13 +664,13 @@ index e23a2ec..e5f6d52 100644
  
          // For all our native lib dependencies, pick up their metadata to pass
          // along to this custom build command. We're also careful to augment our
-@@ -594,6 +663,15 @@ fn build_work(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResul
+@@ -594,6 +694,15 @@ fn build_work(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResul
              }
          }
  
 +        let slots = jobserver
 +            .as_ref()
-+            .map(|(build, jobs)| ScriptSlots::new(build, *jobs, state.critical))
++            .map(|(build, jobs)| ScriptSlots::new(build, *jobs, if state.critical { at_once } else { 1 }))
 +            .transpose()
 +            .context("no job slots for a build script")?;
 +        if let Some(slots) = &slots {
@@ -594,7 +680,7 @@ index e23a2ec..e5f6d52 100644
          // And now finally, run the build command itself!
          state.running(&cmd);
          let timestamp = paths::set_invocation_time(&run_files.root)?;
-@@ -648,6 +726,8 @@ fn build_work(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResul
+@@ -648,6 +757,8 @@ fn build_work(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResul
              })
          });
  
@@ -603,7 +689,7 @@ index e23a2ec..e5f6d52 100644
          // If the build failed
          if let Err(error) = output {
              insert_log_messages_in_build_outputs(
-@@ -1444,6 +1524,11 @@ impl BuildScriptOutputs {
+@@ -1444,6 +1555,11 @@ impl BuildScriptOutputs {
      }
  }
  
@@ -2562,10 +2648,10 @@ index 48ac0b1..41a8436 100644
 +}
 diff --git a/src/compiler/script_slots.rs b/src/compiler/script_slots.rs
 new file mode 100644
-index 0000000..ff27c5b
+index 0000000..58eb1fb
 --- /dev/null
 +++ b/src/compiler/script_slots.rs
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,126 @@
 +//! Job slots for a build script, for which Cargo waits in line.
 +//!
 +//! The crate `cc` asks for a job slot without waiting for it, and sleeps for 0.1 s and longer
@@ -2580,11 +2666,11 @@ index 0000000..ff27c5b
 +//! collect slots until the crates that the build waits for have none.
 +
 +use std::io;
-+use std::sync::{Arc, Mutex};
-+use std::thread;
++use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
++use std::thread::{self, JoinHandle};
 +use std::time::{Duration, Instant};
 +
-+use jobserver::{Acquired, Client};
++use jobserver::{Acquired, Client, HelperThread};
 +
 +/// So many slots of the whole build a script can have at a time. With 2 of them, full builds were
 +/// slower than without any of this, and without a limit in some projects, too.
@@ -2600,86 +2686,95 @@ index 0000000..ff27c5b
 +pub struct ScriptSlots {
 +    /// For the script.
 +    pub client: Client,
-+    /// The slots of the whole build that the script has, or `None` after its end.
-+    borrowed: Arc<Mutex<Option<Vec<Acquired>>>>,
++    /// Tells the thread about a slot that it has asked for, or with `None`, that the script has ended.
++    tell: Sender<Option<io::Result<Acquired>>>,
++    /// It has the slots of the whole build that the script uses.
++    thread: Option<JoinHandle<()>>,
 +}
 +
 +impl ScriptSlots {
-+    /// With `at_once`, the script has all of its slots from the start, and Cargo waits in line for as
-+    /// many slots of the whole build, which nobody uses while the script has them.
++    /// The script has up to `at_once` slots from the start, one of them its own, and Cargo waits in line
++    /// for as many slots of the whole build, which nobody uses while the script has them.
 +    /// `jobs` are the slots of the whole build.
-+    pub fn new(build: &Client, jobs: u32, at_once: bool) -> io::Result<ScriptSlots> {
++    pub fn new(build: &Client, jobs: u32, at_once: u32) -> io::Result<ScriptSlots> {
 +        let most = MOST.min(jobs as usize);
-+        let slots = ScriptSlots {
-+            client: Client::new(if at_once { most } else { 1 })?,
-+            borrowed: Arc::new(Mutex::new(Some(Vec::new()))),
-+        };
-+        let (build, own, borrowed) = (
-+            build.clone(),
-+            slots.client.clone(),
-+            slots.borrowed.clone(),
-+        );
-+        thread::Builder::new()
++        let at_once = most.min(at_once as usize);
++        let client = Client::new(at_once)?;
++        let own = client.clone();
++        let (tell, told) = mpsc::channel();
++        // Waiting in line blocks a thread. If that went on after the script, this Cargo could end just
++        // when the thread gets a slot, which would be lost for the `make` that has started Cargo.
++        // A helper stops waiting when it is dropped.
++        let slot = tell.clone();
++        let line = build.clone().into_helper_thread(move |acquired| {
++            let _ = slot.send(Some(acquired));
++        })?;
++        let thread = thread::Builder::new()
 +            .name("slots of a script".to_string())
 +            .spawn(move || {
-+                // Without more slots, the script goes on with those that it has.
-+                let (owed, unused) = if at_once { (most - 1, UNUSED_AT_ONCE) } else { (0, UNUSED) };
-+                if let Err(e) = lend(&build, &own, &borrowed, most, owed, unused) {
++                let (owed, unused) = (at_once - 1, if at_once > 1 { UNUSED_AT_ONCE } else { UNUSED });
++                let mut borrowed = Vec::new();
++                if let Err(e) = lend(&line, &told, &own, &mut borrowed, most, owed, unused) {
 +                    tracing::warn!("job slots for a build script: {e}");
++                    // Without more slots, the script goes on with those that it has.
++                    let _ = told.recv();
 +                }
 +            })?;
-+        Ok(slots)
++        Ok(ScriptSlots { client, tell, thread: Some(thread) })
 +    }
 +}
 +
 +impl Drop for ScriptSlots {
 +    fn drop(&mut self) {
-+        // The thread may wait in line at this moment, so it cannot do this.
-+        drop(self.borrowed.lock().unwrap().take());
-+        // Or it waits for a slot of the script.
++        let _ = self.tell.send(None);
++        // The thread may wait for a slot of the script.
 +        let _ = self.client.release_raw();
++        let _ = self.thread.take().map(JoinHandle::join);
 +    }
 +}
 +
 +/// `owed` is how many slots the script has got that are not taken out of the build yet.
 +fn lend(
-+    build: &Client,
++    line: &HelperThread,
++    told: &Receiver<Option<io::Result<Acquired>>>,
 +    own: &Client,
-+    borrowed: &Mutex<Option<Vec<Acquired>>>,
++    borrowed: &mut Vec<Acquired>,
 +    most: usize,
 +    mut owed: usize,
 +    unused: Duration,
 +) -> io::Result<()> {
 +    let mut all_used = Instant::now();
 +    loop {
-+        let Some(has) = borrowed.lock().unwrap().as_ref().map(Vec::len) else {
-+            return Ok(());
-+        };
 +        let free = own.available()?;
 +        if free <= 1 {
 +            all_used = Instant::now();
 +        }
++        let mut pause = LOOK;
 +        if all_used.elapsed() > unused {
 +            // If the script takes all of them at this moment, this waits until it gives one back.
 +            own.acquire_raw()?;
 +            if owed > 0 {
 +                owed -= 1;
-+            } else if let Some(borrowed) = &mut *borrowed.lock().unwrap() {
++            } else {
 +                borrowed.pop();
 +            }
-+        } else if owed > 0 || (free == 0 && has < most) {
-+            let slot = build.acquire()?;
-+            match &mut *borrowed.lock().unwrap() {
-+                Some(borrowed) => borrowed.push(slot),
-+                None => return Ok(()),
-+            }
++            pause = Duration::ZERO;
++        } else if owed > 0 || (free == 0 && borrowed.len() < most) {
++            line.request_token();
++            let Ok(Some(slot)) = told.recv() else {
++                return Ok(());
++            };
++            borrowed.push(slot?);
 +            if owed > 0 {
 +                owed -= 1;
 +            } else {
 +                own.release_raw()?;
 +            }
-+        } else {
-+            thread::sleep(LOOK);
++            pause = Duration::ZERO;
++        }
++        // No slot is asked for at this moment, so this can only be the end.
++        if !matches!(told.recv_timeout(pause), Err(RecvTimeoutError::Timeout)) {
++            return Ok(());
 +        }
 +    }
 +}
@@ -2708,7 +2803,7 @@ index ad44226..14496fd 100644
          kind,
          mode,
 diff --git a/src/ops/cargo_clean.rs b/src/ops/cargo_clean.rs
-index fa33bb2..59ab1de 100644
+index fa33bb2..5764fcf 100644
 --- a/src/ops/cargo_clean.rs
 +++ b/src/ops/cargo_clean.rs
 @@ -1,5 +1,5 @@
@@ -2741,6 +2836,30 @@ index fa33bb2..59ab1de 100644
                      Ok(layout) => Some(Ok((kind, layout))),
                      Err(e) => Some(Err(e)),
                  }
+@@ -444,6 +451,23 @@ fn clean_specs(
+                             }
+                         });
+ 
++                        // What the wrapper of rustc-brr and our rustc keep beside a library or program.
++                        // With it, the next build would take the old result.
++                        dirs_to_clean.mark_utf(dir, |filename| {
++                            let after = |start: &str| {
++                                let rest = filename.strip_prefix(start)?;
++                                rest.starts_with(path_dash).then_some(rest)
++                            };
++                            let ends = |rest: Option<&str>, kinds: &[&str]| {
++                                rest.is_some_and(|rest| kinds.iter().any(|k| rest.ends_with(k)))
++                            };
++                            ends(after("."), &[".lock", ".results"])
++                                || ends(
++                                    after("lib"),
++                                    &[".early-rmeta", ".items", ".symbols", ".used"],
++                                )
++                        });
++
+                         // TODO: what to do about build_script_build?
+                         dirs_to_clean.mark_utf(layout.build_dir().incremental(), |filename| {
+                             filename.starts_with(path_dash)
 diff --git a/src/ops/cargo_compile/mod.rs b/src/ops/cargo_compile/mod.rs
 index bf55ba1..7814a27 100644
 --- a/src/ops/cargo_compile/mod.rs
@@ -2951,16 +3070,16 @@ index 2b5838a..43c2ffc 100644
          Arc::make_mut(&mut self.inner).kind = kind;
          self
 diff --git a/tests/testsuite/cargo/z_help/stdout.term.svg b/tests/testsuite/cargo/z_help/stdout.term.svg
-index 86b68bd..2031b49 100644
+index 86b68bd..bc4a0a1 100644
 --- a/tests/testsuite/cargo/z_help/stdout.term.svg
 +++ b/tests/testsuite/cargo/z_help/stdout.term.svg
 @@ -1,4 +1,4 @@
 -<svg width="1255px" height="992px" xmlns="http://www.w3.org/2000/svg">
-+<svg width="1255px" height="1028px" xmlns="http://www.w3.org/2000/svg">
++<svg width="1255px" height="1064px" xmlns="http://www.w3.org/2000/svg">
    <style>
      .fg { fill: #AAAAAA }
      .bg { fill: #000000 }
-@@ -44,85 +44,89 @@
+@@ -44,85 +44,93 @@
  </tspan>
      <tspan x="10px" y="262px"><tspan>    -Z codegen-backend             Enable the `codegen-backend` option in profiles in .cargo/config.toml file</tspan>
  </tspan>
@@ -3007,84 +3126,89 @@ index 86b68bd..2031b49 100644
 +    <tspan x="10px" y="514px"><tspan>    -Z json-target-spec            Enable `.json` target spec files</tspan>
  </tspan>
 -    <tspan x="10px" y="532px"><tspan>    -Z mtime-on-use                Configure Cargo to update the mtime of used files</tspan>
-+    <tspan x="10px" y="532px"><tspan>    -Z minimal-versions            Resolve minimal dependency versions instead of maximum</tspan>
++    <tspan x="10px" y="532px"><tspan>    -Z memory-pool                 Let the compilers of a build hand their memory on to one another</tspan>
  </tspan>
 -    <tspan x="10px" y="550px"><tspan>    -Z no-index-update             Do not update the registry index even if the cache is outdated</tspan>
-+    <tspan x="10px" y="550px"><tspan>    -Z msrv-policy                 Enable rust-version aware policy within cargo</tspan>
++    <tspan x="10px" y="550px"><tspan>    -Z minimal-versions            Resolve minimal dependency versions instead of maximum</tspan>
  </tspan>
 -    <tspan x="10px" y="568px"><tspan>    -Z panic-abort-tests           Enable support to run tests with -Cpanic=abort</tspan>
-+    <tspan x="10px" y="568px"><tspan>    -Z mtime-on-use                Configure Cargo to update the mtime of used files</tspan>
++    <tspan x="10px" y="568px"><tspan>    -Z msrv-policy                 Enable rust-version aware policy within cargo</tspan>
  </tspan>
 -    <tspan x="10px" y="586px"><tspan>    -Z panic-immediate-abort       Enable setting `panic = "immediate-abort"` in profiles</tspan>
-+    <tspan x="10px" y="586px"><tspan>    -Z no-index-update             Do not update the registry index even if the cache is outdated</tspan>
++    <tspan x="10px" y="586px"><tspan>    -Z mtime-on-use                Configure Cargo to update the mtime of used files</tspan>
  </tspan>
 -    <tspan x="10px" y="604px"><tspan>    -Z prerelease                  Allow selecting pre-release versions with `update --precise`</tspan>
-+    <tspan x="10px" y="604px"><tspan>    -Z panic-abort-tests           Enable support to run tests with -Cpanic=abort</tspan>
++    <tspan x="10px" y="604px"><tspan>    -Z no-index-update             Do not update the registry index even if the cache is outdated</tspan>
  </tspan>
 -    <tspan x="10px" y="622px"><tspan>    -Z profile-hint-mostly-unused  Enable the `hint-mostly-unused` setting in profiles to mark a crate as mostly unused.</tspan>
-+    <tspan x="10px" y="622px"><tspan>    -Z panic-immediate-abort       Enable setting `panic = "immediate-abort"` in profiles</tspan>
++    <tspan x="10px" y="622px"><tspan>    -Z panic-abort-tests           Enable support to run tests with -Cpanic=abort</tspan>
  </tspan>
 -    <tspan x="10px" y="640px"><tspan>    -Z profile-rustflags           Enable the `rustflags` option in profiles in .cargo/config.toml file</tspan>
-+    <tspan x="10px" y="640px"><tspan>    -Z prerelease                  Allow selecting pre-release versions with `update --precise`</tspan>
++    <tspan x="10px" y="640px"><tspan>    -Z panic-immediate-abort       Enable setting `panic = "immediate-abort"` in profiles</tspan>
  </tspan>
 -    <tspan x="10px" y="658px"><tspan>    -Z public-dependency           Respect a dependency's `public` field in Cargo.toml to control public/private dependencies</tspan>
-+    <tspan x="10px" y="658px"><tspan>    -Z profile-hint-mostly-unused  Enable the `hint-mostly-unused` setting in profiles to mark a crate as mostly unused.</tspan>
++    <tspan x="10px" y="658px"><tspan>    -Z prerelease                  Allow selecting pre-release versions with `update --precise`</tspan>
  </tspan>
 -    <tspan x="10px" y="676px"><tspan>    -Z publish-timeout             Enable the `publish.timeout` key in .cargo/config.toml file</tspan>
-+    <tspan x="10px" y="676px"><tspan>    -Z profile-rustflags           Enable the `rustflags` option in profiles in .cargo/config.toml file</tspan>
++    <tspan x="10px" y="676px"><tspan>    -Z profile-hint-mostly-unused  Enable the `hint-mostly-unused` setting in profiles to mark a crate as mostly unused.</tspan>
  </tspan>
 -    <tspan x="10px" y="694px"><tspan>    -Z root-dir                    Set the root directory relative to which paths are printed (defaults to workspace root)</tspan>
-+    <tspan x="10px" y="694px"><tspan>    -Z public-dependency           Respect a dependency's `public` field in Cargo.toml to control public/private dependencies</tspan>
++    <tspan x="10px" y="694px"><tspan>    -Z profile-rustflags           Enable the `rustflags` option in profiles in .cargo/config.toml file</tspan>
  </tspan>
 -    <tspan x="10px" y="712px"><tspan>    -Z rustc-unicode               Enable `rustc`'s unicode error format in Cargo's error messages</tspan>
-+    <tspan x="10px" y="712px"><tspan>    -Z publish-timeout             Enable the `publish.timeout` key in .cargo/config.toml file</tspan>
++    <tspan x="10px" y="712px"><tspan>    -Z public-dependency           Respect a dependency's `public` field in Cargo.toml to control public/private dependencies</tspan>
  </tspan>
 -    <tspan x="10px" y="730px"><tspan>    -Z rustdoc-depinfo             Use dep-info files in rustdoc rebuild detection</tspan>
-+    <tspan x="10px" y="730px"><tspan>    -Z root-dir                    Set the root directory relative to which paths are printed (defaults to workspace root)</tspan>
++    <tspan x="10px" y="730px"><tspan>    -Z publish-timeout             Enable the `publish.timeout` key in .cargo/config.toml file</tspan>
  </tspan>
 -    <tspan x="10px" y="748px"><tspan>    -Z rustdoc-map                 Allow passing external documentation mappings to rustdoc</tspan>
-+    <tspan x="10px" y="748px"><tspan>    -Z rustc-unicode               Enable `rustc`'s unicode error format in Cargo's error messages</tspan>
++    <tspan x="10px" y="748px"><tspan>    -Z root-dir                    Set the root directory relative to which paths are printed (defaults to workspace root)</tspan>
  </tspan>
 -    <tspan x="10px" y="766px"><tspan>    -Z rustdoc-mergeable-info      Use rustdoc mergeable cross-crate-info files</tspan>
-+    <tspan x="10px" y="766px"><tspan>    -Z rustdoc-depinfo             Use dep-info files in rustdoc rebuild detection</tspan>
++    <tspan x="10px" y="766px"><tspan>    -Z rustc-unicode               Enable `rustc`'s unicode error format in Cargo's error messages</tspan>
  </tspan>
 -    <tspan x="10px" y="784px"><tspan>    -Z rustdoc-scrape-examples     Allows Rustdoc to scrape code examples from reverse-dependencies</tspan>
-+    <tspan x="10px" y="784px"><tspan>    -Z rustdoc-map                 Allow passing external documentation mappings to rustdoc</tspan>
++    <tspan x="10px" y="784px"><tspan>    -Z rustdoc-depinfo             Use dep-info files in rustdoc rebuild detection</tspan>
  </tspan>
 -    <tspan x="10px" y="802px"><tspan>    -Z sbom                        Enable the `sbom` option in build config in .cargo/config.toml file</tspan>
-+    <tspan x="10px" y="802px"><tspan>    -Z rustdoc-mergeable-info      Use rustdoc mergeable cross-crate-info files</tspan>
++    <tspan x="10px" y="802px"><tspan>    -Z rustdoc-map                 Allow passing external documentation mappings to rustdoc</tspan>
  </tspan>
 -    <tspan x="10px" y="820px"><tspan>    -Z script                      Enable support for single-file, `.rs` packages</tspan>
-+    <tspan x="10px" y="820px"><tspan>    -Z rustdoc-scrape-examples     Allows Rustdoc to scrape code examples from reverse-dependencies</tspan>
++    <tspan x="10px" y="820px"><tspan>    -Z rustdoc-mergeable-info      Use rustdoc mergeable cross-crate-info files</tspan>
  </tspan>
 -    <tspan x="10px" y="838px"><tspan>    -Z section-timings             Enable support for extended compilation sections in --timings output</tspan>
-+    <tspan x="10px" y="838px"><tspan>    -Z sbom                        Enable the `sbom` option in build config in .cargo/config.toml file</tspan>
++    <tspan x="10px" y="838px"><tspan>    -Z rustdoc-scrape-examples     Allows Rustdoc to scrape code examples from reverse-dependencies</tspan>
  </tspan>
 -    <tspan x="10px" y="856px"><tspan>    -Z target-applies-to-host      Enable the `target-applies-to-host` key in the .cargo/config.toml file</tspan>
-+    <tspan x="10px" y="856px"><tspan>    -Z script                      Enable support for single-file, `.rs` packages</tspan>
++    <tspan x="10px" y="856px"><tspan>    -Z sbom                        Enable the `sbom` option in build config in .cargo/config.toml file</tspan>
  </tspan>
 -    <tspan x="10px" y="874px"><tspan>    -Z trim-paths                  Enable the `trim-paths` option in profiles</tspan>
-+    <tspan x="10px" y="874px"><tspan>    -Z section-timings             Enable support for extended compilation sections in --timings output</tspan>
++    <tspan x="10px" y="874px"><tspan>    -Z script                      Enable support for single-file, `.rs` packages</tspan>
  </tspan>
 -    <tspan x="10px" y="892px"><tspan>    -Z unstable-options            Allow the usage of unstable options</tspan>
-+    <tspan x="10px" y="892px"><tspan>    -Z target-applies-to-host      Enable the `target-applies-to-host` key in the .cargo/config.toml file</tspan>
++    <tspan x="10px" y="892px"><tspan>    -Z script-slots                Wait in line for the job slots of build scripts, instead of letting them look for free ones</tspan>
  </tspan>
 -    <tspan x="10px" y="910px">
-+    <tspan x="10px" y="910px"><tspan>    -Z trim-paths                  Enable the `trim-paths` option in profiles</tspan>
++    <tspan x="10px" y="910px"><tspan>    -Z section-timings             Enable support for extended compilation sections in --timings output</tspan>
  </tspan>
 -    <tspan x="10px" y="928px"><tspan>Run with `cargo -Z [FLAG] [COMMAND]`</tspan>
-+    <tspan x="10px" y="928px"><tspan>    -Z unstable-options            Allow the usage of unstable options</tspan>
++    <tspan x="10px" y="928px"><tspan>    -Z target-applies-to-host      Enable the `target-applies-to-host` key in the .cargo/config.toml file</tspan>
  </tspan>
-     <tspan x="10px" y="946px">
+-    <tspan x="10px" y="946px">
++    <tspan x="10px" y="946px"><tspan>    -Z trim-paths                  Enable the `trim-paths` option in profiles</tspan>
  </tspan>
 -    <tspan x="10px" y="964px"><tspan>See https://doc.rust-lang.org/nightly/cargo/reference/unstable.html for more information about these flags.</tspan>
-+    <tspan x="10px" y="964px"><tspan>Run with `cargo -Z [FLAG] [COMMAND]`</tspan>
++    <tspan x="10px" y="964px"><tspan>    -Z unstable-options            Allow the usage of unstable options</tspan>
  </tspan>
      <tspan x="10px" y="982px">
 +</tspan>
-+    <tspan x="10px" y="1000px"><tspan>See https://doc.rust-lang.org/nightly/cargo/reference/unstable.html for more information about these flags.</tspan>
++    <tspan x="10px" y="1000px"><tspan>Run with `cargo -Z [FLAG] [COMMAND]`</tspan>
 +</tspan>
 +    <tspan x="10px" y="1018px">
++</tspan>
++    <tspan x="10px" y="1036px"><tspan>See https://doc.rust-lang.org/nightly/cargo/reference/unstable.html for more information about these flags.</tspan>
++</tspan>
++    <tspan x="10px" y="1054px">
  </tspan>
    </text>
  

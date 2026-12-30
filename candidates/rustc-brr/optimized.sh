@@ -13,9 +13,11 @@ unset RUSTC_WRAPPER; mkdir -p "$W/raw"
 rsync -a --delete --exclude="/rustc/build" --exclude="/rustc/build-*" --exclude="/release-work" "$H/" "$F/"
 [ -z "${CONTROL:-}" ] || { git -C "$R" checkout -q -f HEAD; git -C "$R" clean -qfd; git -C "$R" submodule -q foreach 'git checkout -q -f HEAD'; [ -z "$(git -C "$R" status --short)" ]; }
 # As in dist-aarch64-linux of rustc's CI. The linker setting also makes symbols protected: without it, calls between crates of the compiler go
-# through the PLT. Headstart's bootstrap.toml is for developers of the compiler and has frame pointers.
+# through the PLT. Headstart's bootstrap.toml is for developers of the compiler and has frame pointers. With remap-debuginfo, messages name files of the
+# standard library as /rustc/VERSION/library/..., and not as if they were in the folder of the user.
 opts=(-j "$J" --set rust.incremental=false --set build.allocator=jemalloc --set rust.lto=thin --set rust.codegen-units=1 --set rust.codegen-units-std=1
-  --set rust.lld=true --set rust.bootstrap-override-lld=true --set rust.frame-pointers=false --set build.optimized-compiler-builtins=true)
+  --set rust.lld=true --set rust.bootstrap-override-lld=true --set rust.frame-pointers=false --set build.optimized-compiler-builtins=true
+  --set rust.remap-debuginfo=true)
 mkdir -p "$W/bin"; ln -sf "$H/rustc/build/host/ci-llvm/bin/lld" "$W/bin/ld.lld"; export PATH=$W/bin:$PATH  # the one that came with LLVM
 git -C "$R" submodule update --init --depth 1 src/tools/rustc-perf
 # Cargo is one of the training crates and needs OpenSSL: set OPENSSL_INCLUDE_DIR and OPENSSL_LIB_DIR if pkg-config does not find it.

@@ -45,6 +45,10 @@ class Tree:
         if 'build' in self.kind:
             out = subprocess.run([program], capture_output=True, text=True).stdout.strip(); now = program.stat().st_ino, program.stat().st_mtime_ns
             if out != text: bad.append(f'the program says {out!r}, not {text!r}')
+        # The file system gives times that can be a few milliseconds behind the clock. A result with a time from the clock would be newer than what is built
+        # from it right afterwards, and Cargo would build that again. The last change of the file itself is always a time of the file system.
+        ahead = [p.name for p in (self.w/'target/debug').rglob('lib*') if p.suffix in ('.rmeta', '.rlib', '.so') and p.stat().st_mtime_ns > p.stat().st_ctime_ns]
+        if ahead: bad.append(f'newer than the file system says: {ahead}')
         again = self.cargo()
         if again[0] or again[1]: bad.append(f'the next build is not empty: {again[:2]}')
         print(f'{"ok" if not bad else "BAD"}: {self.kind}: {what}: compiled {" ".join(sorted(made)) or "nothing"}, same {" ".join(sorted(same)) or "nothing"}' + ''.join('\n  ' + b for b in bad), flush=True); return len(bad)

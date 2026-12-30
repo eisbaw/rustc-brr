@@ -16,7 +16,7 @@ for p in rustc cargo; do
   if [ -e "$old" ]; then cmp -s "$old" "$here/$p.patch" && continue; git -C "$repo/$p" apply --reverse "$old"; rm "$old"; fi
   git -C "$repo/$p" apply "$here/$p.patch"; cp "$here/$p.patch" "$old"
 done
-(cd "$repo/rustc" && ./x build -j "$JOBS" --stage 1 compiler library rustdoc --set 'rust.codegen-backends=["llvm","cranelift"]'); compiler=$repo/rustc/build/host/stage1
+(cd "$repo/rustc" && ./x build -j "$JOBS" --stage 1 compiler library rustdoc --set rust.remap-debuginfo=true --set 'rust.codegen-backends=["llvm","cranelift"]'); compiler=$repo/rustc/build/host/stage1
 (cd "$repo/cargo" && cargo build --release ${FEATURES:+--features "$FEATURES"})
 [ -z "${3:-}" ] || {
   mkdir -p "$3"; work=$(realpath "$3"); bin=$(dirname "$(command -v cargo)")

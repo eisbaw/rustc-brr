@@ -167,6 +167,119 @@ index ca03be2..4cc5c49 100644
  
  [package.metadata.rust-analyzer]
  rustc_private = true
+diff --git a/compiler/rustc_codegen_cranelift/src/abi/mod.rs b/compiler/rustc_codegen_cranelift/src/abi/mod.rs
+index 7f46b19..5e5ee34 100644
+--- a/compiler/rustc_codegen_cranelift/src/abi/mod.rs
++++ b/compiler/rustc_codegen_cranelift/src/abi/mod.rs
+@@ -857,7 +857,7 @@ pub(crate) fn codegen_call_with_unwind_action(
+         assert!(fx.bcx.func.dfg.signatures[sig_ref].returns.is_empty());
+     }
+ 
+-    if cfg!(not(feature = "unwinding")) {
++    if !crate::debuginfo::unwinds(fx.module.isa().triple()) {
+         unwind = UnwindAction::Unreachable;
+     }
+ 
+diff --git a/compiler/rustc_codegen_cranelift/src/base.rs b/compiler/rustc_codegen_cranelift/src/base.rs
+index e752189..5961028 100644
+--- a/compiler/rustc_codegen_cranelift/src/base.rs
++++ b/compiler/rustc_codegen_cranelift/src/base.rs
+@@ -1,5 +1,7 @@
+ //! Codegen of a single function
+ 
++use std::sync::Arc;
++
+ use cranelift_codegen::CodegenError;
+ use cranelift_codegen::ir::UserFuncName;
+ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+@@ -22,7 +24,8 @@ use crate::constant::ConstantCx;
+ use crate::debuginfo::{FunctionDebugContext, TypeDebugContext};
+ use crate::prelude::*;
+ use crate::pretty_clif::{CommentWriter, format_clif_ir_header};
+-use crate::{codegen_f16_f128, enable_verifier};
++use crate::unwind_module::UnwindModule;
++use crate::{codegen_f16_f128, enable_verifier, same_code};
+ 
+ pub(crate) struct CodegenedFunction {
+     symbol_name: String,
+@@ -149,13 +152,13 @@ pub(crate) fn codegen_fn<'tcx>(
+     CodegenedFunction { symbol_name, func_id, func, clif_comments, func_debug_cx, inline_asm }
+ }
+ 
+-pub(crate) fn compile_fn(
++pub(crate) fn compile_fn<T: Module>(
+     prof: &SelfProfilerRef,
+     dcx: DiagCtxtHandle<'_>,
+     output_filenames: &OutputFilenames,
+     should_write_ir: bool,
+     cached_context: &mut Context,
+-    module: &mut dyn Module,
++    module: &mut UnwindModule<T>,
+     debug_context: Option<&mut DebugContext>,
+     global_asm: &mut String,
+     codegened_func: CodegenedFunction,
+@@ -190,8 +193,20 @@ pub(crate) fn compile_fn(
+         })
+     };
+ 
++    // Take the code of an earlier function that only has other names, if there is one
++    let key = (!should_write_ir).then(|| same_code::key(module.isa(), &context.func)).flatten();
++    let same = key.and_then(|key| {
++        let code = same_code::find(key, module.isa(), context)?;
++        let _timer = prof.generic_activity("same function as before");
++        Some(code)
++    });
++
+     // Define function
+     prof.generic_activity("define function").run(|| {
++        if let Some(code) = &same {
++            module.define_compiled_function(codegened_func.func_id, &context.func, code).unwrap();
++            return;
++        }
+         context.want_disasm = should_write_ir;
+         match module.define_function(codegened_func.func_id, context) {
+             Ok(()) => {}
+@@ -249,13 +264,21 @@ pub(crate) fn compile_fn(
+         }
+     }
+ 
++    let code = same.unwrap_or_else(|| {
++        let code = Arc::new(context.take_compiled_code().unwrap());
++        if let Some(key) = key {
++            same_code::keep(key, &code);
++        }
++        code
++    });
++
+     // Define debuginfo for function
+     prof.generic_activity("generate debug info").run(|| {
+         if let Some(debug_context) = debug_context {
+             codegened_func.func_debug_cx.unwrap().finalize(
+                 debug_context,
+                 codegened_func.func_id,
+-                context,
++                &code,
+             );
+         }
+     });
+@@ -314,7 +337,7 @@ fn codegen_fn_body(fx: &mut FunctionCx<'_, '_, '_>, start_block: Block) {
+         }
+ 
+         if bb_data.is_cleanup {
+-            if cfg!(not(feature = "unwinding")) {
++            if !crate::debuginfo::unwinds(fx.module.isa().triple()) {
+                 continue;
+             }
+ 
+@@ -575,7 +598,7 @@ fn codegen_fn_body(fx: &mut FunctionCx<'_, '_, '_>, start_block: Block) {
+                 codegen_unwind_terminate(fx, source_info.span, *reason);
+             }
+             TerminatorKind::UnwindResume => {
+-                if cfg!(feature = "unwinding") {
++                if crate::debuginfo::unwinds(fx.module.isa().triple()) {
+                     let exception_ptr = fx.bcx.use_var(fx.exception_slot);
+                     fx.lib_call(
+                         "_Unwind_Resume",
 diff --git a/compiler/rustc_codegen_cranelift/src/cast.rs b/compiler/rustc_codegen_cranelift/src/cast.rs
 index abf4326..edbbca4 100644
 --- a/compiler/rustc_codegen_cranelift/src/cast.rs
@@ -213,7 +326,7 @@ index abf4326..edbbca4 100644
              // FIXME implement fcvt_to_*int_sat.i8/i16
              let val = if to_signed {
 diff --git a/compiler/rustc_codegen_cranelift/src/debuginfo/line_info.rs b/compiler/rustc_codegen_cranelift/src/debuginfo/line_info.rs
-index f35aba7..d2972e2 100644
+index f35aba7..add8946 100644
 --- a/compiler/rustc_codegen_cranelift/src/debuginfo/line_info.rs
 +++ b/compiler/rustc_codegen_cranelift/src/debuginfo/line_info.rs
 @@ -1,14 +1,14 @@
@@ -289,8 +402,36 @@ index f35aba7..d2972e2 100644
      }
  
      pub(crate) fn add_source_file(&mut self, tcx: TyCtxt<'_>, source_file: &SourceFile) -> FileId {
+@@ -150,7 +174,7 @@ impl FunctionDebugContext {
+         &mut self,
+         debug_context: &mut DebugContext,
+         func_id: FuncId,
+-        context: &Context,
++        code: &CompiledCode,
+     ) -> CodeOffset {
+         let create_row_for_span =
+             |debug_context: &mut DebugContext, source_loc: (FileId, u64, u64)| {
+@@ -166,8 +190,7 @@ impl FunctionDebugContext {
+ 
+         let mut func_end = 0;
+ 
+-        let mcr = context.compiled_code().unwrap();
+-        for &MachSrcLoc { start, end, loc } in mcr.buffer.get_srclocs_sorted() {
++        for &MachSrcLoc { start, end, loc } in code.buffer.get_srclocs_sorted() {
+             debug_context.dwarf.unit.line_program.row().address_offset = u64::from(start);
+             if !loc.is_default() {
+                 let source_loc = self.source_loc_set[loc.bits() as usize];
+@@ -180,7 +203,7 @@ impl FunctionDebugContext {
+ 
+         debug_context.dwarf.unit.line_program.end_sequence(u64::from(func_end));
+ 
+-        let func_end = mcr.buffer.total_size();
++        let func_end = code.buffer.total_size();
+ 
+         assert_ne!(func_end, 0);
+ 
 diff --git a/compiler/rustc_codegen_cranelift/src/debuginfo/mod.rs b/compiler/rustc_codegen_cranelift/src/debuginfo/mod.rs
-index 6ab5c50..ae00006 100644
+index 6ab5c50..c1b727f 100644
 --- a/compiler/rustc_codegen_cranelift/src/debuginfo/mod.rs
 +++ b/compiler/rustc_codegen_cranelift/src/debuginfo/mod.rs
 @@ -15,8 +15,8 @@ use gimli::write::{
@@ -303,14 +444,17 @@ index 6ab5c50..ae00006 100644
  use rustc_hir::def::DefKind;
  use rustc_hir::def_id::DefIdMap;
  use rustc_middle::ty::Unnormalized;
-@@ -26,6 +26,7 @@ use rustc_span::{RemapPathScopeComponents, SourceFileHash, StableSourceFileId};
+@@ -26,8 +26,9 @@ use rustc_span::{RemapPathScopeComponents, SourceFileHash, StableSourceFileId};
  use rustc_target::callconv::FnAbi;
  
  pub(crate) use self::emit::{DebugReloc, DebugRelocName};
 +use self::line_info::LastLine;
  pub(crate) use self::types::TypeDebugContext;
- pub(crate) use self::unwind::{EXCEPTION_HANDLER_CATCH, EXCEPTION_HANDLER_CLEANUP, UnwindContext};
+-pub(crate) use self::unwind::{EXCEPTION_HANDLER_CATCH, EXCEPTION_HANDLER_CLEANUP, UnwindContext};
++pub(crate) use self::unwind::{EXCEPTION_HANDLER_CATCH, EXCEPTION_HANDLER_CLEANUP, UnwindContext, unwinds};
  use crate::debuginfo::emit::{address_for_data, address_for_func};
+ use crate::prelude::*;
+ 
 @@ -41,6 +42,7 @@ pub(crate) struct DebugContext {
      dwarf: DwarfUnit,
      unit_range_list: RangeList,
@@ -354,11 +498,45 @@ index 6ab5c50..ae00006 100644
          }
      }
  
+@@ -363,9 +366,9 @@ impl FunctionDebugContext {
+         mut self,
+         debug_context: &mut DebugContext,
+         func_id: FuncId,
+-        context: &Context,
++        code: &CompiledCode,
+     ) {
+-        let end = self.create_debug_lines(debug_context, func_id, context);
++        let end = self.create_debug_lines(debug_context, func_id, code);
+ 
+         debug_context
+             .unit_range_list
 diff --git a/compiler/rustc_codegen_cranelift/src/debuginfo/unwind.rs b/compiler/rustc_codegen_cranelift/src/debuginfo/unwind.rs
-index ad0a15b..9103d98 100644
+index ad0a15b..ea5c738 100644
 --- a/compiler/rustc_codegen_cranelift/src/debuginfo/unwind.rs
 +++ b/compiler/rustc_codegen_cranelift/src/debuginfo/unwind.rs
-@@ -22,6 +22,7 @@ pub(crate) struct UnwindContext {
+@@ -3,7 +3,7 @@
+ use cranelift_codegen::FinalizedMachExceptionHandler;
+ use cranelift_codegen::ir::Endianness;
+ use cranelift_codegen::isa::unwind::UnwindInfo;
+-use cranelift_module::DataId;
++use cranelift_module::{DataId, FuncOrDataId};
+ use cranelift_object::ObjectProduct;
+ use gimli::write::{Address, CieId, EhFrame, FrameTable, Section};
+ use gimli::{Encoding, Format, RunTimeEndian};
+@@ -18,19 +18,30 @@ use crate::prelude::*;
+ pub(crate) const EXCEPTION_HANDLER_CLEANUP: u32 = 0;
+ pub(crate) const EXCEPTION_HANDLER_CATCH: u32 = 1;
+ 
++/// Whether a panic can unwind on this target. The tables here are for ELF on these two architectures. Everywhere else a panic ends the program, as with a
++/// backend that was built without the feature.
++pub(crate) fn unwinds(triple: &target_lexicon::Triple) -> bool {
++    use target_lexicon::{Architecture, BinaryFormat};
++    cfg!(feature = "unwinding")
++        && triple.binary_format == BinaryFormat::Elf
++        && matches!(triple.architecture, Architecture::X86_64 | Architecture::Aarch64(_))
++}
++
+ pub(crate) struct UnwindContext {
      endian: RunTimeEndian,
      frame_table: FrameTable,
      cie_id: Option<CieId>,
@@ -366,7 +544,10 @@ index ad0a15b..9103d98 100644
  }
  
  impl UnwindContext {
-@@ -31,6 +32,7 @@ impl UnwindContext {
+-    pub(crate) fn new(module: &mut dyn Module, pic_eh_frame: bool) -> Self {
++    pub(crate) fn new(tcx: TyCtxt<'_>, module: &mut dyn Module, pic_eh_frame: bool) -> Self {
+         let endian = match module.isa().endianness() {
+             Endianness::Little => RunTimeEndian::Little,
              Endianness::Big => RunTimeEndian::Big,
          };
          let mut frame_table = FrameTable::default();
@@ -374,7 +555,59 @@ index ad0a15b..9103d98 100644
  
          let cie_id = if let Some(mut cie) = module.isa().create_systemv_cie() {
              let ptr_encoding = if pic_eh_frame {
-@@ -88,11 +90,24 @@ impl UnwindContext {
+@@ -42,7 +53,7 @@ impl UnwindContext {
+             cie.fde_address_encoding = ptr_encoding;
+ 
+             // FIXME only add personality function and lsda when necessary: https://github.com/rust-lang/rust/blob/1f76d219c906f0112bb1872f33aa977164c53fa6/compiler/rustc_codegen_ssa/src/mir/mod.rs#L200-L204
+-            if cfg!(feature = "unwinding") {
++            if unwinds(module.isa().triple()) {
+                 let code_ptr_encoding = if pic_eh_frame {
+                     if module.isa().triple().architecture == target_lexicon::Architecture::X86_64 {
+                         gimli::DwEhPe(
+@@ -67,32 +78,49 @@ impl UnwindContext {
+ 
+                 cie.lsda_encoding = Some(ptr_encoding);
+ 
+-                // FIXME use eh_personality lang item instead
+-                let personality = module
+-                    .declare_function(
+-                        "rust_eh_personality",
+-                        Linkage::Import,
+-                        &Signature {
+-                            params: vec![
+-                                AbiParam::new(types::I32),
+-                                AbiParam::new(types::I32),
+-                                AbiParam::new(types::I64),
+-                                AbiParam::new(module.target_config().pointer_type()),
+-                                AbiParam::new(module.target_config().pointer_type()),
+-                            ],
+-                            returns: vec![AbiParam::new(types::I32)],
+-                            call_conv: module.target_config().default_call_conv,
+-                        },
+-                    )
+-                    .unwrap();
++                // A crate without `std` can define it with any signature, with or without the lang item. Its symbol always has this name.
++                let declared = module.declarations().get_name("rust_eh_personality");
++                let personality = if let Some(FuncOrDataId::Func(func_id)) = declared {
++                    func_id
++                } else if let Some(def_id) = tcx.lang_items().eh_personality() {
++                    crate::abi::import_function(tcx, module, Instance::mono(tcx, def_id))
++                } else {
++                    let signature = Signature {
++                        params: vec![
++                            AbiParam::new(types::I32),
++                            AbiParam::new(types::I32),
++                            AbiParam::new(types::I64),
++                            AbiParam::new(module.target_config().pointer_type()),
++                            AbiParam::new(module.target_config().pointer_type()),
++                        ],
++                        returns: vec![AbiParam::new(types::I32)],
++                        call_conv: module.target_config().default_call_conv,
++                    };
++                    module
++                        .declare_function("rust_eh_personality", Linkage::Import, &signature)
++                        .unwrap()
++                };
  
                  // Use indirection here to support PIC the case where rust_eh_personality is defined in
                  // another DSO.
@@ -400,7 +633,7 @@ index ad0a15b..9103d98 100644
                  // Note: Must not use define_zeroinit. The unwinder can't handle this being in the .bss
                  // section.
                  let pointer_bytes = usize::from(module.target_config().pointer_bytes());
-@@ -111,7 +126,7 @@ impl UnwindContext {
+@@ -111,14 +139,14 @@ impl UnwindContext {
              None
          };
  
@@ -409,7 +642,44 @@ index ad0a15b..9103d98 100644
      }
  
      pub(crate) fn add_function(
-@@ -249,8 +264,28 @@ impl UnwindContext {
+         &mut self,
+         module: &mut dyn Module,
+         func_id: FuncId,
+-        context: &Context,
++        code: &CompiledCode,
+     ) {
+         let triple = module.isa().triple();
+         if matches!(triple.operating_system, target_lexicon::OperatingSystem::MacOSX { .. })
+@@ -129,9 +157,7 @@ impl UnwindContext {
+             return;
+         }
+ 
+-        let Some(unwind_info) =
+-            context.compiled_code().unwrap().create_unwind_info(module.isa()).unwrap()
+-        else {
++        let Some(unwind_info) = code.create_unwind_info(module.isa()).unwrap() else {
+             return;
+         };
+ 
+@@ -140,7 +166,7 @@ impl UnwindContext {
+                 let mut fde = unwind_info.to_fde(address_for_func(func_id));
+ 
+                 // FIXME only add personality function and lsda when necessary: https://github.com/rust-lang/rust/blob/1f76d219c906f0112bb1872f33aa977164c53fa6/compiler/rustc_codegen_ssa/src/mir/mod.rs#L200-L204
+-                if cfg!(feature = "unwinding") {
++                if unwinds(module.isa().triple()) {
+                     // FIXME use unique symbol name derived from function name
+                     let lsda = module.declare_anonymous_data(false, false).unwrap();
+ 
+@@ -161,7 +187,7 @@ impl UnwindContext {
+                         .actions
+                         .add(Action { kind: ActionKind::Catch(catch_type), next_action: None });
+ 
+-                    for call_site in context.compiled_code().unwrap().buffer.call_sites() {
++                    for call_site in code.buffer.call_sites() {
+                         if call_site.exception_handlers.is_empty() {
+                             gcc_except_table_data.call_sites.0.push(CallSite {
+                                 start: u64::from(call_site.ret_addr - 1),
+@@ -249,8 +275,28 @@ impl UnwindContext {
              let mut section_map = FxHashMap::default();
              section_map.insert(id, section_id);
  
@@ -438,11 +708,112 @@ index ad0a15b..9103d98 100644
                  product.add_debug_reloc(&section_map, &section_id, reloc, use_section_symbol);
              }
          }
+diff --git a/compiler/rustc_codegen_cranelift/src/driver/aot.rs b/compiler/rustc_codegen_cranelift/src/driver/aot.rs
+index a62dff6..107617c 100644
+--- a/compiler/rustc_codegen_cranelift/src/driver/aot.rs
++++ b/compiler/rustc_codegen_cranelift/src/driver/aot.rs
+@@ -41,7 +41,11 @@ pub(crate) struct AotModule {
+     global_asm: String,
+ }
+ 
+-fn make_module(tcx: TyCtxt<'_>, cgu_name: &str) -> AotModule {
++fn make_module<'tcx>(
++    tcx: TyCtxt<'tcx>,
++    cgu_name: &str,
++    mono_items: &[(MonoItem<'tcx>, MonoItemData)],
++) -> AotModule {
+     let isa = crate::build_isa(tcx.sess, false);
+ 
+     let mut builder = ObjectBuilder::new(
+@@ -62,7 +66,10 @@ fn make_module(tcx: TyCtxt<'_>, cgu_name: &str) -> AotModule {
+         tcx.sess.opts.unstable_opts.function_sections.unwrap_or(default_function_sections),
+     );
+ 
+-    let module = UnwindModule::new(ObjectModule::new(builder), true);
++    let mut module = ObjectModule::new(builder);
++    // Before the unwind tables, which refer to `rust_eh_personality`: this crate can define it, with any signature.
++    super::predefine_mono_items(tcx, &mut module, mono_items);
++    let module = UnwindModule::new(tcx, module, true);
+ 
+     let producer = crate::debuginfo::producer(tcx.sess);
+     let global_asm_config = GlobalAsmConfig::new(tcx.sess);
+@@ -149,9 +156,8 @@ fn codegen_cgu(tcx: TyCtxt<'_>, cgu_name: Symbol) -> AotModule {
+     let cgu = tcx.codegen_unit(cgu_name);
+     let mono_items = cgu.items_in_deterministic_order(tcx);
+ 
+-    let mut module = make_module(tcx, cgu_name.as_str());
++    let mut module = make_module(tcx, cgu_name.as_str(), &mono_items);
+     let mut type_dbg = TypeDebugContext::default();
+-    super::predefine_mono_items(tcx, &mut module.module, &mono_items);
+     for (mono_item, item_data) in mono_items {
+         match mono_item {
+             MonoItem::Fn(instance) => {
+@@ -274,7 +280,7 @@ impl ExtraBackendMethods for AotDriver {
+         module_name: &str,
+         methods: &[AllocatorMethod],
+     ) -> Self::Module {
+-        let mut allocator_module = make_module(tcx, module_name);
++        let mut allocator_module = make_module(tcx, module_name, &[]);
+         crate::allocator::codegen(tcx, &mut allocator_module.module, methods);
+         allocator_module
+     }
+diff --git a/compiler/rustc_codegen_cranelift/src/driver/jit.rs b/compiler/rustc_codegen_cranelift/src/driver/jit.rs
+index 8bf1cd9..13da83e 100644
+--- a/compiler/rustc_codegen_cranelift/src/driver/jit.rs
++++ b/compiler/rustc_codegen_cranelift/src/driver/jit.rs
+@@ -25,7 +25,7 @@ fn create_jit_module(
+     let mut jit_builder = JITBuilder::with_isa(isa, cranelift_module::default_libcall_names());
+     crate::compiler_builtins::register_functions_for_jit(&mut jit_builder);
+     jit_builder.symbol_lookup_fn(dep_symbol_lookup_fn(tcx.sess, crate_info.clone()));
+-    let mut jit_module = UnwindModule::new(JITModule::new(jit_builder), false);
++    let mut jit_module = UnwindModule::new(tcx, JITModule::new(jit_builder), false);
+ 
+     let cx = DebugContext::new(tcx, jit_module.isa(), false, "dummy_cgu_name");
+ 
+@@ -127,7 +127,7 @@ fn codegen_and_compile_fn<'tcx>(
+     should_write_ir: bool,
+     mut debug_context: Option<&mut DebugContext>,
+     cached_context: &mut Context,
+-    module: &mut dyn Module,
++    module: &mut UnwindModule<JITModule>,
+     instance: Instance<'tcx>,
+ ) {
+     if tcx.codegen_instance_attrs(instance.def).flags.contains(CodegenFnAttrFlags::NAKED) {
+diff --git a/compiler/rustc_codegen_cranelift/src/intrinsics/mod.rs b/compiler/rustc_codegen_cranelift/src/intrinsics/mod.rs
+index cf1c1f0..3f70eb7 100644
+--- a/compiler/rustc_codegen_cranelift/src/intrinsics/mod.rs
++++ b/compiler/rustc_codegen_cranelift/src/intrinsics/mod.rs
+@@ -1408,7 +1408,7 @@ fn codegen_regular_intrinsic_call<'tcx>(
+                 returns: vec![],
+             });
+ 
+-            if cfg!(not(feature = "unwinding"))
++            if !crate::debuginfo::unwinds(fx.module.isa().triple())
+                 || fx.tcx.sess.panic_strategy() == PanicStrategy::Abort
+             {
+                 fx.bcx.ins().call_indirect(f_sig, f, &[data]);
 diff --git a/compiler/rustc_codegen_cranelift/src/lib.rs b/compiler/rustc_codegen_cranelift/src/lib.rs
-index a30dd1c..28f9d5c 100644
+index a30dd1c..f218054 100644
 --- a/compiler/rustc_codegen_cranelift/src/lib.rs
 +++ b/compiler/rustc_codegen_cranelift/src/lib.rs
-@@ -221,7 +221,7 @@ impl CodegenBackend for CraneliftCodegenBackend {
+@@ -74,6 +74,7 @@ mod num;
+ mod optimize;
+ mod pointer;
+ mod pretty_clif;
++mod same_code;
+ mod toolchain;
+ mod unsize;
+ mod unwind_module;
+@@ -81,7 +82,7 @@ mod value_and_place;
+ mod vtable;
+ 
+ mod prelude {
+-    pub(crate) use cranelift_codegen::Context;
++    pub(crate) use cranelift_codegen::{CompiledCode, Context};
+     pub(crate) use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
+     pub(crate) use cranelift_codegen::ir::function::Function;
+     pub(crate) use cranelift_codegen::ir::{
+@@ -221,7 +222,7 @@ impl CodegenBackend for CraneliftCodegenBackend {
          .to_owned()
      }
  
@@ -451,6 +822,169 @@ index a30dd1c..28f9d5c 100644
          info!("codegen crate {}", tcx.crate_name(LOCAL_CRATE));
          let config = self.config.as_ref().unwrap();
          if config.jit_mode {
+diff --git a/compiler/rustc_codegen_cranelift/src/num.rs b/compiler/rustc_codegen_cranelift/src/num.rs
+index f1c44df..9ede340 100644
+--- a/compiler/rustc_codegen_cranelift/src/num.rs
++++ b/compiler/rustc_codegen_cranelift/src/num.rs
+@@ -323,6 +323,15 @@ pub(crate) fn codegen_saturating_int_binop<'tcx>(
+     let (val, has_overflow) = checked_res.load_scalar_pair(fx);
+ 
+     let val = match (bin_op, signed) {
++        // No `select` here: with a constant on the left, Cranelift 0.135 makes `umin` or `umax` of it, which its backends do not have for 128 bits.
++        (BinOp::Add, false) if clif_ty == types::I128 => {
++            let mask = fx.bcx.ins().bmask(clif_ty, has_overflow);
++            fx.bcx.ins().bor(val, mask)
++        }
++        (BinOp::Sub, false) if clif_ty == types::I128 => {
++            let mask = fx.bcx.ins().bmask(clif_ty, has_overflow);
++            fx.bcx.ins().band_not(val, mask)
++        }
+         (BinOp::Add, false) => fx.bcx.ins().select(has_overflow, max, val),
+         (BinOp::Sub, false) => fx.bcx.ins().select(has_overflow, min, val),
+         (BinOp::Add, true) => {
+diff --git a/compiler/rustc_codegen_cranelift/src/same_code.rs b/compiler/rustc_codegen_cranelift/src/same_code.rs
+new file mode 100644
+index 0000000..1cc582c
+--- /dev/null
++++ b/compiler/rustc_codegen_cranelift/src/same_code.rs
+@@ -0,0 +1,65 @@
++//! Functions that are the same but for names are compiled only once.
++//!
++//! Generic code for different types is often the same: the types have the same layout, and only the
++//! functions that it calls have other names. Cranelift keeps the names apart from the rest of its
++//! input, the [`FunctionStencil`], and machine code only refers to them by their numbers. So the
++//! code for one function fits all others with the same stencil.
++//!
++//! For tests, `CG_CLIF_SAME_CODE=off` compiles each function, and `CG_CLIF_SAME_CODE=check` also
++//! compiles those that are the same and stops if the code is not.
++//!
++//! [`FunctionStencil`]: cranelift_codegen::ir::function::FunctionStencil
++
++use std::hash::Hash;
++use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
++
++use cranelift_codegen::isa::TargetIsa;
++use rustc_data_structures::fingerprint::Fingerprint;
++use rustc_data_structures::fx::FxBuildHasher;
++use rustc_data_structures::stable_hash::StableHasher;
++
++use crate::prelude::*;
++
++type Compiled = FxHashMap<Fingerprint, Arc<CompiledCode>>;
++
++/// The code of all functions that this process has compiled. All threads look here for each
++/// function, so there are more tables than threads.
++static COMPILED: [Mutex<Compiled>; 64] =
++    [const { Mutex::new(FxHashMap::with_hasher(FxBuildHasher)) }; 64];
++
++static MODE: LazyLock<Option<String>> = LazyLock::new(|| std::env::var("CG_CLIF_SAME_CODE").ok());
++
++/// A hash of all that the machine code depends on. `None` if each function has to be compiled.
++pub(crate) fn key(isa: &dyn TargetIsa, func: &Function) -> Option<Fingerprint> {
++    if MODE.as_deref() == Some("off") {
++        return None;
++    }
++    let mut hasher = StableHasher::new();
++    func.stencil.hash(&mut hasher);
++    // Cranelift adds it to all source locations in the end.
++    func.params.base_srcloc().hash(&mut hasher);
++    isa.flags().hash(&mut hasher);
++    isa.isa_flags_hash_key().hash(&mut hasher);
++    Some(hasher.finish())
++}
++
++fn table(key: Fingerprint) -> MutexGuard<'static, Compiled> {
++    COMPILED[key.to_smaller_hash().as_u64() as usize % COMPILED.len()].lock().unwrap()
++}
++
++pub(crate) fn find(
++    key: Fingerprint,
++    isa: &dyn TargetIsa,
++    context: &mut Context,
++) -> Option<Arc<CompiledCode>> {
++    let code = table(key).get(&key).cloned()?;
++    if MODE.as_deref() == Some("check") {
++        let now = context.compile(isa, &mut Default::default()).ok();
++        assert!(now == Some(&*code), "two functions with the same hash have different code");
++    }
++    Some(code)
++}
++
++pub(crate) fn keep(key: Fingerprint, code: &Arc<CompiledCode>) {
++    table(key).insert(key, code.clone());
++}
+diff --git a/compiler/rustc_codegen_cranelift/src/unwind_module.rs b/compiler/rustc_codegen_cranelift/src/unwind_module.rs
+index b4eb939..75929e2 100644
+--- a/compiler/rustc_codegen_cranelift/src/unwind_module.rs
++++ b/compiler/rustc_codegen_cranelift/src/unwind_module.rs
+@@ -1,6 +1,6 @@
+-use cranelift_codegen::Context;
++use cranelift_codegen::{CompiledCode, Context};
+ use cranelift_codegen::control::ControlPlane;
+-use cranelift_codegen::ir::Signature;
++use cranelift_codegen::ir::{Function, Signature};
+ use cranelift_codegen::isa::{TargetFrontendConfig, TargetIsa};
+ use cranelift_module::{
+     DataDescription, DataId, FuncId, FuncOrDataId, Linkage, Module, ModuleDeclarations,
+@@ -9,6 +9,7 @@ use cranelift_module::{
+ use cranelift_object::{ObjectModule, ObjectProduct};
+ 
+ use crate::UnwindContext;
++use crate::prelude::TyCtxt;
+ 
+ /// A wrapper around a [Module] which adds any defined function to the [UnwindContext].
+ pub(crate) struct UnwindModule<T> {
+@@ -17,10 +18,26 @@ pub(crate) struct UnwindModule<T> {
+ }
+ 
+ impl<T: Module> UnwindModule<T> {
+-    pub(crate) fn new(mut module: T, pic_eh_frame: bool) -> Self {
+-        let unwind_context = UnwindContext::new(&mut module, pic_eh_frame);
++    pub(crate) fn new(tcx: TyCtxt<'_>, mut module: T, pic_eh_frame: bool) -> Self {
++        let unwind_context = UnwindContext::new(tcx, &mut module, pic_eh_frame);
+         UnwindModule { module, unwind_context }
+     }
++
++    /// Defines a function with code that Cranelift has written for `func`, or for another one with the same stencil.
++    pub(crate) fn define_compiled_function(
++        &mut self,
++        func_id: FuncId,
++        func: &Function,
++        code: &CompiledCode,
++    ) -> ModuleResult<()> {
++        let relocs = code.buffer.relocs().iter();
++        let relocs: Vec<_> =
++            relocs.map(|reloc| ModuleReloc::from_mach_reloc(reloc, func, func_id)).collect();
++        let alignment = u64::from(code.buffer.alignment);
++        self.module.define_function_bytes(func_id, alignment, code.buffer.data(), &relocs)?;
++        self.unwind_context.add_function(&mut self.module, func_id, code);
++        Ok(())
++    }
+ }
+ 
+ impl UnwindModule<ObjectModule> {
+@@ -91,7 +108,7 @@ impl<T: Module> Module for UnwindModule<T> {
+         ctrl_plane: &mut ControlPlane,
+     ) -> ModuleResult<()> {
+         self.module.define_function_with_control_plane(func, ctx, ctrl_plane)?;
+-        self.unwind_context.add_function(&mut self.module, func, ctx);
++        self.unwind_context.add_function(&mut self.module, func, ctx.compiled_code().unwrap());
+         Ok(())
+     }
+ 
+diff --git a/compiler/rustc_codegen_cranelift/src/value_and_place.rs b/compiler/rustc_codegen_cranelift/src/value_and_place.rs
+index 440ae9c..f0448a7 100644
+--- a/compiler/rustc_codegen_cranelift/src/value_and_place.rs
++++ b/compiler/rustc_codegen_cranelift/src/value_and_place.rs
+@@ -847,7 +847,7 @@ pub(crate) fn assert_assignable<'tcx>(
+     to_ty: Ty<'tcx>,
+     limit: usize,
+ ) {
+-    if limit == 0 {
++    if limit == 0 || !cfg!(debug_assertions) {
+         // assert_assignable exists solely to catch bugs in cg_clif. it isn't necessary for
+         // soundness. don't attempt to check deep types to avoid exponential behavior in certain
+         // cases.
 diff --git a/compiler/rustc_codegen_gcc/src/lib.rs b/compiler/rustc_codegen_gcc/src/lib.rs
 index b82d05d..c995d15 100644
 --- a/compiler/rustc_codegen_gcc/src/lib.rs
@@ -826,7 +1360,7 @@ index b11dee2..7587308 100644
      providers.queries.upstream_drop_glue_for = upstream_drop_glue_for_provider;
      providers.queries.upstream_async_drop_glue_for = upstream_async_drop_glue_for_provider;
 diff --git a/compiler/rustc_codegen_ssa/src/back/write.rs b/compiler/rustc_codegen_ssa/src/back/write.rs
-index 04be795..89de12f 100644
+index 04be795..4c60bcf 100644
 --- a/compiler/rustc_codegen_ssa/src/back/write.rs
 +++ b/compiler/rustc_codegen_ssa/src/back/write.rs
 @@ -426,16 +426,16 @@ pub(crate) fn start_async_codegen<B: WriteBackendMethods>(
@@ -891,7 +1425,54 @@ index 04be795..89de12f 100644
      }
  }
  
-@@ -1152,8 +1178,9 @@ pub(crate) enum Message<B: WriteBackendMethods> {
+@@ -1060,6 +1086,9 @@ fn do_thin_lto<B: WriteBackendMethods>(
+ 
+     let mut compiled_modules = vec![];
+ 
++    // Joined and not detached, see `start_executing_work`.
++    let mut threads: Vec<thread::JoinHandle<()>> = Vec::new();
++
+     // Run the message loop while there's still anything that needs message
+     // processing. Note that as soon as codegen is aborted we simply want to
+     // wait for all existing work to finish, so many of the conditions here
+@@ -1077,7 +1106,7 @@ fn do_thin_lto<B: WriteBackendMethods>(
+             while used_token_count < tokens.len() + 1
+                 && let Some((item, _)) = work_items.pop()
+             {
+-                spawn_thin_lto_work(
++                threads.push(spawn_thin_lto_work(
+                     &cgcx,
+                     prof,
+                     shared_emitter.clone(),
+@@ -1085,7 +1114,7 @@ fn do_thin_lto<B: WriteBackendMethods>(
+                     coordinator_send.clone(),
+                     item,
+                     stack_size,
+-                );
++                ));
+                 used_token_count += 1;
+             }
+         } else {
+@@ -1121,6 +1150,7 @@ fn do_thin_lto<B: WriteBackendMethods>(
+                 // We may also not actually drop a token here if the worker was
+                 // running with an "ephemeral token".
+                 used_token_count -= 1;
++                join_ended(&mut threads);
+ 
+                 match result {
+                     Ok(compiled_module) => compiled_modules.push(compiled_module),
+@@ -1138,6 +1168,10 @@ fn do_thin_lto<B: WriteBackendMethods>(
+         }
+     }
+ 
++    for thread in threads {
++        drop(thread.join());
++    }
++
+     if let Some(codegen_aborted) = codegen_aborted {
+         codegen_aborted.raise();
+     }
+@@ -1152,8 +1186,9 @@ pub(crate) enum Message<B: WriteBackendMethods> {
      Token(io::Result<Acquired>),
  
      /// The backend has finished processing a work item for a codegen unit.
@@ -903,7 +1484,7 @@ index 04be795..89de12f 100644
  
      /// The frontend has finished generating something (backend IR or a
      /// post-LTO artifact) for a codegen unit, and it should be passed to the
-@@ -1210,7 +1237,7 @@ fn start_executing_work<B: WriteBackendMethods>(
+@@ -1210,7 +1245,7 @@ fn start_executing_work<B: WriteBackendMethods>(
      allocator_config: Arc<ModuleConfig>,
      mut allocator_module: Option<ModuleCodegen<B::Module>>,
      coordinator_send: Sender<Message<B>>,
@@ -912,7 +1493,7 @@ index 04be795..89de12f 100644
      let sess = tcx.sess;
      let prof = sess.prof.clone();
  
-@@ -1290,6 +1317,8 @@ fn start_executing_work<B: WriteBackendMethods>(
+@@ -1290,6 +1325,8 @@ fn start_executing_work<B: WriteBackendMethods>(
          pointer_size: tcx.data_layout.pointer_size(),
      };
  
@@ -921,7 +1502,72 @@ index 04be795..89de12f 100644
      // This is the "main loop" of parallel work happening for parallel codegen.
      // It's here that we manage parallelism, schedule work, and work with
      // messages coming from clients.
-@@ -1665,13 +1694,17 @@ fn start_executing_work<B: WriteBackendMethods>(
+@@ -1468,6 +1505,10 @@ fn start_executing_work<B: WriteBackendMethods>(
+                 + if main_thread_state == MainThreadState::Lending { 1 } else { 0 }
+         };
+ 
++        // The threads that `spawn_work` has started. They are joined when they have ended, and not detached: glibc can free the memory of a thread that
++        // ends while `pthread_detach` is still reading it, which crashes the compiler (https://sourceware.org/bugzilla/show_bug.cgi?id=19951).
++        let mut threads: Vec<thread::JoinHandle<()>> = Vec::new();
++
+         let mut llvm_start_time: Option<VerboseTimingGuard<'_>> = None;
+ 
+         if let Some(allocator_module) = &mut allocator_module {
+@@ -1509,7 +1550,7 @@ fn start_executing_work<B: WriteBackendMethods>(
+                         let (item, _) =
+                             work_items.pop().expect("queue empty - queue_full_enough() broken?");
+                         main_thread_state = MainThreadState::Lending;
+-                        spawn_work(
++                        threads.push(spawn_work(
+                             &cgcx,
+                             &prof,
+                             shared_emitter.clone(),
+@@ -1517,7 +1558,7 @@ fn start_executing_work<B: WriteBackendMethods>(
+                             &mut llvm_start_time,
+                             item,
+                             stack_size,
+-                        );
++                        ));
+                     }
+                 }
+             } else if codegen_state == Completed {
+@@ -1535,7 +1576,7 @@ fn start_executing_work<B: WriteBackendMethods>(
+                     MainThreadState::Idle => {
+                         if let Some((item, _)) = work_items.pop() {
+                             main_thread_state = MainThreadState::Lending;
+-                            spawn_work(
++                            threads.push(spawn_work(
+                                 &cgcx,
+                                 &prof,
+                                 shared_emitter.clone(),
+@@ -1543,7 +1584,7 @@ fn start_executing_work<B: WriteBackendMethods>(
+                                 &mut llvm_start_time,
+                                 item,
+                                 stack_size,
+-                            );
++                            ));
+                         } else {
+                             // There is no unstarted work, so let the main thread
+                             // take over for a running worker. Otherwise the
+@@ -1579,7 +1620,7 @@ fn start_executing_work<B: WriteBackendMethods>(
+                 while running_with_own_token < tokens.len()
+                     && let Some((item, _)) = work_items.pop()
+                 {
+-                    spawn_work(
++                    threads.push(spawn_work(
+                         &cgcx,
+                         &prof,
+                         shared_emitter.clone(),
+@@ -1587,7 +1628,7 @@ fn start_executing_work<B: WriteBackendMethods>(
+                         &mut llvm_start_time,
+                         item,
+                         stack_size,
+-                    );
++                    ));
+                     running_with_own_token += 1;
+                 }
+             }
+@@ -1665,17 +1706,22 @@ fn start_executing_work<B: WriteBackendMethods>(
                      codegen_state = Aborted;
                  }
  
@@ -941,7 +1587,23 @@ index 04be795..89de12f 100644
                          main_thread_state = MainThreadState::Idle;
                      } else {
                          running_with_own_token -= 1;
-@@ -1777,10 +1810,11 @@ fn start_executing_work<B: WriteBackendMethods>(
+                     }
++                    join_ended(&mut threads);
+ 
+                     match result {
+                         Ok(WorkItemResult::Finished(compiled_module)) => {
+@@ -1716,6 +1762,10 @@ fn start_executing_work<B: WriteBackendMethods>(
+         // Drop to print timings
+         drop(llvm_start_time);
+ 
++        for thread in threads {
++            drop(thread.join());
++        }
++
+         if codegen_state == Aborted {
+             return Err(());
+         }
+@@ -1777,10 +1827,11 @@ fn start_executing_work<B: WriteBackendMethods>(
              }),
          }))
      };
@@ -954,7 +1616,7 @@ index 04be795..89de12f 100644
  
      // A heuristic that determines if we have enough LLVM WorkItems in the
      // queue so that the main thread can do LLVM work instead of codegen
-@@ -1844,6 +1878,34 @@ fn start_executing_work<B: WriteBackendMethods>(
+@@ -1844,6 +1895,40 @@ fn start_executing_work<B: WriteBackendMethods>(
  #[must_use]
  pub(crate) struct WorkerFatalError;
  
@@ -986,10 +1648,25 @@ index 04be795..89de12f 100644
 +    }
 +}
 +
++fn join_ended(threads: &mut Vec<thread::JoinHandle<()>>) {
++    for thread in threads.extract_if(.., |thread| thread.is_finished()) {
++        drop(thread.join());
++    }
++}
++
  fn spawn_work<'a, B: WriteBackendMethods>(
      cgcx: &CodegenContext,
      prof: &'a SelfProfilerRef,
-@@ -1864,25 +1926,8 @@ fn spawn_work<'a, B: WriteBackendMethods>(
+@@ -1852,7 +1937,7 @@ fn spawn_work<'a, B: WriteBackendMethods>(
+     llvm_start_time: &mut Option<VerboseTimingGuard<'a>>,
+     work: WorkItem<B>,
+     stack_size: usize,
+-) {
++) -> thread::JoinHandle<()> {
+     if llvm_start_time.is_none() {
+         *llvm_start_time = Some(prof.verbose_generic_activity("LLVM_passes"));
+     }
+@@ -1864,32 +1949,15 @@ fn spawn_work<'a, B: WriteBackendMethods>(
      let f = move || {
          let _profiler = if cgcx.time_trace { B::thread_profiler() } else { Box::new(()) };
  
@@ -1017,7 +1694,33 @@ index 04be795..89de12f 100644
          drop(coordinator_send.send(msg));
      };
      std::thread::Builder::new()
-@@ -2205,6 +2250,14 @@ pub(crate) fn submit_codegened_module_to_llvm<B: WriteBackendMethods>(
+         .name(name)
+         .stack_size(stack_size)
+         .spawn(f)
+-        .expect("failed to spawn work thread");
++        .expect("failed to spawn work thread")
+ }
+ 
+ fn spawn_thin_lto_work<B: WriteBackendMethods>(
+@@ -1900,7 +1968,7 @@ fn spawn_thin_lto_work<B: WriteBackendMethods>(
+     coordinator_send: Sender<ThinLtoMessage>,
+     work: ThinLtoWorkItem<B>,
+     stack_size: usize,
+-) {
++) -> thread::JoinHandle<()> {
+     let cgcx = cgcx.clone();
+     let prof = prof.clone();
+ 
+@@ -1936,7 +2004,7 @@ fn spawn_thin_lto_work<B: WriteBackendMethods>(
+         .name(name)
+         .stack_size(stack_size)
+         .spawn(f)
+-        .expect("failed to spawn work thread");
++        .expect("failed to spawn work thread")
+ }
+ 
+ enum SharedEmitterMessage {
+@@ -2205,6 +2273,14 @@ pub(crate) fn submit_codegened_module_to_llvm<B: WriteBackendMethods>(
      drop(coordinator.sender.send(Message::CodegenDone::<B> { llvm_work_item, cost }));
  }
  
@@ -2819,10 +3522,10 @@ index f8ddde4..3b61e20 100644
      parallel_guard(|guard| {
 diff --git a/compiler/rustc_driver_impl/src/huge_pages.rs b/compiler/rustc_driver_impl/src/huge_pages.rs
 new file mode 100644
-index 0000000..18d1a0a
+index 0000000..b451435
 --- /dev/null
 +++ b/compiler/rustc_driver_impl/src/huge_pages.rs
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,44 @@
 +//! Huge pages, but only while the kernel has free ones.
 +//!
 +//! jemalloc asks for them if `MALLOC_CONF` has `thp:always`, and then most crates compile faster.
@@ -2863,11 +3566,12 @@ index 0000000..18d1a0a
 +        // SAFETY: This only sets a flag of the process.
 +        unsafe { libc::prctl(libc::PR_SET_THP_DISABLE, on, unused, unused, unused) };
 +    };
-+    // Without the thread, everything works as well.
-+    let _ = thread::Builder::new().name("huge pages".into()).stack_size(64 << 10).spawn(watch);
++    // Without the thread, everything works as well. It can end at once, and must not be detached then: glibc can free its memory while `pthread_detach` is
++    // still reading it (https://sourceware.org/bugzilla/show_bug.cgi?id=19951). So this one stays until the process ends.
++    std::mem::forget(thread::Builder::new().name("huge pages".into()).stack_size(64 << 10).spawn(watch));
 +}
 diff --git a/compiler/rustc_driver_impl/src/lib.rs b/compiler/rustc_driver_impl/src/lib.rs
-index 63f7bd3..188c9ec 100644
+index 63f7bd3..0cf97b6 100644
 --- a/compiler/rustc_driver_impl/src/lib.rs
 +++ b/compiler/rustc_driver_impl/src/lib.rs
 @@ -33,6 +33,7 @@ use rustc_codegen_ssa::{CodegenError, CompiledModules};
@@ -2887,7 +3591,7 @@ index 63f7bd3..188c9ec 100644
  
  // Keep the OS parts of this `cfg` in sync with the `cfg` on the `libc`
  // dependency in `compiler/rustc_driver/Cargo.toml`, to keep
-@@ -313,30 +316,37 @@ pub fn run_compiler(at_args: &[String], callbacks: &mut (dyn Callbacks + Send))
+@@ -313,30 +316,41 @@ pub fn run_compiler(at_args: &[String], callbacks: &mut (dyn Callbacks + Send))
                  return None;
              }
  
@@ -2934,13 +3638,16 @@ index 63f7bd3..188c9ec 100644
              }
  
 -            tcx.report_unused_features();
--
++            // Not for those that end before, as `-Zunpretty` does: they have no metadata, and what they
++            // used is not what the crate uses.
++            rustc_metadata::fs::write_used_items(tcx);
+ 
 -            Some((linker, early_metadata.into_files()))
 +            Some((linker, early_metadata.into_inner().into_files()))
          });
  
          // Linking is done outside the `compiler.enter()` so that the
-@@ -1676,6 +1686,8 @@ pub fn main() -> ExitCode {
+@@ -1676,6 +1690,8 @@ pub fn main() -> ExitCode {
  
      init_rustc_env_logger(&early_dcx);
      signal_handler::install();
@@ -2949,7 +3656,7 @@ index 63f7bd3..188c9ec 100644
      let mut callbacks = TimePassesCallbacks::default();
      install_ice_hook(DEFAULT_BUG_REPORT_URL, |_| ());
      install_ctrlc_handler();
-@@ -1688,5 +1700,6 @@ pub fn main() -> ExitCode {
+@@ -1688,5 +1704,6 @@ pub fn main() -> ExitCode {
          print_time_passes_entry("total", start_time.elapsed(), start_rss, end_rss, format);
      }
  
@@ -3914,7 +4621,7 @@ index 5e01b85..50225c0 100644
          Err(e) => {
              let invoc_expn_data = invoc_id.expn_data();
 diff --git a/compiler/rustc_expand/src/proc_macro_server.rs b/compiler/rustc_expand/src/proc_macro_server.rs
-index e009588..427f68b 100644
+index e009588..082e89f 100644
 --- a/compiler/rustc_expand/src/proc_macro_server.rs
 +++ b/compiler/rustc_expand/src/proc_macro_server.rs
 @@ -6,7 +6,7 @@ use rustc_ast::tokenstream::{self, DelimSpacing, Spacing, TokenStream};
@@ -4149,17 +4856,31 @@ index e009588..427f68b 100644
  
          // NOTE: For now, limit `expand_expr` to exclusively expand to literals.
          // This may be relaxed in the future.
-@@ -716,7 +789,8 @@ impl server::Server for Rustc<'_, '_> {
+@@ -716,10 +789,21 @@ impl server::Server for Rustc<'_, '_> {
      }
  
      fn span_debug(&mut self, span: Self::Span) -> String {
 -        if self.ecx.ecfg.span_debug {
-+        self.beyond_tokens(|ecx| ecx.proc_macro_order_counts = true);
++        let (lo, hi) = (span.lo(), span.hi());
++        // With `-Zmacros-ahead`, other files can come at any time, but the text is always the same.
++        let stable = if self.sess().opts.unstable_opts.macros_ahead && span.ctxt().is_root() {
++            self.psess().source_map().position_in_crate(lo).map(|start| (start, start + (hi - lo).0))
++        } else {
++            None
++        };
++        if stable.is_none() {
++            self.beyond_tokens(|ecx| ecx.proc_macro_order_counts = true);
++        }
 +        if self.invocation.span_debug {
              format!("{span:?}")
          } else {
-             format!("{:?} bytes({}..{})", span.ctxt(), span.lo().0, span.hi().0)
-@@ -862,16 +936,21 @@ impl server::Server for Rustc<'_, '_> {
+-            format!("{:?} bytes({}..{})", span.ctxt(), span.lo().0, span.hi().0)
++            let (lo, hi) = stable.unwrap_or((lo.0, hi.0));
++            format!("{:?} bytes({lo}..{hi})", span.ctxt())
+         }
+     }
+ 
+@@ -862,16 +946,21 @@ impl server::Server for Rustc<'_, '_> {
      /// since we've loaded `my_proc_macro` from disk in order to execute it).
      /// In this way, we have obtained a span pointing into `my_proc_macro`
      fn span_save_span(&mut self, span: Self::Span) -> usize {
@@ -4212,10 +4933,10 @@ index abf932e..5f128ee 100644
  # tidy-alphabetical-end
 diff --git a/compiler/rustc_expand_queries/src/ahead.rs b/compiler/rustc_expand_queries/src/ahead.rs
 new file mode 100644
-index 0000000..b6b5dea
+index 0000000..30d904e
 --- /dev/null
 +++ b/compiler/rustc_expand_queries/src/ahead.rs
-@@ -0,0 +1,638 @@
+@@ -0,0 +1,639 @@
 +//! `-Zmacros-ahead`: the expansion goes on with what the procedural macros returned for the same input
 +//! in the last build, while they run again on another thread. If one of them returns anything else
 +//! now, the compiler starts again.
@@ -4236,8 +4957,9 @@ index 0000000..b6b5dea
 +//! own, except that a thread that has waited for the other one takes over its directory. Nothing runs
 +//! ahead any more in a crate where a macro that did so has left another current directory, where
 +//! `env!` reads a variable that a macro has set, or where a macro looks at numbers that depend on the
-+//! order, as `Debug` prints for a span. (Only in this last case, the compiler can start again after a
-+//! message, which is then printed twice.)
++//! order, as `Debug` prints for a span that comes from a macro. (Only in this last case, the compiler
++//! can start again after a message, which is then printed twice.) For a span in a source file, `Debug`
++//! counts no text that macros or other crates have added to the source map.
 +//!
 +//! Whoever holds a lock while a message is emitted must not take one that a macro needs, because the
 +//! message waits for the macros.
@@ -5290,7 +6012,7 @@ index 3bbe790..34dd4da 100644
  #![feature(iter_intersperse)]
  #![feature(try_blocks)]
 diff --git a/compiler/rustc_interface/src/passes.rs b/compiler/rustc_interface/src/passes.rs
-index 5283997..c35257b 100644
+index 5283997..4a89529 100644
 --- a/compiler/rustc_interface/src/passes.rs
 +++ b/compiler/rustc_interface/src/passes.rs
 @@ -1,6 +1,9 @@
@@ -5382,15 +6104,7 @@ index 5283997..c35257b 100644
              let res = match res {
                  Ok(res) => res,
                  Err(err) => {
-@@ -1053,6 +1067,7 @@ pub fn create_and_enter_global_ctxt<T, F: for<'tcx> FnOnce(TyCtxt<'tcx>) -> T>(
-                 }
-             };
- 
-+            rustc_metadata::fs::write_used_items(tcx);
-             tcx.finish();
-             res
-         },
-@@ -1061,6 +1076,39 @@ pub fn create_and_enter_global_ctxt<T, F: for<'tcx> FnOnce(TyCtxt<'tcx>) -> T>(
+@@ -1061,6 +1075,39 @@ pub fn create_and_enter_global_ctxt<T, F: for<'tcx> FnOnce(TyCtxt<'tcx>) -> T>(
      (res, incr_comp_session)
  }
  
@@ -5430,7 +6144,7 @@ index 5283997..c35257b 100644
  struct DiagCallback<'tcx> {
      callback: Box<
          dyn for<'b> FnOnce(DiagCtxtHandle<'b>, Level, &dyn Any) -> Diag<'b> + DynSend + DynSync,
-@@ -1151,10 +1199,49 @@ fn analysis_interfaces(tcx: TyCtxt<'_>, (): ()) {
+@@ -1151,10 +1198,49 @@ fn analysis_interfaces(tcx: TyCtxt<'_>, (): ()) {
  }
  
  /// Runs all analyses that we guarantee to run, even if errors were reported in earlier analyses.
@@ -5482,7 +6196,7 @@ index 5283997..c35257b 100644
      sess.time("type_check_crate_bodies", || rustc_hir_analysis::check_crate_bodies(tcx));
      // Freeze definitions as we don't add new ones at this point.
      // We need to wait until now since we synthesize a by-move body
-@@ -1202,30 +1289,16 @@ fn run_required_analyses(tcx: TyCtxt<'_>) {
+@@ -1202,30 +1288,16 @@ fn run_required_analyses(tcx: TyCtxt<'_>) {
              }
          });
      });
@@ -5515,7 +6229,7 @@ index 5283997..c35257b 100644
      sess.time("misc_checking_3", || {
          par_fns(&mut [
              &mut || {
-@@ -1238,6 +1311,9 @@ fn analysis(tcx: TyCtxt<'_>, (): ()) {
+@@ -1238,6 +1310,9 @@ fn analysis(tcx: TyCtxt<'_>, (): ()) {
                          })
                      },
                      &mut || {
@@ -5525,7 +6239,7 @@ index 5283997..c35257b 100644
                          tcx.par_hir_for_each_module(|module| {
                              tcx.ensure_ok().check_mod_deathness(module)
                          });
-@@ -1275,7 +1351,6 @@ fn analysis(tcx: TyCtxt<'_>, (): ()) {
+@@ -1275,7 +1350,6 @@ fn analysis(tcx: TyCtxt<'_>, (): ()) {
          // we will fail to emit overlap diagnostics. Thus we invoke it here unconditionally.
          let _ = tcx.all_canonical_symbols(());
      });
@@ -5533,7 +6247,7 @@ index 5283997..c35257b 100644
      // If `-Zvalidate-mir` is set, we also want to compute the final MIR for each item
      // (either its `mir_for_ctfe` or `optimized_mir`) since that helps uncover any bugs
      // in MIR optimizations that may only be reachable through codegen, or other codepaths
-@@ -1352,6 +1427,13 @@ pub fn write_early_metadata(tcx: TyCtxt<'_>) -> EarlyMetadata<'_> {
+@@ -1352,6 +1426,13 @@ pub fn write_early_metadata(tcx: TyCtxt<'_>) -> EarlyMetadata<'_> {
      {
          return none;
      }
@@ -5547,7 +6261,7 @@ index 5283997..c35257b 100644
      tcx.ensure_ok().analysis_interfaces(());
      if tcx.sess.dcx().has_errors_or_delayed_bugs().is_some() {
          return none;
-@@ -1387,19 +1469,154 @@ pub fn write_early_metadata(tcx: TyCtxt<'_>) -> EarlyMetadata<'_> {
+@@ -1387,19 +1468,154 @@ pub fn write_early_metadata(tcx: TyCtxt<'_>) -> EarlyMetadata<'_> {
      if tcx.sess.dcx().has_errors_or_delayed_bugs().is_some() {
          return none;
      }
@@ -5705,7 +6419,7 @@ index 5283997..c35257b 100644
      tcx.sess.timings.start_section(tcx.sess.dcx(), TimingSection::Codegen);
  
      // Hook for tests.
-@@ -1441,11 +1658,11 @@ pub(crate) fn start_codegen<'tcx>(
+@@ -1441,11 +1657,11 @@ pub(crate) fn start_codegen<'tcx>(
          }
      }
  
@@ -5722,7 +6436,7 @@ index 5283997..c35257b 100644
  
      let is_host_metadata = tcx
          .sess
-@@ -1455,7 +1672,10 @@ pub(crate) fn start_codegen<'tcx>(
+@@ -1455,7 +1671,10 @@ pub(crate) fn start_codegen<'tcx>(
          .iter()
          .any(|o| matches!(o, rustc_session::config::Offload::HostMetadata(_)));
  
@@ -5734,7 +6448,7 @@ index 5283997..c35257b 100644
          if tcx.sess.opts.unstable_opts.no_codegen
              || !tcx.sess.opts.output_types.should_codegen()
              || is_host_metadata
-@@ -1469,9 +1689,30 @@ pub(crate) fn start_codegen<'tcx>(
+@@ -1469,9 +1688,30 @@ pub(crate) fn start_codegen<'tcx>(
              // Linker::link will skip join_codegen in case of a `CompiledModules` Any value.
              Box::new(CompiledModules { modules: vec![], allocator_module: None })
          } else {
@@ -12087,7 +12801,7 @@ index ddec29e..b9a043f 100644
          }
      }
 diff --git a/compiler/rustc_span/src/source_map.rs b/compiler/rustc_span/src/source_map.rs
-index f394765..06179af 100644
+index f394765..06ca333 100644
 --- a/compiler/rustc_span/src/source_map.rs
 +++ b/compiler/rustc_span/src/source_map.rs
 @@ -13,6 +13,7 @@ use std::fs::File;
@@ -12109,11 +12823,34 @@ index f394765..06179af 100644
  /// Returns the span itself if it doesn't come from a macro expansion,
  /// otherwise return the call site span up to the `enclosing_sp` by
  /// following the `expn_data` chain.
-@@ -174,6 +179,15 @@ struct SourceMapFiles {
+@@ -168,15 +173,41 @@ impl FileLoader for RealFileLoader {
+ // SourceMap
+ //
+ 
++fn is_file_of_crate(file: &SourceFile) -> bool {
++    file.cnum == LOCAL_CRATE && matches!(file.name, FileName::Real(_))
++}
++
+ #[derive(Default)]
+ struct SourceMapFiles {
+     source_files: monotonic::MonotonicVec<Arc<SourceFile>>,
++    /// For each file, how many bytes the files of this crate before it have.
++    bytes_before: Vec<u32>,
      stable_id_to_source_file: UnhashMap<StableSourceFileId, Arc<SourceFile>>,
  }
  
 +impl SourceMapFiles {
++    fn push(&mut self, file: &Arc<SourceFile>) {
++        let before = match (self.source_files.last(), self.bytes_before.last()) {
++            (Some(last), Some(before)) if is_file_of_crate(last) => {
++                before + last.normalized_source_len.0 + 1
++            }
++            (_, before) => before.copied().unwrap_or(0),
++        };
++        self.bytes_before.push(before);
++        self.source_files.push(Arc::clone(file));
++    }
++
 +    fn next_start(&self) -> Option<BytePos> {
 +        let Some(last_file) = self.source_files.last() else { return Some(BytePos(0)) };
 +        // Add one so there is some space between files. This lets us distinguish
@@ -12124,8 +12861,12 @@ index f394765..06179af 100644
 +
  impl std::fmt::Debug for SourceMapFiles {
      fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-         let SourceMapFiles { source_files, stable_id_to_source_file: _ } = self;
-@@ -274,20 +288,66 @@ impl SourceMap {
+-        let SourceMapFiles { source_files, stable_id_to_source_file: _ } = self;
++        let SourceMapFiles { source_files, bytes_before: _, stable_id_to_source_file: _ } = self;
+ 
+         f.debug_list()
+             .entries(
+@@ -274,20 +305,66 @@ impl SourceMap {
      }
  
      pub fn file_exists(&self, path: &Path) -> bool {
@@ -12152,7 +12893,7 @@ index f394765..06179af 100644
 +    /// A source map that only has this file, at the position that it already has.
 +    pub fn with_file_ahead(&self, file: &Arc<SourceFile>) -> SourceMap {
 +        let mut files = SourceMapFiles::default();
-+        files.source_files.push(Arc::clone(file));
++        files.push(file);
 +        files.stable_id_to_source_file.insert(file.stable_id, Arc::clone(file));
 +        SourceMap {
 +            files: RwLock::new(files),
@@ -12173,7 +12914,7 @@ index f394765..06179af 100644
 +        {
 +            return false;
 +        }
-+        files.source_files.push(Arc::clone(file));
++        files.push(file);
 +        files.stable_id_to_source_file.insert(file.stable_id, Arc::clone(file));
 +        true
 +    }
@@ -12192,7 +12933,7 @@ index f394765..06179af 100644
          let bytes = self.file_loader.read_binary_file(path)?;
  
          // We need to add file to the `SourceMap`, so that it is present
-@@ -329,13 +389,7 @@ impl SourceMap {
+@@ -329,16 +406,10 @@ impl SourceMap {
      ) -> Result<Arc<SourceFile>, OffsetOverflowError> {
          let mut files = self.files.borrow_mut();
  
@@ -12206,7 +12947,27 @@ index f394765..06179af 100644
 +        file.start_pos = files.next_start().ok_or(OffsetOverflowError)?;
  
          let file = Arc::new(file);
-         files.source_files.push(Arc::clone(&file));
+-        files.source_files.push(Arc::clone(&file));
++        files.push(&file);
+         files.stable_id_to_source_file.insert(file_id, Arc::clone(&file));
+ 
+         Ok(file)
+@@ -1082,6 +1153,15 @@ impl SourceMap {
+         SourceFileAndBytePos { sf, pos: offset }
+     }
+ 
++    /// A number for a position in a file of this crate that does not depend on when other crates' files
++    /// and the text that macros make were added, but only on the files of this crate before it.
++    pub fn position_in_crate(&self, pos: BytePos) -> Option<u32> {
++        let idx = self.lookup_source_file_idx(pos);
++        let files = self.files.borrow();
++        let file = &files.source_files[idx];
++        is_file_of_crate(file).then(|| files.bytes_before[idx] + (pos - file.start_pos).0)
++    }
++
+     /// Returns the index of the [`SourceFile`] (in `self.files`) that contains `pos`.
+     /// This index is guaranteed to be valid for the lifetime of this `SourceMap`,
+     /// since `source_files` is a `MonotonicVec`
 diff --git a/compiler/rustc_span/src/span_encoding.rs b/compiler/rustc_span/src/span_encoding.rs
 index af6f219..3d7651b 100644
 --- a/compiler/rustc_span/src/span_encoding.rs

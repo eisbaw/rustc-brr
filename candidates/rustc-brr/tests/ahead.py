@@ -15,6 +15,7 @@ END = '#[allow(unused)] fn old() {}\npub fn end() { println!("end 0"); }\n'
 PURE = macro('pure', 'out(i.to_string())'); COUNT = macro('count', 'static N: AtomicU32 = AtomicU32::new(0); out(N.fetch_add(1, Ordering::Relaxed))'); READ = macro('read', 'out(std::fs::read_to_string("data.txt").unwrap())')
 edit = lambda f, a, b: ('edit', f, a, b)
 def elsewhere(n): return edit('src/end.rs', f'end {n}', f'end {n + 1}')
+PLACE = macro('place', 'out(format!("{:?}", i.into_iter().next().unwrap().span()))'); FLAGGED = 'prints positions in files', 'prints a position in a file and one of a macro'  # both builds have the flag, but the usual one has nothing from before
 SLOW = 'std::thread::sleep(std::time::Duration::from_millis(100));'
 # name: (macros, program, steps), and each step: (edits, how often it starts again, how many macros run ahead)
 CASES = {
@@ -52,6 +53,10 @@ CASES = {
   'works in another folder': (macro('cd', 'let d = std::env::current_dir().unwrap(); std::env::set_current_dir("other").unwrap();' + SLOW * 3 + 'let t = std::fs::read_to_string("src/place.txt").unwrap(); std::env::set_current_dir(d).unwrap(); out(t)'), main('m::cd!()', 'include_str!("place.txt")').replace('mod end;', 'mod end; const EARLY: &str = m::cd!();'), [([elsewhere(0)], 0, 2), ([elsewhere(1)], 0, 2)]),
   'starts again from another folder': (macro('cd', 'let d = std::env::current_dir().unwrap(); std::env::set_current_dir("other").unwrap(); if std::fs::read_to_string("../data.txt").unwrap() == "new" { Span::call_site().warning("from a macro").emit(); }; std::env::set_current_dir(d).unwrap(); out(1)'), main('m::cd!()'), [([edit('data.txt', 'data', 'new'), elsewhere(0)], 1, None), ([elsewhere(1)], 0, 0)]),
   'prints a position': (macro('made', SLOW + '"{ const fn made() -> u32 { 1 } made() }".parse().unwrap()') + macro('name', 'out(format!("{:?}", Span::call_site()))'), 'const EARLY: u32 = m::made!();\n' + main('m::made!()', 'm::name!()') + 'const LATE: u32 = m::made!();\n', [([elsewhere(0)], 0, None), ([elsewhere(1)], 0, None)]),
+  # The number of a position in a file does not count what macros have added before: late.rs is read while the first macro still runs. Without the flag, it does, see FLAGGED
+  'prints positions in files': (macro('made', SLOW * 3 + '"{ const fn made() -> u32 { 1 } made() }".parse().unwrap()') + PLACE + PURE, {'src/main.rs': 'const EARLY: u32 = m::made!();\nmod late { include!("late.rs"); }\n' + main('m::made!()', 'm::place!(x)', 'm::pure!(x)', 'late::HERE'), 'src/late.rs': 'pub const HERE: [&str; 2] = [m::place!(x), m::place!(y)];\n'},
+     [([elsewhere(0)], 0, 6), ([edit('src/late.rs', '; 2] = [', '; 2] =  [')], 0, 4), ([edit('src/main.rs', 'const EARLY', '/* longer */ const EARLY')], 1, None), ([elsewhere(1)], 0, None)]),
+  'prints a position in a file and one of a macro': (PLACE + macro('name', 'out(format!("{:?}", Span::mixed_site()))'), main('m::place!(x)', 'm::name!()', 'm::place!(y)'), [([elsewhere(0)], 0, None), ([elsewhere(1)], 0, None)]),
   # Locks that are held while a message is on its way
   'a name outside of ASCII elsewhere': (macro('made', SLOW * 3 + '"{ fn made() -> u32 { 1 } made() }".parse().unwrap()'), '#![warn(non_ascii_idents)]\nfn grøn() {}\npub fn ſ() {}\n' + main('m::made!()'), [([elsewhere(0)], 0, 1), ([elsewhere(1)], 0, 1)]),
   'a name outside of ASCII that is not returned': (macro('made', 'if std::fs::read_to_string("data.txt").unwrap() == "new" { let _ = TokenStream::from_iter([TokenTree::from(Ident::new("grøn", Span::call_site()))]).to_string(); } out(1)'), '#![warn(non_ascii_idents)]\n' + main('m::made!()'), [([elsewhere(0)], 0, 1), ([edit('data.txt', 'data', 'new'), elsewhere(1)], 1, None), ([elsewhere(2)], 0, 0)]),
@@ -103,7 +108,7 @@ def case(name, jobs, threads):
         for f, t in files.items(): (w/f).parent.mkdir(parents=True, exist_ok=True); (w/f).write_text(t)
         env = {**os.environ, 'RUSTC': RUSTC, 'RUSTC_BOOTSTRAP': '1', 'CARGO_INCREMENTAL': '1', 'CARGO_TERM_COLOR': 'never'}; env.pop('RUSTC_WRAPPER', None); env.pop('RUSTFLAGS', None)
         def build(kind):
-            flags = f'{FLAGS} --jobs-frontend={threads}' + ' -Zmacros-ahead -Zincremental-info' * (kind == 'ahead'); e = {**env, 'RUSTFLAGS': flags, 'CARGO_TARGET_DIR': str(w/f'target-{kind}')}
+            flags = f'{FLAGS} --jobs-frontend={threads}' + ' -Zmacros-ahead -Zincremental-info' * (kind == 'ahead' or name in FLAGGED); e = {**env, 'RUSTFLAGS': flags, 'CARGO_TARGET_DIR': str(w/f'target-{kind}')}
             if kind == 'usual': subprocess.run(['rm', '-rf', w/'target-usual/debug/incremental']); (w/'src/main.rs').touch()
             p = run([CARGO, 'build', '--offline', *os.environ.get('CARGO_ARGS', '').split(), '-j', str(jobs)], w, e); told = [l for l in p.stderr.splitlines() if l.startswith('[incremental]')]
             text = '\n'.join(l for l in (p.stderr + p.stdout).splitlines() if not re.match(r'\[incremental\]|\s*(Compiling|Finished|Locking|Building|Blocking|Dirty)|warning: build failed', l)); text = re.sub(r"thread '.*?' \(\d+\)|\(signal: .*|target-\w+", '', text)

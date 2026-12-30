@@ -2,7 +2,7 @@
 """Does the wrapper keep a result that no longer fits? killed.py WRAPPER
 Only Cargo is killed while rustc compiles b, so rustc lives on. The next Cargo compiles a changed a, which b had read before that. When the first rustc
 is done with b, that must not count as made from the new a. The same for a program: a newer rustc has to wait until the older one is done, or that would change what
-is linked again later. And a source that is saved while rustc runs: the result is not made from what is in it now. A small script stands in for rustc, so that the order is always the same."""
+is linked again later. And a source that is saved while rustc runs, or replaced as by cp -p: the result is not made from what is in it now. A small script stands in for rustc, so that the order is always the same."""
 import os, pathlib, subprocess, sys, tempfile, time
 WRAPPER = os.path.abspath(sys.argv[1])
 RUSTC = '''#!/usr/bin/env python3
@@ -30,7 +30,7 @@ bad = 0
 def expect(what, got, want):
     global bad
     if got != want: bad += 1; print(f'WRONG {what}: {got!r} instead of {want!r}')
-cases = ('nobody is killed', 'killed, rustc says nothing more', 'killed, rustc has a message', 'killed, a program', 'saved while rustc runs')
+cases = ('nobody is killed', 'killed, rustc says nothing more', 'killed, rustc has a message', 'killed, a program', 'saved while rustc runs', 'replaced by an old file while rustc runs')
 for case in cases:
     with tempfile.TemporaryDirectory(dir=os.environ.get('TESTDIR')) as d:
         d = pathlib.Path(d); [(d/x).mkdir() for x in ('out', 'bin', 'lib', 'one', 'two')]; (d/'lib/librustc_driver-x.so').touch(); (d/'out/none.rlib').touch(); r = d/'bin/rustc'; r.write_text(RUSTC); r.chmod(0o755)
@@ -57,8 +57,8 @@ for case in cases:
             for a in ('a3', 'a4'): (d/'a.rs').write_text(a); run('a'); expect(case + ', after an edit in the library', (run('app', 'a')[2], made()), ('same', f'v3|{a}|two'))
             continue
         (d/'slow').touch(); p = start('b', 'a'); until((d/'has-read').exists)
-        if case == cases[4]:
-            time.sleep(.02); (d/'b.rs').write_text('B'); (d/'go-on').touch(); p.communicate(); expect(case, run('b', 'a')[2], 'compiled'); expect(case, (d/'out/libb.rlib').read_text(), 'B|a1'); expect(case + ', once more', run('b', 'a')[2], 'same'); continue
+        if case in cases[4:]:
+            was = (d/'b.rs').stat().st_mtime_ns; time.sleep(.02); (d/'b.rs').write_text('B'); os.utime(d/'b.rs', ns=(was, was)) if case == cases[5] else None; (d/'go-on').touch(); p.communicate(); expect(case, run('b', 'a')[2], 'compiled'); expect(case, (d/'out/libb.rlib').read_text(), 'B|a1'); expect(case + ', once more', run('b', 'a')[2], 'same'); continue
         if case == cases[0]: (d/'go-on').touch(); p.communicate(); expect(case, run('b', 'a')[2], 'same')
         else:
             wrapper = int(p.stdout.readline()); p.kill(); p.communicate(); (d/'a.rs').write_text('a2'); expect(case, run('a')[0], 0)

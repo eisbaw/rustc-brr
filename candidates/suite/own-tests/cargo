@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Cargo's own tests with rustc-brr. Build them in a clone of Headstart with candidates/rustc-brr/cargo.patch (cargo test --test testsuite --no-run), rename target/debug/cargo to
+# cargo.real, put this script in its place, and start target/debug/deps/testsuite-HASH in that folder, with OUT/rustc/bin in PATH. KIT is OUT. Once with FORCE=none, our compiler alone, as a
+# control, and once with FORCE=all, everything that brr switches on. What only fails with "all" has to be looked at: many tests compare command lines, lists of files or settings
+# that brr changes. The tests change HOME, so all paths have to be absolute. ctrl_c_kills_everyone needs a terminal, or it hangs.
+K=${KIT:?the folder with brr}; real=${BASH_SOURCE[0]%/*}/cargo.real
+export __CARGO_TEST_CHANNEL_OVERRIDE_DO_NOT_USE_THIS=nightly
+export RUSTC="${RUSTC-$K/rustc/bin/rustc}" RUSTDOC="${RUSTDOC-$K/rustc/bin/rustdoc}" RUSTC_BOOTSTRAP=1 CARGO_UNSTABLE_CODEGEN_BACKEND=true CARGO_PROFILE_DEV_CODEGEN_BACKEND=cranelift
+[ "${FORCE:-}" = all ] || exec -a "$0" "$real" "$@"
+export RUSTC_WRAPPER="${RUSTC_WRAPPER-$K/wrapper}" BRR_RUSTFLAGS="-Clink-arg=-fuse-ld=mold $("$K/brr" --flags | sed 's/ -Zcodegen-backend=[a-z]*//')" BRR_CC_DIR=$K CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-line-tables-only}"
+exec -a "$0" "$real" -Zheadstart -Zcritical-path -Zearly-start -Zscript-slots -Zmemory-pool "$@"

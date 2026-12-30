@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Does a build with errors end as it should? failing.py CARGO RUSTC
+"""Does a build with errors end as it should? failing.py CARGO RUSTC, or failing.py BRR for all that brr switches on
 With -Zheadstart, a crate starts before its dependencies are known to be correct, so Cargo holds back what it says until they are. Here crates fail while a dependency
 is still compiled, and others need both. Cargo has to say each error once, nothing about crates that only follow from it, and end with 101. After the error is
 corrected, the build has to succeed. Cargo visits crates in an order that depends on their numbers, so there are several that need both."""
 import collections, os, pathlib, re, subprocess, sys, tempfile
-CARGO, RUSTC = map(os.path.abspath, sys.argv[1:3])
+CARGO, *RUSTC = map(os.path.abspath, sys.argv[1:3])
+HOW = ['-Zheadstart', '-Zcritical-path', *os.environ.get('CARGO_ARGS', '').split()] if RUSTC else []
+ENV = {**os.environ, **({'RUSTC': RUSTC[0], 'RUSTC_BOOTSTRAP': '1', 'RUSTFLAGS': os.environ.get('FLAGS', '')} if RUSTC else {}), 'CARGO_NET_OFFLINE': 'true'}
 MANY = 8
 SLOW = ''.join(f'pub fn f{i}(x: u32) -> String {{ let v: Vec<u32> = (0..x).map(|y| y * {i}).filter(|y| y % 3 == 0).collect(); format!("{{v:?}} {{x}}") }}\n' for i in range(3000))
 GOOD = 'pub fn {n}() -> u32 {{ a::first() }}\n'
@@ -26,8 +28,8 @@ for case, (b0, b1, a, options, fail) in CASES.items():
         put('a', 'pub fn first() -> u32 { 1 }\n' + SLOW + a, []); put('b0', b0.format(n='b0'), ['a']); put('b1', b1.format(n='b1'), ['a'])
         for i in range(MANY): put(f'c{i}', f'pub fn third() -> u32 {{ let unused_{i} = 1; a::first() + b0::b0() + b1::b1() }}\n', ['a', 'b0', 'b1'])
         def build():
-            p = subprocess.run([CARGO, '-Zheadstart', '-Zcritical-path', *os.environ.get('CARGO_ARGS', '').split(), 'build', *options], cwd=d, text=True, capture_output=True, timeout=120,
-                env={**os.environ, 'RUSTC': RUSTC, 'RUSTC_BOOTSTRAP': '1', 'RUSTFLAGS': os.environ.get('FLAGS', ''), 'CARGO_NET_OFFLINE': 'true', 'CARGO_TARGET_DIR': str(d/'target')})
+            p = subprocess.run([CARGO, *HOW, 'build', *options], cwd=d, text=True, capture_output=True, timeout=120,
+                env={**ENV, 'CARGO_TARGET_DIR': str(d/'target')})
             return p.returncode, p.stderr
         code, text = build(); expect(f'{case}: exit code', code, 101, text); expect(f'{case}: panics', text.count('panicked'), 0, text)
         expect(f'{case}: crates with errors', dict(collections.Counter(re.findall(r'^error.*\n +--> (\w+)/src/lib.rs', text, re.M))), {n: 1 for n in fail}, text)
