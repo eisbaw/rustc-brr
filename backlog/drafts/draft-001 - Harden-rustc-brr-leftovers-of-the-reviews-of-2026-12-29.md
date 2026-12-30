@@ -4,7 +4,7 @@ title: 'Harden rustc-brr: leftovers of the reviews of 2026-12-29'
 status: Draft
 assignee: []
 created_date: '2026-12-29T08:07:00Z'
-updated_date: '2026-12-29T22:57:00Z'
+updated_date: '2026-12-30T05:00:00Z'
 labels:
   - rustc-brr
   - hardening
@@ -35,8 +35,11 @@ Rare faults and gaps that the QA and architecture reviews of the release version
 - [x] #13 Known whether an unmodified rustc with 8 threads also panics now and then for endless recursion (recursion-issue-118590), besides the right error; recursion.sh, 300 runs each
 - [x] #14 failing.py also runs with the wrapper, with -Zearly-start and with -Zmemory-pool
 - [x] #15 README of the candidate: the table of variables says that builds are slower with BRR_BACKEND=llvm, and that switching the backend compiles everything again; the head of brr names BRR_POOL; the limits are grouped by how much they hurt
-- [ ] #16 ruff with opt-level 0 measured, to confirm why its programs are so slow with Cranelift
+- [x] #16 ruff with opt-level 0 measured, to confirm why its programs are so slow with Cranelift
 - [ ] #17 aws-lc-sys and ring: on the laptop, builds with the front end for C took longer than without; looked at on gx10 (realc.py prints the times)
+- [ ] #18 C code built by CMake gets the same treatment as other C code: brr-cc understands -MT and -MF (only if somebody misses it; today the original command runs, which is right but slower)
+- [ ] #19 The numbers of bytes before each source file (bytes_before in the source map) are computed where they are needed, if that is simpler and costs nothing
+- [ ] #20 The test switch __CARGO_TEST_SLOTS_AT_ONCE is no longer in the Cargo that users get
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -55,4 +58,12 @@ Done in the version after the one of the README: ACs 1, 2 and 4 (branch next: 18
 2026-12-29, late evening: #10 passes on gx10 with a new profile. #13: 0 of 300 runs panic in each of four cases (unmodified and next, LLVM and Cranelift), so the panic seen once in three runs of the ui tests with 8 threads was not reproduced; it is not explained. #14 and #15 are in branch next (9e5311c). Two more panics with Cranelift were found and fixed (70dda63): saturating arithmetic with u128 and a constant at opt-level 2 and 3, and a crate that defines rust_eh_personality without the lang item; both also in the published version. library.py runs the tests of core, alloc and std: all pass on the laptop at each level, apart from three that compare addresses of equal constants.
 
 2026-12-30, 00:10: #6: with /proc mounted with hidepid=2 or hidepid=4, without capabilities, a build works, and the pool can be opened by its path in /proc/PID/fd: pool.py gives the same results as without (laptop, where the compilers have no jemalloc, so what they take from the pool is not covered). With subset=pid there is no /proc/meminfo, and so no pool; builds work. gx10 does not allow such mounts. New: Cargo's own tests (4428) pass as with the original Cargo, but for the help text, now corrected. With all that brr switches on, 76 more fail: extra files, order of messages, the wrapper's path and settings of brr. One was a fault: cargo clean -p in the old layout of folders left our records, and the next build took the old result (fixed in next, c3716d2).
+
+AC 16: measured on GX10 in 5 rounds (candidates/suite/results/ruff-o0.jsonl). ruff asks for opt-level 1, which makes its programs 3.6 to 4.9 times as fast with LLVM and hardly faster with Cranelift. With opt-level 0 for both, those of rustc-brr take 1.02 to 1.13 times as long as those of the official compiler.
+
+2026-12-30, morning: #17 is understood for aws-lc. brr-cc compiled its largest file, bcm.c, with -Og, because 10 forced inlinings anywhere in a file and its headers were enough. That took half as long again, on the laptop and on gx10, and the whole library waits for that file. zstd, lz4 and aws-lc have up to 130 such places in a file, jemalloc 250 to 320. The limit is 200 now (branch next: 790107e), and aws-lc takes as long as without the front end on the laptop. The 8 rounds on gx10 follow (q182).
+
+The second review found eight faults, among them objects and results that were reused although a source had changed. Fixed in be197c8, with a test for each and a random test for C files (random_c.py). It found one more case that nobody had thought of: a header that is only asked for with __has_include and then goes.
+
+Looked at and no fault: trybuild (passing and failing cases, edits of the library, a changed signature); an error that is said twice as JSON for a crate and its tests, because the tests start earlier. Plain Cargo does the same if the dependency is ready first.
 <!-- SECTION:NOTES:END -->
